@@ -1080,6 +1080,23 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const pdfAreaRef = useRef<HTMLDivElement>(null);
   // PDF 框選文字→問 AI popup
   const [pdfSelectionPopup, setPdfSelectionPopup] = useState<{ x: number; y: number; text: string } | null>(null);
+  // 貼回筆記：展開輸入框
+  const [pasteNoteMode, setPasteNoteMode] = useState(false);
+  const [pasteNoteText, setPasteNoteText] = useState("");
+  const [isSavingNote, setIsSavingNote] = useState(false);
+  const pasteNoteTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const pasteNoteMutation = trpc.savedNotes.save.useMutation({
+    onSuccess: () => {
+      toast.success('已儲存到智能筆記！', { duration: 2500 });
+      utils.savedNotes.list.invalidate();
+      utils.savedNotes.totalCount.invalidate();
+      setPasteNoteMode(false);
+      setPasteNoteText("");
+      setPdfSelectionPopup(null);
+      setIsSavingNote(false);
+    },
+    onError: () => { toast.error('儲存失敗，請稍後再試'); setIsSavingNote(false); },
+  });
   const handlePdfMouseUp = React.useCallback(() => {
     if (highlightMode || isMaskMode) return;
     setTimeout(() => {
@@ -2172,7 +2189,66 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
                     </svg>
                     Perplexity
                   </button>
+                  {/* 貼回筆記 */}
+                  <button
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500 text-white text-xs font-medium rounded-full hover:bg-emerald-600 active:scale-95 transition-all whitespace-nowrap"
+                    onMouseDown={e => e.preventDefault()}
+                    onClick={() => {
+                      setPasteNoteMode(true);
+                      setPasteNoteText("");
+                      setTimeout(() => pasteNoteTextareaRef.current?.focus(), 50);
+                    }}
+                  >
+                    <NotebookPen className="w-3.5 h-3.5" />
+                    貼回筆記
+                  </button>
                 </div>
+                {/* 貼回筆記展開輸入框 */}
+                {pasteNoteMode && (
+                  <div className="w-72 bg-white dark:bg-gray-900 rounded-xl shadow-xl border border-border p-3 mt-1">
+                    <p className="text-xs text-muted-foreground mb-1.5">
+                      將 AI 回答貼入下方，將自動建立筆記：
+                    </p>
+                    <p className="text-xs font-medium text-foreground mb-2 truncate">
+                      「{pdfSelectionPopup.text.slice(0, 40)}{pdfSelectionPopup.text.length > 40 ? '...' : ''}」
+                    </p>
+                    <textarea
+                      ref={pasteNoteTextareaRef}
+                      value={pasteNoteText}
+                      onChange={e => setPasteNoteText(e.target.value)}
+                      placeholder="將 AI 回答貼入這裡..."
+                      className="w-full h-28 text-xs p-2 rounded-lg border border-border bg-background resize-none focus:outline-none focus:ring-2 focus:ring-primary/50"
+                      onMouseDown={e => e.stopPropagation()}
+                    />
+                    <div className="flex gap-2 mt-2">
+                      <button
+                        className="flex-1 py-1.5 text-xs bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 disabled:opacity-50 font-medium"
+                        disabled={!pasteNoteText.trim() || isSavingNote}
+                        onMouseDown={e => e.preventDefault()}
+                        onClick={() => {
+                          if (!pasteNoteText.trim() || !bookId) return;
+                          setIsSavingNote(true);
+                          pasteNoteMutation.mutate({
+                            bookId,
+                            chapterId: selectedChapterId ?? undefined,
+                            title: `AI 解釋：${pdfSelectionPopup.text.slice(0, 30)}`,
+                            question: `請解釋：${pdfSelectionPopup.text}`,
+                            content: pasteNoteText.trim(),
+                          });
+                        }}
+                      >
+                        {isSavingNote ? '儲存中...' : '儲存筆記'}
+                      </button>
+                      <button
+                        className="px-3 py-1.5 text-xs bg-muted text-muted-foreground rounded-lg hover:bg-muted/80"
+                        onMouseDown={e => e.preventDefault()}
+                        onClick={() => { setPasteNoteMode(false); setPasteNoteText(""); }}
+                      >
+                        取消
+                      </button>
+                    </div>
+                  </div>
+                )}
                 <div className="w-2 h-2 bg-white dark:bg-gray-900 border-b border-r border-border rotate-45 -mt-1" />
               </div>
            )}
