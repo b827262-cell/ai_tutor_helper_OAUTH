@@ -1741,14 +1741,15 @@ ${base}`;
                         onClick={() => {
                           if (!pasteNoteText.trim() || !bookId) return;
                           setIsSavingNote(true);
-                          pasteNoteMutation.mutate({
-                            bookId: parseInt(bookId),
-                            chapterId: selectedChapterId ?? undefined,
-                            title: `AI 筆記${pasteNoteAiSource ? `（${{ chatgpt: 'ChatGPT', google_ai: 'Gemini', claude: 'Claude', perplexity: 'Perplexity', other: '其他 AI' }[pasteNoteAiSource] ?? pasteNoteAiSource}）` : ''}：${new Date().toLocaleDateString('zh-TW')}`,
-                            content: pasteNoteText.trim(),
-                            aiSource: pasteNoteAiSource ?? undefined,
-                            folderName: 'AI 筆記',
-                          });
+                           pasteNoteMutation.mutate({
+                             bookId: parseInt(bookId),
+                             chapterId: selectedChapterId ?? undefined,
+                             title: `AI 筆記${pasteNoteAiSource ? `（${{ chatgpt: 'ChatGPT', google_ai: 'Gemini', claude: 'Claude', perplexity: 'Perplexity', other: '其他 AI' }[pasteNoteAiSource] ?? pasteNoteAiSource}）` : ''}：${new Date().toLocaleDateString('zh-TW')}`,
+                             content: pasteNoteText.trim(),
+                             aiSource: pasteNoteAiSource ?? undefined,
+                             folderName: 'AI 筆記',
+                             pdfPage: currentPage,
+                           });
                         }}
                       >{isSavingNote ? '儲存中...' : '儲存筆記'}</button>
                       <button

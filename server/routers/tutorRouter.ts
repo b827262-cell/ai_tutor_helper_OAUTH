@@ -3829,6 +3829,7 @@ export const savedNotesRouter = router({
       subjectName: z.string().max(100).optional(),
       folderName: z.string().max(100).optional(),
       aiSource: z.enum(['chatgpt', 'google_ai', 'perplexity', 'other']).nullable().optional(),
+      pdfPage: z.number().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -3867,6 +3868,7 @@ export const savedNotesRouter = router({
         subjectName: input.subjectName ?? null,
         folderName: input.folderName ?? null,
         aiSource: input.aiSource ?? null,
+        pdfPage: input.pdfPage ?? null,
       } as any);
       return { success: true };
     }),
@@ -3916,6 +3918,7 @@ export const savedNotesRouter = router({
           subjectName: smartBookSavedMessages.subjectName,
           folderName: sql<string | null>`folder_name`,
           aiSource: sql<string | null>`ai_source`,
+          pdfPage: sql<number | null>`pdf_page`,
           createdAt: smartBookSavedMessages.createdAt,
           updatedAt: smartBookSavedMessages.updatedAt,
         })
@@ -4122,6 +4125,10 @@ export const savedNotesRouter = router({
         if (folderName && !existingFolders.has(folderName)) {
           rows.push({ folderName, count: 0 });
         }
+      }
+      // 無論有無 bookId，確保「AI 筆記」資料夾一定出現
+      if (!existingFolders.has('AI 筆記') && !rows.find(r => r.folderName === 'AI 筆記')) {
+        rows.push({ folderName: 'AI 筆記', count: 0 });
       }
       return rows;
     }),

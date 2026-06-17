@@ -1103,9 +1103,14 @@ export default function MyNotes() {
                     {note.question && (
                       <p className="text-xs text-muted-foreground truncate mt-0.5">Q: {note.question}</p>
                     )}
-                    <div className="flex items-center gap-1 mt-1">
+                    <div className="flex items-center gap-1 mt-1 flex-wrap">
                       <Calendar className="w-3 h-3 text-muted-foreground/60" />
                       <span className="text-xs text-muted-foreground/60">{formatTW(note.createdAt)}</span>
+                      {(note as any).pdfPage && (
+                        <span className="text-xs text-blue-500 bg-blue-50 dark:bg-blue-950/30 px-1.5 py-0.5 rounded">
+                          第 {(note as any).pdfPage} 頁
+                        </span>
+                      )}
                     </div>
                   </div>
                   {/* 移至資料夾：直接 select 下拉 */}
@@ -1189,6 +1194,16 @@ export default function MyNotes() {
                       </Badge>
                     )}
                     <span className="text-xs text-muted-foreground">{formatTW(selectedNote.createdAt)}</span>
+                    {(selectedNote as any).pdfPage && (selectedNote as any).bookId && (
+                      <a
+                        href={`/tutor/chat/${(selectedNote as any).bookId}?page=${(selectedNote as any).pdfPage}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-1 text-xs text-blue-500 hover:text-blue-600 bg-blue-50 dark:bg-blue-950/30 px-2 py-0.5 rounded"
+                      >
+                        跳回第 {(selectedNote as any).pdfPage} 頁
+                      </a>
+                    )}
                   </div>
                 </div>
                 <Button

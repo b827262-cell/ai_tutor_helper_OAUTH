@@ -88,8 +88,11 @@ export default function TutorChat() {
   // 題庫跳轉（從「這頁有考題嗎？」按鈕觸發）
   const [jumpToSessionId, setJumpToSessionId] = useState<number | null>(null);
   const [jumpToSolveBookId, setJumpToSolveBookId] = useState<number | null>(null);
-  // 智能書本跳頁（從手寫筆記點擊「書本」按鈕時使用）
-  const [chaptersJumpPage, setChaptersJumpPage] = useState<number | null>(null);
+  // 智能書本跳頁（從手寫筆記點擊「書本」按鈕時使用，或從 URL ?page= 參數）
+  const [chaptersJumpPage, setChaptersJumpPage] = useState<number | null>(() => {
+    const p = new URLSearchParams(window.location.search).get('page');
+    return p ? parseInt(p) : null;
+  });
   // 函授手寫筆記畫板開關
   const [lectureDrawingOpen, setLectureDrawingOpen] = useState(false);
   // 函授手寫筆記 PDF 截圖背景

@@ -2765,6 +2765,7 @@ export const smartBookSavedMessages = mysqlTable("smart_book_saved_messages", {
   subjectName: varchar("subject_name", { length: 100 }), // 科目名稱（方便顯示）
   folderName: varchar("folder_name", { length: 100 }),   // 自訂資料夾名稱
   aiSource: varchar("ai_source", { length: 50 }),        // 貼回筆記的 AI 來源：chatgpt | google_ai | perplexity | other | null
+  pdfPage: int("pdf_page"),                               // 儲存筆記時的 PDF 頁碼
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 },
