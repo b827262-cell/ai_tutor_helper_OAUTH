@@ -1404,7 +1404,7 @@ export default function MyNotes() {
                     </div>
                   </div>
                 ) : selectedNote.note ? (
-                  <p className="text-sm text-foreground whitespace-pre-wrap">{selectedNote.note}</p>
+                  <div className="text-sm text-foreground"><MarkdownRenderer>{selectedNote.note}</MarkdownRenderer></div>
                 ) : (
                   <p className="text-sm text-muted-foreground/60 italic">尚未新增筆記</p>
                 )}

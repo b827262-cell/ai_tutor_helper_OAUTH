@@ -28,6 +28,7 @@ const DrawingCanvas = React.lazy(() => import("@/components/DrawingCanvas"));
 const ImageEditorModal = React.lazy(() => import("@/components/ImageEditorModal"));
 import { useFloatingNotepad } from "@/contexts/FloatingNotepadContext";
 import { cleanMarkdown, cleanMarkdownOption } from "../../../shared/cleanMarkdown";
+import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import type { Source, Message } from "./TutorChatTypes";
 import { ExpandableSourceCard, QuizCardGroup, QuizCard, SourceBadge, MessageBubble, OcrConfirmDialog } from "./TutorChatHelpers";
 
@@ -1727,6 +1728,12 @@ ${base}`;
                       placeholder="將 AI 回答貼入這裡..."
                       className="w-full h-32 text-xs p-2 rounded-lg border border-border bg-background resize-none focus:outline-none focus:ring-2 focus:ring-primary/50"
                     />
+                    {pasteNoteText.trim() && (
+                      <div className="w-full max-h-48 overflow-y-auto rounded-lg border border-border bg-muted/30 p-2">
+                        <div className="text-[10px] text-muted-foreground mb-1">預覽</div>
+                        <div className="text-xs"><MarkdownRenderer>{pasteNoteText}</MarkdownRenderer></div>
+                      </div>
+                    )}
                     <div className="flex gap-2">
                       <button
                         className="flex-1 py-1.5 text-xs bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 disabled:opacity-50 font-medium"

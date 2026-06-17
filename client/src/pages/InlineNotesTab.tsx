@@ -3,6 +3,7 @@ import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { toast } from "sonner";
 import { Streamdown } from "streamdown";
+import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import {
   Plus, Trash2, Pencil, Check, X, Search, FolderPlus, Folder, FolderOpen,
   Tag, ChevronDown, ChevronUp, BookOpen, Bot, Send, Loader2, Sparkles,
@@ -1232,7 +1233,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                   </div>
                 </div>
               ) : selectedNote.note ? (
-                <p className="text-sm text-foreground whitespace-pre-wrap">{selectedNote.note}</p>
+                <div className="text-sm text-foreground"><MarkdownRenderer>{selectedNote.note}</MarkdownRenderer></div>
               ) : (
                 <p className="text-sm text-muted-foreground/60 italic">尚未新增筆記</p>
               )}

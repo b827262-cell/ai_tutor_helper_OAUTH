@@ -4060,7 +4060,7 @@ export const savedNotesRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
       // 若有指定書本，自動建立六個系統資料夾（若尚未存在）
-      const SYSTEM_FOLDERS = ['智能問答', '智能課堂', '智能知識', '智能書本', '智能影音', '智能練題'];
+      const SYSTEM_FOLDERS = ['智能問答', '智能課堂', '智能知識', '智能書本', '智能影音', '智能練題', 'AI 筆記'];
       if (input?.bookId) {
         const existingPlaceholders = await db
           .select({ folderName: sql<string>`folder_name` })
