@@ -129,6 +129,12 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [chapterSummaryContent, setChapterSummaryContent] = useState<string>('');
   const [isLoadingChapterSummary, setIsLoadingChapterSummary] = useState(false);
 
+  // Google AI (Gemini) 浮動視窗
+  const [showGeminiPanel, setShowGeminiPanel] = useState(false);
+  const [geminiPanelSize, setGeminiPanelSize] = useState({ width: 420, height: 560 });
+  const [geminiPanelPos, setGeminiPanelPos] = useState<{ x: number; y: number } | null>(null);
+  const geminiDragRef = useRef<{ startX: number; startY: number; startPosX: number; startPosY: number } | null>(null);
+
   // 右側 AI 問答區字體大小（12-16px，預設 14px）
   const [localFontSize, setLocalFontSize] = useState<number>(() => {
     const saved = localStorage.getItem("bookChatFontSize");
@@ -2072,42 +2078,67 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
          <div ref={pdfAreaRef} className="flex-1 overflow-hidden flex flex-col relative" style={{ minHeight: 0 }} onMouseUp={handlePdfMouseUp} onClick={(e) => { if (pdfSelectionPopup && !(e.target as HTMLElement).closest('[data-pdf-popup]')) setPdfSelectionPopup(null); }}>
            {/* PDF 框選文字→問 AI popup */}
            {pdfSelectionPopup && (
-             <div
-               data-pdf-popup="true"
-               className="fixed z-[9999] flex flex-col items-center pointer-events-auto"
-               style={{ left: pdfSelectionPopup.x, top: pdfSelectionPopup.y, transform: 'translate(-50%, -100%)' }}
-             >
-               <button
-                 className="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-white text-xs font-medium rounded-full shadow-lg hover:bg-primary/90 active:scale-95 transition-all whitespace-nowrap"
-                 onMouseDown={e => e.preventDefault()}
-                  onClick={() => {
-                    const text = pdfSelectionPopup.text;
-                    setPdfSelectionPopup(null);
-                    window.getSelection()?.removeAllRanges();
-                    const question = `請解釋：${text}`;
-                    if (!showChat) setShowChat(true);
-                    // 填入並自動送出
-                    setChatInput(question);
-                    setTimeout(() => {
-                      // 直接觸發送出（模擬 handleSplitSend 邏輯）
-                      if (isAskingRef.current) return;
-                      isAskingRef.current = true;
-                      setChatMessages(prev => [...prev,
-                        { role: 'user', content: question, createdAt: Date.now() },
-                        { role: 'assistant', content: '__loading__', createdAt: Date.now() }
-                      ]);
-                      setChatInput("");
-                      setIsAsking(true);
-                      const history = chatMessages.filter(m => m.content !== '__loading__').slice(-6).map(m => ({ role: m.role, content: m.content }));
-                      splitAskMutation.mutate({ bookId, question, sessionId: chatSessionId, history, chapterId: selectedChapterId, currentPage });
-                    }, 50);
-                  }}
-               >
-                 <Bot className="w-3.5 h-3.5" />
-                 問 AI
-               </button>
-               <div className="w-2 h-2 bg-primary rotate-45 -mt-1" />
-             </div>
+              <div
+                data-pdf-popup="true"
+                className="fixed z-[9999] flex flex-col items-center pointer-events-auto"
+                style={{ left: pdfSelectionPopup.x, top: pdfSelectionPopup.y, transform: 'translate(-50%, -100%)' }}
+              >
+                <div className="flex items-center gap-1 bg-white dark:bg-gray-900 rounded-full shadow-xl border border-border px-1 py-1">
+                  {/* 問 iBrain AI */}
+                  <button
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-white text-xs font-medium rounded-full hover:bg-primary/90 active:scale-95 transition-all whitespace-nowrap"
+                    onMouseDown={e => e.preventDefault()}
+                    onClick={() => {
+                      const text = pdfSelectionPopup.text;
+                      setPdfSelectionPopup(null);
+                      window.getSelection()?.removeAllRanges();
+                      const question = `請解釋：${text}`;
+                      if (!showChat) setShowChat(true);
+                      setChatInput(question);
+                      setTimeout(() => {
+                        if (isAskingRef.current) return;
+                        isAskingRef.current = true;
+                        setChatMessages(prev => [...prev,
+                          { role: 'user', content: question, createdAt: Date.now() },
+                          { role: 'assistant', content: '__loading__', createdAt: Date.now() }
+                        ]);
+                        setChatInput("");
+                        setIsAsking(true);
+                        const history = chatMessages.filter(m => m.content !== '__loading__').slice(-6).map(m => ({ role: m.role, content: m.content }));
+                        splitAskMutation.mutate({ bookId, question, sessionId: chatSessionId, history, chapterId: selectedChapterId, currentPage });
+                      }, 50);
+                    }}
+                  >
+                    <Bot className="w-3.5 h-3.5" />
+                    問 iBrain
+                  </button>
+                  {/* 問 Google AI */}
+                  <button
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 text-xs font-medium rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 active:scale-95 transition-all whitespace-nowrap border border-gray-200 dark:border-gray-600"
+                    onMouseDown={e => e.preventDefault()}
+                    onClick={() => {
+                      const text = pdfSelectionPopup.text;
+                      setPdfSelectionPopup(null);
+                      window.getSelection()?.removeAllRanges();
+                      navigator.clipboard.writeText(`請解釋：${text}`).catch(() => {});
+                      if (!geminiPanelPos) {
+                        setGeminiPanelPos({ x: Math.max(20, window.innerWidth - 450), y: Math.max(20, window.innerHeight - 600) });
+                      }
+                      setShowGeminiPanel(true);
+                      toast.success('文字已複製，請在 Gemini 視窗中貼上（Ctrl+V）', { duration: 3000 });
+                    }}
+                  >
+                    <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+                      <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+                      <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
+                      <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+                    </svg>
+                    問 Google AI
+                  </button>
+                </div>
+                <div className="w-2 h-2 bg-white dark:bg-gray-900 border-b border-r border-border rotate-45 -mt-1" />
+              </div>
            )}
             <React.Suspense fallback={<div className="flex-1 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>}>
             <PdfViewer
@@ -3333,6 +3364,83 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
               </Button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Google AI (Gemini) 浮動視窗 */}
+      {showGeminiPanel && (
+        <div
+          className="fixed z-[10000] flex flex-col rounded-2xl shadow-2xl border border-border bg-background overflow-hidden"
+          style={{
+            left: geminiPanelPos?.x ?? Math.max(20, window.innerWidth - 450),
+            top: geminiPanelPos?.y ?? Math.max(20, window.innerHeight - 600),
+            width: geminiPanelSize.width,
+            height: geminiPanelSize.height,
+            minWidth: 320,
+            minHeight: 400,
+          }}
+        >
+          {/* 標題列（可拖曳） */}
+          <div
+            className="flex items-center gap-2 px-3 py-2 bg-muted/50 border-b border-border cursor-move select-none flex-shrink-0"
+            onMouseDown={(e) => {
+              const startX = e.clientX;
+              const startY = e.clientY;
+              const startPosX = geminiPanelPos?.x ?? Math.max(20, window.innerWidth - 450);
+              const startPosY = geminiPanelPos?.y ?? Math.max(20, window.innerHeight - 600);
+              geminiDragRef.current = { startX, startY, startPosX, startPosY };
+              const onMove = (me: MouseEvent) => {
+                if (!geminiDragRef.current) return;
+                const dx = me.clientX - geminiDragRef.current.startX;
+                const dy = me.clientY - geminiDragRef.current.startY;
+                setGeminiPanelPos({
+                  x: Math.max(0, Math.min(window.innerWidth - 200, geminiDragRef.current.startPosX + dx)),
+                  y: Math.max(0, Math.min(window.innerHeight - 100, geminiDragRef.current.startPosY + dy)),
+                });
+              };
+              const onUp = () => {
+                geminiDragRef.current = null;
+                window.removeEventListener('mousemove', onMove);
+                window.removeEventListener('mouseup', onUp);
+              };
+              window.addEventListener('mousemove', onMove);
+              window.addEventListener('mouseup', onUp);
+            }}
+          >
+            <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+              <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+              <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
+              <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+            </svg>
+            <span className="text-xs font-semibold text-foreground">Google AI (Gemini)</span>
+            <span className="text-[10px] text-muted-foreground ml-1">文字已複製，請貼上（Ctrl+V）</span>
+            <div className="ml-auto flex items-center gap-1">
+              <button
+                className="text-[10px] px-2 py-0.5 rounded hover:bg-muted text-muted-foreground"
+                onClick={() => setGeminiPanelSize(s => ({ width: Math.min(900, s.width + 80), height: Math.min(900, s.height + 80) }))}
+                title="放大"
+              >⊞</button>
+              <button
+                className="text-[10px] px-2 py-0.5 rounded hover:bg-muted text-muted-foreground"
+                onClick={() => setGeminiPanelSize(s => ({ width: Math.max(320, s.width - 80), height: Math.max(400, s.height - 80) }))}
+                title="縮小"
+              >⊟</button>
+              <button
+                className="text-[10px] px-2 py-0.5 rounded hover:bg-destructive/20 text-muted-foreground hover:text-destructive"
+                onClick={() => setShowGeminiPanel(false)}
+                title="關閉"
+              >✕</button>
+            </div>
+          </div>
+          {/* iframe 嵌入 Gemini */}
+          <iframe
+            src="https://gemini.google.com/"
+            className="flex-1 w-full border-0"
+            title="Google Gemini"
+            allow="clipboard-read; clipboard-write"
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+          />
         </div>
       )}
     </div>
