@@ -438,10 +438,14 @@ export default function MyNotes() {
 
   // ── 查詢 ──
   const { data: categories = [] } = trpc.savedNotes.getCategories.useQuery(undefined, { enabled: !!user });
-  const { data: folderRows = [] } = trpc.savedNotes.getFolders.useQuery(
+  const { data: rawFolderRows = [] } = trpc.savedNotes.getFolders.useQuery(
     activeCategory ? { subjectName: activeCategory } : undefined,
     { enabled: !!user }
   );
+  // 確保「AI 筆記」資料夾一定出現
+  const folderRows = rawFolderRows.some(r => r.folderName === 'AI 筆記')
+    ? rawFolderRows
+    : [...rawFolderRows, { folderName: 'AI 筆記', count: 0 }];
 
   const { data: notes = [], isLoading } = trpc.savedNotes.list.useQuery(
     {
