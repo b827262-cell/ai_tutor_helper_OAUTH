@@ -8,8 +8,13 @@ import {
   Tag, ChevronDown, ChevronUp, BookOpen, Bot, Send, Loader2, Sparkles,
   Brain, BookMarked, MessageSquare, Bookmark, BookmarkPlus, Highlighter,
   ImagePlus, CheckSquare, Square, ExternalLink, Video, PlayCircle,
+  NotebookPen, ChevronLeft, ChevronRight, FileText, AlertTriangle,
+  HelpCircle, ImageIcon, Upload, Calendar, Bell,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { useIsTouchDevice } from "@/hooks/useMobile";
 import ImageEditorModal from "@/components/ImageEditorModal";
 
