@@ -21,6 +21,15 @@ import ImageEditorModal from "@/components/ImageEditorModal";
 // =====================================================
 // InlineNotesTab：智能筆記（內嵌版，不需跳頁）
 // =====================================================
+
+// 影片時間格式化（如 1分30秒）
+function formatVideoTime(sec: number): string {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (h > 0) return `${h}小時${m}分${s}秒`;
+  return `${m}分${s}秒`;
+}
 function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, onSwitchToLecture, initialShowVideoQA, onGoToBook, onGoToLecture, isTabVisible }: { bookId: number; subjectId?: number; subjectName?: string; onSwitchToLecture?: (unitId: number, timeSec: number) => void; initialShowVideoQA?: boolean; onGoToBook?: (page: number) => void; onGoToLecture?: (page: number) => void; isTabVisible?: (key: string) => boolean }) {
   // ── 型別 ──
   type MarkType = "highlight" | "color" | "underline" | "bold" | "annotation";
