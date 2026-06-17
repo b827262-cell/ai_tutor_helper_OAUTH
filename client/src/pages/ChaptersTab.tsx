@@ -1740,6 +1740,7 @@ ${base}`;
                             title: `AI 筆記${pasteNoteAiSource ? `（${{ chatgpt: 'ChatGPT', google_ai: 'Gemini', claude: 'Claude', perplexity: 'Perplexity', other: '其他 AI' }[pasteNoteAiSource] ?? pasteNoteAiSource}）` : ''}：${new Date().toLocaleDateString('zh-TW')}`,
                             content: pasteNoteText.trim(),
                             aiSource: pasteNoteAiSource ?? undefined,
+                            folderName: 'AI 筆記',
                           });
                         }}
                       >{isSavingNote ? '儲存中...' : '儲存筆記'}</button>
@@ -2205,6 +2206,32 @@ ${base}`;
                 style={{ left: pdfSelectionPopup.x, top: pdfSelectionPopup.y, transform: 'translate(-50%, -100%)' }}
               >
                 <div className="flex items-center gap-1 bg-white dark:bg-gray-900 rounded-full shadow-xl border border-border px-1 py-1">
+
+                  {/* 複製文字 */}
+                  <button
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300 text-xs font-medium rounded-full hover:bg-green-100 dark:hover:bg-green-800/40 active:scale-95 transition-all whitespace-nowrap border border-green-200 dark:border-green-700"
+                    onMouseDown={e => e.preventDefault()}
+                    onClick={() => {
+                      const text = pdfSelectionPopup.text;
+                      navigator.clipboard.writeText(text).then(() => {
+                        toast.success('已複製文字！', { duration: 2000 });
+                      }).catch(() => {
+                        // fallback：建立暫時 textarea 複製
+                        const ta = document.createElement('textarea');
+                        ta.value = text;
+                        document.body.appendChild(ta);
+                        ta.select();
+                        document.execCommand('copy');
+                        document.body.removeChild(ta);
+                        toast.success('已複製文字！', { duration: 2000 });
+                      });
+                      setPdfSelectionPopup(null);
+                      window.getSelection()?.removeAllRanges();
+                    }}
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" /></svg>
+                    複製
+                  </button>
 
                   {/* 問 ChatGPT */}
                   <button
