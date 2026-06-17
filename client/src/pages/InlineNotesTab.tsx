@@ -828,6 +828,19 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                 <div className="flex items-center gap-1 flex-wrap mt-0.5">
                   {note.subjectName && <span className="text-xs text-primary/70">{note.subjectName}</span>}
                   {(note as { folderName?: string | null }).folderName && <span className="flex items-center gap-0.5 text-xs text-amber-600 dark:text-amber-400"><Folder className="w-2.5 h-2.5" />{(note as { folderName?: string | null }).folderName}</span>}
+                  {(() => {
+                    const src = (note as any).aiSource;
+                    if (!src) return null;
+                    const map: Record<string, { label: string; cls: string }> = {
+                      chatgpt: { label: 'ChatGPT', cls: 'bg-[#10a37f]/15 text-[#10a37f]' },
+                      google_ai: { label: 'Google AI', cls: 'bg-[#4285f4]/15 text-[#4285f4]' },
+                      perplexity: { label: 'Perplexity', cls: 'bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400' },
+                      other: { label: '其他 AI', cls: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400' },
+                    };
+                    const info = map[src];
+                    if (!info) return null;
+                    return <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full ${info.cls}`}>{info.label}</span>;
+                  })()}
                 </div>
                 <div className="flex items-center gap-1 mt-0.5 flex-wrap">
                   <Calendar className="w-2.5 h-2.5 text-muted-foreground/60" />

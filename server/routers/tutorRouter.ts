@@ -3828,6 +3828,7 @@ export const savedNotesRouter = router({
       content: z.string(),
       subjectName: z.string().max(100).optional(),
       folderName: z.string().max(100).optional(),
+      aiSource: z.enum(['chatgpt', 'google_ai', 'perplexity', 'other']).nullable().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -3865,7 +3866,8 @@ export const savedNotesRouter = router({
         content: input.content,
         subjectName: input.subjectName ?? null,
         folderName: input.folderName ?? null,
-      });
+        aiSource: input.aiSource ?? null,
+      } as any);
       return { success: true };
     }),
 
@@ -3913,6 +3915,7 @@ export const savedNotesRouter = router({
           note: smartBookSavedMessages.note,
           subjectName: smartBookSavedMessages.subjectName,
           folderName: sql<string | null>`folder_name`,
+          aiSource: sql<string | null>`ai_source`,
           createdAt: smartBookSavedMessages.createdAt,
           updatedAt: smartBookSavedMessages.updatedAt,
         })
