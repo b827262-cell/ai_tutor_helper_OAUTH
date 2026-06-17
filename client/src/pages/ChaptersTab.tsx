@@ -1084,7 +1084,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [pasteNoteMode, setPasteNoteMode] = useState(false);
   const [pasteNoteText, setPasteNoteText] = useState("");
   const [isSavingNote, setIsSavingNote] = useState(false);
-  const [pasteNoteAiSource, setPasteNoteAiSource] = useState<'chatgpt' | 'google_ai' | 'perplexity' | 'other' | null>(null);
+  const [pasteNoteAiSource, setPasteNoteAiSource] = useState<'chatgpt' | 'google_ai' | 'claude' | 'perplexity' | 'other' | null>(null);
   const [pasteNoteToolbarOpen, setPasteNoteToolbarOpen] = useState(false); // 工具列貼回筆記面板
   const pasteNoteTextareaRef = useRef<HTMLTextAreaElement>(null);
   const toolbarPasteNoteTextareaRef = useRef<HTMLTextAreaElement>(null);
@@ -1684,21 +1684,22 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
                     {/* AI 來源選擇 */}
                     <div>
                       <div className="text-[10px] text-muted-foreground mb-1">來源 AI（可選）</div>
-                      <div className="flex gap-1">
+                      <div className="grid grid-cols-3 gap-1">
                         {([
                           { key: 'chatgpt', label: 'ChatGPT', color: 'bg-[#10a37f]' },
-                          { key: 'google_ai', label: 'Google AI', color: 'bg-[#4285f4]' },
+                          { key: 'google_ai', label: 'Gemini', color: 'bg-[#4285f4]' },
+                          { key: 'claude', label: 'Claude', color: 'bg-[#d97757]' },
                           { key: 'perplexity', label: 'Perplexity', color: 'bg-[#1a1a2e]' },
-                          { key: 'other', label: '其他', color: 'bg-gray-500' },
+                          { key: 'other', label: '\u5176\u4ed6 AI', color: 'bg-gray-500' },
                         ] as const).map(ai => (
                           <button
                             key={ai.key}
-                            className={`flex-1 py-1 rounded-lg text-[10px] font-medium transition-colors ${
+                            className={`py-1 rounded-lg text-[10px] font-medium transition-colors ${
                               pasteNoteAiSource === ai.key
                                 ? `${ai.color} text-white`
                                 : 'bg-muted text-muted-foreground hover:bg-muted/80'
                             }`}
-                            onClick={() => setPasteNoteAiSource(prev => prev === ai.key ? null : ai.key)}
+                            onClick={() => setPasteNoteAiSource(prev => prev === (ai.key as typeof prev) ? null : (ai.key as typeof prev))}
                           >{ai.label}</button>
                         ))}
                       </div>
@@ -1720,7 +1721,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
                           pasteNoteMutation.mutate({
                             bookId: parseInt(bookId),
                             chapterId: selectedChapterId ?? undefined,
-                            title: `AI 筆記${pasteNoteAiSource ? `（${pasteNoteAiSource === 'chatgpt' ? 'ChatGPT' : pasteNoteAiSource === 'google_ai' ? 'Google AI' : pasteNoteAiSource === 'perplexity' ? 'Perplexity' : '其他'}）` : ''}：${new Date().toLocaleDateString('zh-TW')}`,
+                            title: `AI 筆記${pasteNoteAiSource ? `（${{ chatgpt: 'ChatGPT', google_ai: 'Gemini', claude: 'Claude', perplexity: 'Perplexity', other: '其他 AI' }[pasteNoteAiSource] ?? pasteNoteAiSource}）` : ''}：${new Date().toLocaleDateString('zh-TW')}`,
                             content: pasteNoteText.trim(),
                             aiSource: pasteNoteAiSource ?? undefined,
                           });
@@ -2188,34 +2189,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
                 style={{ left: pdfSelectionPopup.x, top: pdfSelectionPopup.y, transform: 'translate(-50%, -100%)' }}
               >
                 <div className="flex items-center gap-1 bg-white dark:bg-gray-900 rounded-full shadow-xl border border-border px-1 py-1">
-                  {/* 問 iBrain AI */}
-                  <button
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-white text-xs font-medium rounded-full hover:bg-primary/90 active:scale-95 transition-all whitespace-nowrap"
-                    onMouseDown={e => e.preventDefault()}
-                    onClick={() => {
-                      const text = pdfSelectionPopup.text;
-                      setPdfSelectionPopup(null);
-                      window.getSelection()?.removeAllRanges();
-                      const question = `請解釋：${text}`;
-                      if (!showChat) setShowChat(true);
-                      setChatInput(question);
-                      setTimeout(() => {
-                        if (isAskingRef.current) return;
-                        isAskingRef.current = true;
-                        setChatMessages(prev => [...prev,
-                          { role: 'user', content: question, createdAt: Date.now() },
-                          { role: 'assistant', content: '__loading__', createdAt: Date.now() }
-                        ]);
-                        setChatInput("");
-                        setIsAsking(true);
-                        const history = chatMessages.filter(m => m.content !== '__loading__').slice(-6).map(m => ({ role: m.role, content: m.content }));
-                        splitAskMutation.mutate({ bookId, question, sessionId: chatSessionId, history, chapterId: selectedChapterId, currentPage });
-                      }, 50);
-                    }}
-                  >
-                    <Bot className="w-3.5 h-3.5" />
-                    問 iBrain
-                  </button>
+
                   {/* 問 ChatGPT */}
                   <button
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 text-xs font-medium rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 active:scale-95 transition-all whitespace-nowrap border border-gray-200 dark:border-gray-600"
@@ -2235,7 +2209,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
                     </svg>
                     ChatGPT
                   </button>
-                  {/* 問 Google AI */}
+                  {/* Gemini */}
                   <button
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 text-xs font-medium rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 active:scale-95 transition-all whitespace-nowrap border border-gray-200 dark:border-gray-600"
                     onMouseDown={e => e.preventDefault()}
@@ -2244,18 +2218,33 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
                       setPdfSelectionPopup(null);
                       window.getSelection()?.removeAllRanges();
                       const question = `請解釋：${text}`;
-                      window.open(`https://www.google.com/search?q=${encodeURIComponent(question)}`, '_blank');
-                      toast.success('已開啟 Google 搜尋！', { duration: 2000 });
+                      window.open(`https://gemini.google.com/app?q=${encodeURIComponent(question)}`, '_blank');
+                      toast.success('已開啟 Gemini！', { duration: 2000 });
                     }}
                   >
-                    {/* Google 圖示 */}
                     <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                       <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
                       <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
                       <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
                       <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
                     </svg>
-                    Google AI
+                    Gemini
+                  </button>
+                  {/* Claude */}
+                  <button
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 text-xs font-medium rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 active:scale-95 transition-all whitespace-nowrap border border-gray-200 dark:border-gray-600"
+                    onMouseDown={e => e.preventDefault()}
+                    onClick={() => {
+                      const text = pdfSelectionPopup.text;
+                      setPdfSelectionPopup(null);
+                      window.getSelection()?.removeAllRanges();
+                      const question = `請解釋：${text}`;
+                      window.open(`https://claude.ai/new?q=${encodeURIComponent(question)}`, '_blank');
+                      toast.success('已開啟 Claude！', { duration: 2000 });
+                    }}
+                  >
+                    <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-1.89-.17-.703-.194-.63-.485-.243-.703.17-.606.436-.388.461-.17.776.17 1.068.387 1.552.461 1.841.388 1.695.242h.34l.073-.17-.097-.194-.897-1.744-1.068-1.987-1.019-2.011-.824-1.889-.267-.8-.073-.752.17-.63.534-.485.752-.146.63.146.461.388.436.606.897 1.647.994 1.841 1.019 1.889.945 1.647.146.34.194-.024.073-.17V9.2l-.146-2.014-.097-2.11-.049-1.816.049-1.068.267-.873.582-.558.703-.146.776.17.509.485.34.727.049 1.019-.049 1.092-.146 2.014-.146 2.11v.34l.17.073.146-.097.994-1.647 1.068-1.841 1.019-1.744.897-1.38.679-.946.703-.461.8-.097.703.267.461.606.073.727-.17.703-.582.994-.897 1.55-1.019 1.816-.994 1.744-.146.388.073.146h.267l1.647-.267 1.914-.315 1.744-.194 1.068.024.8.243.558.485.194.703-.17.703-.461.509-.752.267-1.019.073-1.647-.024-2.11-.097h-.413l-.049.194.097.146 1.019 1.019 1.55 1.55 1.38 1.453.994 1.165.388.727.049.703-.267.606-.582.388-.703.049-.727-.267-.873-.703-1.38-1.38-1.55-1.647-1.165-1.26-.146-.194-.194.049-.073.17.388 1.938.315 2.014.17 1.647-.049 1.019-.267.8-.558.509-.727.146-.703-.194-.509-.509-.267-.8.049-1.019.315-2.014.267-1.938v-.267l-.17-.097-.146.097-2.647 4.72-.897 1.307-.8.727-.873.267-.776-.194-.582-.558-.146-.776.194-.727.461-.606z"/></svg>
+                    Claude
                   </button>
                   {/* 問 Perplexity */}
                   <button
