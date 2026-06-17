@@ -3090,10 +3090,11 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
                   {/* 帶題目+答案開啟外部 AI */}
                   {abcdQuestionNum && abcdAnswer && (
                     <div className="space-y-1">
-                      <div className="text-[10px] text-indigo-400 text-center">或將題目帶到外部 AI 搜尋</div>
-                      <div className="flex gap-1">
+                      <div className="text-[10px] text-indigo-400 text-center">或帶題目到外部 AI 詢問</div>
+                      <div className="grid grid-cols-2 gap-1">
+                        {/* ChatGPT */}
                         <button
-                          className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg bg-[#10a37f] text-white text-[10px] font-medium hover:bg-[#0d8a6d]"
+                          className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-[#10a37f] text-white text-[10px] font-medium hover:bg-[#0d8a6d]"
                           onClick={() => {
                             const prompt = buildAbcdPrompt(abcdDialogBtn.promptTemplate, abcdQuestionNum, abcdAnswer);
                             window.open(`https://chat.openai.com/?q=${encodeURIComponent(prompt)}`, '_blank');
@@ -3102,18 +3103,31 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
                           <svg className="w-3 h-3" viewBox="0 0 24 24" fill="currentColor"><path d="M22.282 9.821a5.985 5.985 0 0 0-.516-4.91 6.046 6.046 0 0 0-6.51-2.9A6.065 6.065 0 0 0 4.981 4.18a5.985 5.985 0 0 0-3.998 2.9 6.046 6.046 0 0 0 .743 7.097 5.98 5.98 0 0 0 .51 4.911 6.051 6.051 0 0 0 6.515 2.9A5.985 5.985 0 0 0 13.26 24a6.056 6.056 0 0 0 5.772-4.206 5.99 5.99 0 0 0 3.997-2.9 6.056 6.056 0 0 0-.747-7.073zM13.26 22.43a4.476 4.476 0 0 1-2.876-1.04l.141-.081 4.779-2.758a.795.795 0 0 0 .392-.681v-6.737l2.02 1.168a.071.071 0 0 1 .038.052v5.583a4.504 4.504 0 0 1-4.494 4.494zM3.6 18.304a4.47 4.47 0 0 1-.535-3.014l.142.085 4.783 2.759a.771.771 0 0 0 .78 0l5.843-3.369v2.332a.08.08 0 0 1-.033.062L9.74 19.95a4.5 4.5 0 0 1-6.14-1.646zM2.34 7.896a4.485 4.485 0 0 1 2.366-1.973V11.6a.766.766 0 0 0 .388.676l5.815 3.355-2.02 1.168a.076.076 0 0 1-.071 0l-4.83-2.786A4.504 4.504 0 0 1 2.34 7.872zm16.597 3.855l-5.843-3.372L15.115 7.2a.076.076 0 0 1 .071 0l4.83 2.791a4.494 4.494 0 0 1-.676 8.105v-5.678a.79.79 0 0 0-.403-.667zm2.01-3.023l-.141-.085-4.774-2.782a.776.776 0 0 0-.785 0L9.409 9.23V6.897a.066.066 0 0 1 .028-.061l4.83-2.787a4.5 4.5 0 0 1 6.68 4.66zm-12.64 4.135l-2.02-1.164a.08.08 0 0 1-.038-.057V6.075a4.5 4.5 0 0 1 7.375-3.453l-.142.08L8.704 5.46a.795.795 0 0 0-.393.681zm1.097-2.365l2.602-1.5 2.607 1.5v2.999l-2.597 1.5-2.607-1.5z"/></svg>
                           ChatGPT
                         </button>
+                        {/* Gemini */}
                         <button
-                          className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg bg-[#4285f4] text-white text-[10px] font-medium hover:bg-[#3367d6]"
+                          className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-[#4285f4] text-white text-[10px] font-medium hover:bg-[#3367d6]"
                           onClick={() => {
                             const prompt = buildAbcdPrompt(abcdDialogBtn.promptTemplate, abcdQuestionNum, abcdAnswer);
                             window.open(`https://gemini.google.com/app?q=${encodeURIComponent(prompt)}`, '_blank');
                           }}
                         >
-                          <svg className="w-3 h-3" viewBox="0 0 24 24" fill="currentColor"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
-                          Google AI
+                          <svg className="w-3 h-3" viewBox="0 0 24 24" fill="currentColor"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#fff"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#fff"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#fff"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#fff"/></svg>
+                          Gemini
                         </button>
+                        {/* Claude */}
                         <button
-                          className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg bg-[#1a1a2e] text-white text-[10px] font-medium hover:bg-[#16213e]"
+                          className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-[#d97757] text-white text-[10px] font-medium hover:bg-[#c4633f]"
+                          onClick={() => {
+                            const prompt = buildAbcdPrompt(abcdDialogBtn.promptTemplate, abcdQuestionNum, abcdAnswer);
+                            window.open(`https://claude.ai/new?q=${encodeURIComponent(prompt)}`, '_blank');
+                          }}
+                        >
+                          <svg className="w-3 h-3" viewBox="0 0 24 24" fill="currentColor"><path d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-1.89-.17-.703-.194-.63-.485-.243-.703.17-.606.436-.388.461-.17.776.17 1.068.387 1.552.461 1.841.388 1.695.242h.34l.073-.17-.097-.194-.897-1.744-1.068-1.987-1.019-2.011-.824-1.889-.267-.8-.073-.752.17-.63.534-.485.752-.146.63.146.461.388.436.606.897 1.647.994 1.841 1.019 1.889.945 1.647.146.34.194-.024.073-.17V9.2l-.146-2.014-.097-2.11-.049-1.816.049-1.068.267-.873.582-.558.703-.146.776.17.509.485.34.727.049 1.019-.049 1.092-.146 2.014-.146 2.11v.34l.17.073.146-.097.994-1.647 1.068-1.841 1.019-1.744.897-1.38.679-.946.703-.461.8-.097.703.267.461.606.073.727-.17.703-.582.994-.897 1.55-1.019 1.816-.994 1.744-.146.388.073.146h.267l1.647-.267 1.914-.315 1.744-.194 1.068.024.8.243.558.485.194.703-.17.703-.461.509-.752.267-1.019.073-1.647-.024-2.11-.097h-.413l-.049.194.097.146 1.019 1.019 1.55 1.55 1.38 1.453.994 1.165.388.727.049.703-.267.606-.582.388-.703.049-.727-.267-.873-.703-1.38-1.38-1.55-1.647-1.165-1.26-.146-.194-.194.049-.073.17.388 1.938.315 2.014.17 1.647-.049 1.019-.267.8-.558.509-.727.146-.703-.194-.509-.509-.267-.8.049-1.019.315-2.014.267-1.938v-.267l-.17-.097-.146.097-2.647 4.72-.897 1.307-.8.727-.873.267-.776-.194-.582-.558-.146-.776.194-.727.461-.606z"/></svg>
+                          Claude
+                        </button>
+                        {/* Perplexity */}
+                        <button
+                          className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-[#1a1a2e] text-white text-[10px] font-medium hover:bg-[#16213e]"
                           onClick={() => {
                             const prompt = buildAbcdPrompt(abcdDialogBtn.promptTemplate, abcdQuestionNum, abcdAnswer);
                             window.open(`https://www.perplexity.ai/search?q=${encodeURIComponent(prompt)}`, '_blank');
@@ -3123,6 +3137,21 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
                           Perplexity
                         </button>
                       </div>
+                      {/* 複製到剪貼簿 */}
+                      <button
+                        className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg border border-indigo-200 bg-white text-indigo-600 text-[10px] font-medium hover:bg-indigo-50"
+                        onClick={() => {
+                          const prompt = buildAbcdPrompt(abcdDialogBtn.promptTemplate, abcdQuestionNum, abcdAnswer);
+                          navigator.clipboard.writeText(prompt).then(() => {
+                            toast.success('已複製到剪貼簿，可貼到任何 AI！');
+                          }).catch(() => {
+                            toast.error('複製失敗，請手動複製');
+                          });
+                        }}
+                      >
+                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" /></svg>
+                        複製提示詞（貼到任何 AI）
+                      </button>
                     </div>
                   )}
                 </div>
