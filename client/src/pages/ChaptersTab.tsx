@@ -1676,7 +1676,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
                 </button>
                 {/* 貼回筆記展開面板 */}
                 {pasteNoteToolbarOpen && (
-                  <div className="absolute top-full left-0 mt-1 z-50 w-80 bg-white dark:bg-gray-900 rounded-xl shadow-2xl border border-border p-3 space-y-2">
+                  <div className="absolute top-full right-0 mt-1 z-50 w-80 bg-white dark:bg-gray-900 rounded-xl shadow-2xl border border-border p-3 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-semibold text-foreground">貼回 AI 回答為筆記</span>
                       <button className="text-xs text-muted-foreground hover:text-foreground" onClick={() => setPasteNoteToolbarOpen(false)}>關閉</button>
