@@ -13,6 +13,10 @@ interface OcrSelectionBoxProps {
   /** 容器寬高（px），用來計算百分比 */
   containerWidth: number;
   containerHeight: number;
+  /** 外層容器的左偏移（px），用於將選取框限制在特定區域（如 PDF canvas） */
+  offsetLeft?: number;
+  /** 外層容器的上偏移（px） */
+  offsetTop?: number;
   /** 確認送出 OCR */
   onConfirm: (rect: SelectionRect) => void;
   /** 取消 */
@@ -29,6 +33,8 @@ export default function OcrSelectionBox({
   visible,
   containerWidth,
   containerHeight,
+  offsetLeft = 0,
+  offsetTop = 0,
   onConfirm,
   onCancel,
   maskMode = false,
@@ -148,10 +154,16 @@ export default function OcrSelectionBox({
 
   return (
     // 外層：pointer-events: none，讓選取框外的觸控穿透到 PDF（可以滾動）
+    // 當有 offsetLeft/offsetTop 時，將外層容器限制在 PDF canvas 區域
     <div
       style={{
         position: 'absolute',
-        inset: 0,
+        left: offsetLeft || 0,
+        top: offsetTop || 0,
+        right: offsetLeft ? undefined : 0,
+        bottom: offsetTop ? undefined : 0,
+        width: (offsetLeft || offsetTop) ? containerWidth : undefined,
+        height: (offsetLeft || offsetTop) ? containerHeight : undefined,
         zIndex: 50,
         pointerEvents: 'none',
         userSelect: 'none',

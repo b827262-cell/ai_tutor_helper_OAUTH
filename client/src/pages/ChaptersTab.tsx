@@ -1166,6 +1166,37 @@ ${base}`;
   const [chatOcrLoading, setChatOcrLoading] = useState(false); // OCR 辨識中
   const chatTextareaRef = useRef<HTMLTextAreaElement>(null);
   const pdfAreaRef = useRef<HTMLDivElement>(null);
+  // 儲存 PDF canvas 實際位置（相對於 pdfAreaRef 容器）
+  const pdfCanvasRectRef = useRef<{ left: number; top: number; width: number; height: number } | null>(null);
+  // 儲存 PDF canvas 相對於 pdfAreaRef 的位置（用於 OcrSelectionBox offsetLeft/offsetTop）
+  // 用 useRef 避免 setState 觸發無限 render
+  const pdfCanvasInAreaRectRef = useRef<{ left: number; top: number; width: number; height: number } | null>(null);
+  // 用於觸發 OcrSelectionBox 重新計算位置的計數器
+  const [pdfCanvasRectVersion, setPdfCanvasRectVersion] = React.useState(0);
+  // 穩定的 onPdfPageRect 回呗，避免在 JSX 裡建立新函數觸發無限迴圈
+  const handlePdfPageRect = React.useCallback((rect: { left: number; top: number; width: number; height: number } | null) => {
+    pdfCanvasRectRef.current = rect;
+    const pdfArea = pdfAreaRef.current;
+    if (pdfArea && rect) {
+      const areaRect = pdfArea.getBoundingClientRect();
+      const canvas = pdfArea.querySelector('canvas');
+      if (canvas) {
+        const canvasRect = canvas.getBoundingClientRect();
+        const newRect = {
+          left: canvasRect.left - areaRect.left,
+          top: canvasRect.top - areaRect.top,
+          width: canvasRect.width,
+          height: canvasRect.height,
+        };
+        const prev = pdfCanvasInAreaRectRef.current;
+        if (!prev || Math.abs(prev.left - newRect.left) > 0.5 || Math.abs(prev.top - newRect.top) > 0.5 ||
+            Math.abs(prev.width - newRect.width) > 0.5 || Math.abs(prev.height - newRect.height) > 0.5) {
+          pdfCanvasInAreaRectRef.current = newRect;
+          setPdfCanvasRectVersion(v => v + 1);
+        }
+      }
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // 用 ResizeObserver 追蹤 pdfAreaRef 容器尺寸，確保 OcrSelectionBox 拿到正確寬高
   React.useEffect(() => {
     const el = pdfAreaRef.current;
@@ -2372,6 +2403,7 @@ ${base}`;
             onCaptureReady={(fn) => { pdfCanvasCaptureFnRef.current = fn; }}
             onViewportCaptureReady={(fn) => { pdfViewportCaptureFnRef.current = fn; }}
             onDrawingCaptureReady={(fn) => { drawingCaptureFnRef.current = fn; }}
+            onPdfPageRect={handlePdfPageRect}
             isMaskMode={isMaskMode && isTabVisible('enable_answer_mask')}
             onMaskDrawn={async (rect) => {
               // OCR 框選截圖模式
@@ -2594,49 +2626,21 @@ ${base}`;
             onCancel={() => setIsOcrMode(false)}
           />
 
-          {/* 遮答案四角拖拉選取框 */}
+          {/* 遮答案四角拖拉選取框：直接覆蓋在 PDF canvas 上，座標天然對齊 */}
+          {/* pdfCanvasRectVersion 用於觸發重新讀取 pdfCanvasInAreaRectRef */}
           <OcrSelectionBox
             visible={isMaskBoxMode && isTabVisible('enable_answer_mask')}
-            containerWidth={ocrBoxSize.width}
-            containerHeight={ocrBoxSize.height}
+            containerWidth={pdfCanvasInAreaRectRef.current?.width ?? ocrBoxSize.width}
+            containerHeight={pdfCanvasInAreaRectRef.current?.height ?? ocrBoxSize.height}
+            offsetLeft={pdfCanvasInAreaRectRef.current?.left ?? 0}
+            offsetTop={pdfCanvasInAreaRectRef.current?.top ?? 0}
+            key={pdfCanvasRectVersion}
             maskMode
             onConfirm={(selRect) => {
               setIsMaskBoxMode(false);
               if (!isTabVisible('enable_answer_mask')) return;
-
-              // 需要將 OcrSelectionBox 的座標（相對於 pdfAreaRef 容器百分比）
-              // 換算成相對於 PDF canvas 的百分比（MaskOverlayLayer 的座標系）
-              const container = pdfAreaRef.current;
-              const pdfCanvas = container?.querySelector('canvas:not([style*="position: absolute"])') as HTMLCanvasElement | null
-                ?? container?.querySelectorAll('canvas')[0] as HTMLCanvasElement | null;
-
-              let maskRect = selRect;
-
-              if (pdfCanvas && container) {
-                const canvasRect = pdfCanvas.getBoundingClientRect();
-                const containerRect = container.getBoundingClientRect();
-
-                // selRect 是相對於容器的百分比，轉成螢幕像素座標
-                const selScreenX = containerRect.left + (selRect.x / 100) * containerRect.width;
-                const selScreenY = containerRect.top + (selRect.y / 100) * containerRect.height;
-                const selScreenW = (selRect.width / 100) * containerRect.width;
-                const selScreenH = (selRect.height / 100) * containerRect.height;
-
-                // 轉成相對於 PDF canvas 螢幕位置的百分比
-                const relX = (selScreenX - canvasRect.left) / canvasRect.width * 100;
-                const relY = (selScreenY - canvasRect.top) / canvasRect.height * 100;
-                const relW = selScreenW / canvasRect.width * 100;
-                const relH = selScreenH / canvasRect.height * 100;
-
-                maskRect = {
-                  x: Math.max(0, relX),
-                  y: Math.max(0, relY),
-                  width: Math.min(relW, 100 - Math.max(0, relX)),
-                  height: Math.min(relH, 100 - Math.max(0, relY)),
-                };
-              }
-
-              const newMask = { id: `mask_${Date.now()}_${Math.random().toString(36).slice(2)}`, ...maskRect };
+              // selRect 已經是相對於 PDF canvas 的百分比，直接儲存
+              const newMask = { id: `mask_${Date.now()}_${Math.random().toString(36).slice(2)}`, ...selRect };
               const bookIdNum = parseInt(bookId ?? '0');
               const newMasks = [...(pageMasks[currentPage] ?? []), newMask];
               setPageMasks(prev => ({ ...prev, [currentPage]: newMasks }));
