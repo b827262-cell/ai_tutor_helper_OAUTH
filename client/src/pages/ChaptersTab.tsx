@@ -2438,52 +2438,55 @@ ${base}`;
                           return next;
                         });
                       }}
-                      title={revealedMasks.has(mask.id) ? '點擊收回遮住' : '點擊暫時揭開答案'}
+                      title={revealedMasks.has(mask.id) ? '點擊收回遮住（或按 ✕ 移除）' : '點擊暫時揭開答案'}
                     >
+                      {/* 揭開後顯示 ✕ 刪除按鈕 */}
                       {revealedMasks.has(mask.id) && (
-                        // 揭開後顯示小按鈕，自身 pointerEvents: auto 讓點擊可收回
                         <button
                           style={{
                             position: 'absolute',
-                            top: '-10px',
-                            left: '50%',
-                            transform: 'translateX(-50%)',
-                            fontSize: '10px',
-                            color: '#fff',
-                            background: 'rgba(200,0,0,0.7)',
-                            padding: '1px 6px',
-                            borderRadius: '3px',
+                            top: '-12px',
+                            right: '-12px',
+                            width: '24px',
+                            height: '24px',
+                            background: '#6b7280',
+                            color: 'white',
                             border: 'none',
+                            borderRadius: '50%',
+                            fontSize: '14px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
                             cursor: 'pointer',
+                            lineHeight: 1,
                             pointerEvents: 'auto',
-                            whiteSpace: 'nowrap',
                             zIndex: 2,
+                            boxShadow: '0 1px 4px rgba(0,0,0,0.3)',
                           }}
                           onClick={(e) => {
                             e.stopPropagation();
-                            setRevealedMasks(prev => {
-                              const next = new Set(prev);
-                              next.delete(mask.id);
-                              return next;
-                            });
+                            const bookIdNum = parseInt(bookId ?? '0');
+                            const newMasks = (pageMasks[currentPage] ?? []).filter(m => m.id !== mask.id);
+                            setPageMasks(prev => ({ ...prev, [currentPage]: newMasks }));
+                            saveMaskMutation.mutate({ bookId: bookIdNum, page: currentPage, masks: newMasks });
                           }}
-                          title="收回遮罩"
-                        >▲ 收回</button>
+                          title="移除遮罩"
+                        >×</button>
                       )}
-                      {/* 選項字母標籤（遇到遮罩模式時顯示） */}
-                      {(isMaskMode || isMaskBoxMode) && (
+                      {/* 進入遮罩編輯模式時顯示 ✕ 刪除按鈕 */}
+                      {!revealedMasks.has(mask.id) && (isMaskMode || isMaskBoxMode) && (
                       <button
                         style={{
                           position: 'absolute',
-                          top: '-8px',
-                          right: '-8px',
-                          width: '18px',
-                          height: '18px',
-                          background: '#ef4444',
+                          top: '-10px',
+                          right: '-10px',
+                          width: '22px',
+                          height: '22px',
+                          background: '#6b7280',
                           color: 'white',
                           border: 'none',
                           borderRadius: '50%',
-                          fontSize: '12px',
+                          fontSize: '13px',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -2491,6 +2494,7 @@ ${base}`;
                           lineHeight: 1,
                           pointerEvents: 'auto',
                           zIndex: 1,
+                          boxShadow: '0 1px 4px rgba(0,0,0,0.3)',
                         }}
                         onClick={(e) => {
                           e.stopPropagation();
@@ -2499,7 +2503,7 @@ ${base}`;
                           setPageMasks(prev => ({ ...prev, [currentPage]: newMasks }));
                           saveMaskMutation.mutate({ bookId: bookIdNum, page: currentPage, masks: newMasks });
                         }}
-                        title="刪除此遮罩"
+                        title="移除遮罩"
                       >×</button>
                       )}
                     </div>
