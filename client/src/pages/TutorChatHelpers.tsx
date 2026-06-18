@@ -945,19 +945,25 @@ export function LessonPointsTab({ bookId, subjectName, onAskAI, chapterId }: { b
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groups]); // 只在 groups 載入時計算一次
 
-  // 搜尋篩選
+  // 搜尋篩選 + 章節篩選
   const filteredGroups = useMemo(() => {
     if (!groups) return [];
-    if (!searchKeyword.trim()) return groups;
+    let result = groups;
+    // 有選章節且無搜尋時，只顯示該章節
+    if (chapterId != null && !searchKeyword.trim()) {
+      result = result.filter(g => g.chapterId === chapterId);
+      return result;
+    }
+    if (!searchKeyword.trim()) return result;
     const kw = searchKeyword.trim().toLowerCase();
-    return groups.map(g => ({
+    return result.map(g => ({
       ...g,
       points: g.points.filter(p =>
         p.question.toLowerCase().includes(kw) ||
         (p.explanation ?? '').toLowerCase().includes(kw)
       ),
     })).filter(g => g.points.length > 0);
-  }, [groups, searchKeyword]);
+  }, [groups, searchKeyword, chapterId]);
 
   const toggleChapter = (key: string) =>
     setOpenChapters(prev => ({ ...prev, [key]: !prev[key] }));
@@ -1008,40 +1014,7 @@ export function LessonPointsTab({ bookId, subjectName, onAskAI, chapterId }: { b
 
       </div>
 
-      {/* 推薦知識點（僅無搜尋時顯示） */}
-      {!searchKeyword && recommendedPoints.length > 0 && (
-        <div className="bg-primary/5 border border-primary/15 rounded-xl p-3 space-y-1">
-          <p className="text-xs font-medium text-primary mb-2">✨ 推薦知識點</p>
-          {recommendedPoints.map(lp => (
-            <div key={lp.id} className="border-b border-border/40 last:border-0 pb-1 last:pb-0">
-              <button
-                className="w-full text-left text-sm text-foreground hover:text-primary py-1.5 flex items-start justify-between gap-2"
-                onClick={() => setExpandedId(expandedId === lp.id ? null : lp.id)}
-              >
-                <span className="font-medium flex-1">{lp.question}</span>
-                <span className="flex-shrink-0 text-xs text-muted-foreground mt-0.5">
-                  {lp.sourcePage && <span className="mr-1">p.{lp.sourcePage}</span>}
-                  {expandedId === lp.id ? '▲' : '▼'}
-                </span>
-              </button>
-              {expandedId === lp.id && (
-                <div className="mb-2 bg-background border border-primary/20 rounded-lg p-3 text-foreground leading-relaxed whitespace-pre-wrap text-sm">
-                  <p>{lp.explanation}</p>
-                  {lp.hint && <p className="mt-2 text-xs text-muted-foreground italic">💡 {lp.hint}</p>}
-                  <div className="mt-2 flex items-center gap-3">
-                    {!savedIds.has(lp.id) && (
-                      <button
-                        className="text-xs text-muted-foreground hover:text-primary hover:underline"
-                        onClick={() => handleSave(lp)}
-                      >📌 加入筆記</button>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
+
 
       {/* 當前章節提示 */}
       {chapterId != null && !searchKeyword && (() => {
