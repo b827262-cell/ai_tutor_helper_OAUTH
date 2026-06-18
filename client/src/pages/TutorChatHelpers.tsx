@@ -2940,7 +2940,8 @@ function RecallNoteSelector({ bookId, onSelect, onClose }: {
   const { data: notes = [], isLoading } = trpc.savedNotes.list.useQuery({
     bookId: bookId ? parseInt(String(bookId)) : undefined,
     keyword: debouncedKeyword || undefined,
-    pageSize: 30,
+    folderName: 'AI 筆記',
+    pageSize: 50,
   });
 
   const AI_LABEL: Record<string, string> = {
