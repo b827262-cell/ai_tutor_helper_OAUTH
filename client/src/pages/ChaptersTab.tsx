@@ -128,6 +128,24 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   );
   const aiChatPanelEnabled = aiChatPanelData?.enabled ?? true;
 
+  // 智能問答：預生成的 4 個推薦問題（存在資料庫）
+  const sessionKey = typeof window !== 'undefined' ? `shown_q_book_${bookId}` : '';
+  const getShownQs = React.useCallback(() => { try { return JSON.parse(sessionStorage.getItem(sessionKey) ?? '[]'); } catch { return []; } }, [sessionKey]);
+  const addShownQs = React.useCallback((qs: string[]) => { try { sessionStorage.setItem(sessionKey, JSON.stringify([...getShownQs(), ...qs].slice(-20))); } catch {} }, [sessionKey, getShownQs]);
+  const excludeQs = React.useMemo(() => {
+    const all: string[] = getShownQs();
+    return all.slice(-5).map((q: string) => q.slice(0, 20));
+  }, [bookId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { data: suggestedQuestions, refetch: refetchSuggestions } = trpc.tutorPublic.getDynamicSuggestions.useQuery(
+    { bookIds: bookId ? [bookId] : [], excludeQuestions: excludeQs },
+    { enabled: !!bookId, staleTime: 0, gcTime: 0, retry: 1 }
+  );
+  React.useEffect(() => {
+    if (suggestedQuestions && suggestedQuestions.length > 0) {
+      addShownQs(suggestedQuestions.map((s: any) => (typeof s === 'string' ? s : s.question ?? '')));
+    }
+  }, [suggestedQuestions]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // PDF 遮答案功能
   const [isMaskMode, setIsMaskMode] = useState(false); // 是否進入遮罩框選模式
   const [pageMasks, setPageMasks] = useState<Record<number, Array<{id: string; x: number; y: number; width: number; height: number}>>>({}); // 每頁的遮罩列表
@@ -1837,7 +1855,7 @@ ${base}`;
                 onClick={() => setShowChat(!showChat)}
                 title={showChat ? '關閉 AI 問答' : '開啟 AI 問答'}
               >
-                <span className="font-medium">問 AI</span>
+                <span className="font-medium">重點整理</span>
               </button>
             )}
           </div>
@@ -2645,10 +2663,54 @@ ${base}`;
             {/* 訊息區 */}
             <div className="flex-1 overflow-y-auto p-3 space-y-3" style={{ fontSize: `${localFontSize}px` }}>
               {chatMessages.length === 0 && (
-                <div className="text-center py-8 text-muted-foreground">
-                  <Bot className="w-8 h-8 mx-auto mb-2 opacity-30" />
-                  <p className="text-xs">邊看 PDF 邊問 AI</p>
-                  <p className="text-[10px] mt-1 text-muted-foreground/70">可複製文字、貼上圖片後提問</p>
+                <div className="py-4 text-muted-foreground">
+                  <div className="text-center mb-4">
+                    <Bot className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                    <p className="text-xs">邊看 PDF 邊問 AI</p>
+                    <p className="text-[10px] mt-1 text-muted-foreground/70">可複製文字、貼上圖片後提問</p>
+                  </div>
+                  {/* 智能問答：預生推薦問題 */}
+                  {suggestedQuestions && suggestedQuestions.length > 0 && (
+                    <div className="px-1">
+                      <p className="text-[10px] text-muted-foreground/60 mb-2 text-center">✨ 智能推薦問題</p>
+                      <div className="flex flex-col gap-2">
+                        {suggestedQuestions.slice(0, 4).map((q: any, i: number) => {
+                          const qText = typeof q === 'string' ? q : (q.question ?? '');
+                          return (
+                            <button
+                              key={i}
+                              className="text-left text-xs px-3 py-2 rounded-xl bg-primary/8 hover:bg-primary/15 text-foreground border border-primary/15 transition-colors leading-relaxed"
+                              onClick={() => {
+                                setChatInput(qText);
+                                setTimeout(() => {
+                                  // 直接發送
+                                  const q2 = qText.trim();
+                                  if (!q2 || isAskingRef.current) return;
+                                  isAskingRef.current = true;
+                                  setChatMessages(prev => [...prev,
+                                    { role: 'user', content: q2, createdAt: Date.now() },
+                                    { role: 'assistant', content: '__loading__', createdAt: Date.now() }
+                                  ]);
+                                  setChatInput('');
+                                  setIsAsking(true);
+                                  const history = chatMessages.filter(m => m.content !== '__loading__').slice(-6).map(m => ({ role: m.role, content: m.content }));
+                                  splitAskMutation.mutate({ bookId, question: q2, sessionId: chatSessionId, history, chapterId: selectedChapterId, currentPage });
+                                }, 0);
+                              }}
+                            >
+                              {qText}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <button
+                        className="mt-3 w-full text-[10px] text-muted-foreground/60 hover:text-primary transition-colors flex items-center justify-center gap-1"
+                        onClick={() => refetchSuggestions()}
+                      >
+                        ↻ 換一批問題
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
               {chatMessages.map((msg, idx) => (
