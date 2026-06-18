@@ -77,7 +77,21 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [rightPanelMode, setRightPanelMode] = useState<'knowledge' | 'chat' | 'pasteNote'>('knowledge');
   // 貼回AI筆記：多卡片狀態
   type PasteNoteCard = { id: string; title: string; aiKey: string; content: string; saving: boolean; saved: boolean; };
-  const [pasteNoteCards, setPasteNoteCards] = useState<PasteNoteCard[]>([]);
+  const PASTE_CARDS_KEY = `ibrain_paste_cards_${initialBookId}`;
+  const [pasteNoteCards, setPasteNoteCardsRaw] = useState<PasteNoteCard[]>(() => {
+    try {
+      const stored = localStorage.getItem(`ibrain_paste_cards_${initialBookId}`);
+      if (stored) return JSON.parse(stored);
+    } catch {}
+    return [];
+  });
+  const setPasteNoteCards: React.Dispatch<React.SetStateAction<PasteNoteCard[]>> = (action) => {
+    setPasteNoteCardsRaw(prev => {
+      const next = typeof action === 'function' ? (action as (p: PasteNoteCard[]) => PasteNoteCard[])(prev) : action;
+      try { localStorage.setItem(PASTE_CARDS_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
   // 貼回AI筆記分割視圖模式：'split'（左右對照）| 'pdf'（只看PDF）| 'notes'（只看筆記）
   const [pasteNoteSplitView, setPasteNoteSplitView] = useState<'split' | 'pdf' | 'notes'>('split');
   // 比例模式: '1:1' | '3:7' | '7:3'

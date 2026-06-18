@@ -3069,7 +3069,7 @@ export function PasteNoteTabPanel({
   const [showRecall, setShowRecall] = useState(false);
   const compareAiMutation = trpc.tutorChat.compareAiAnswers.useMutation();
 
-  // 從智能筆記叫回多張卡片
+  // 從智能筆記叫回多張卡片（清空舊的，換成新的）
   const handleRecallNotes = (notes: { title: string; aiKey: string; content: string }[]) => {
     const newCards = notes.map(n => ({
       id: Date.now().toString() + Math.random().toString(36).slice(2),
@@ -3079,13 +3079,8 @@ export function PasteNoteTabPanel({
       saving: false,
       saved: true, // 已從筆記叫回，標記為已儲存
     }));
-    setPasteNoteCards(prev => {
-      // 避免重複（按標題比對）
-      const existingTitles = new Set(prev.map(c => c.title));
-      const toAdd = newCards.filter(c => !existingTitles.has(c.title));
-      const merged = [...prev, ...toAdd];
-      return merged;
-    });
+    // 叫回新筆記時，清空舊卡片，換成新的
+    setPasteNoteCards(newCards);
     if (newCards.length > 0) {
       setActiveCardId(newCards[0].id);
       setShowCompare(false);
