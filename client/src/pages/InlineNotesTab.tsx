@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useIsTouchDevice } from "@/hooks/useMobile";
 import ImageEditorModal from "@/components/ImageEditorModal";
+import DrawingCanvas from "@/components/DrawingCanvas";
 
 // =====================================================
 // InlineNotesTab：智能筆記（內嵌版，不需跳頁）
@@ -1215,15 +1216,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
               <div className="flex items-center justify-between mb-3">
                 <p className="text-xs font-medium text-muted-foreground flex items-center gap-1"><NotebookPen className="w-3.5 h-3.5" />我的筆記</p>
                 <div className="flex items-center gap-2">
-                  <button onClick={async () => { try { const items = await navigator.clipboard.read(); let found = false; for (const item of items) { for (const type of item.types) { if (type.startsWith("image/")) { const blob = await item.getType(type); const reader = new FileReader(); reader.onload = () => uploadImageBase64(reader.result as string, type); reader.readAsDataURL(blob); found = true; break; } } if (found) break; } if (!found) toast.info("剪貼簿中沒有圖片，請先截圖再點此按鈕"); } catch { toast.info("請點擊下方筆記框，再按 Ctrl+V 貼上截圖"); } }} className="text-xs text-muted-foreground hover:text-primary flex items-center gap-1" title="貼上剪貼簿截圖">
-                    <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
-                    貼上截圖
-                  </button>
-                  <button onClick={() => imageInputRef.current?.click()} className="text-xs text-muted-foreground hover:text-primary flex items-center gap-1" title="上傳圖片"><ImagePlus className="w-3.5 h-3.5" />上傳圖片</button>
-                  <input ref={imageInputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleImageUpload} />
-                  <button onClick={() => setShowNoteDrawing(true)} className="text-xs text-muted-foreground hover:text-primary flex items-center gap-1" title="開啟繪圖板">
-                    <NotebookPen className="w-3.5 h-3.5" />開啟繪圖板
-                  </button>
+                  {/* 貼上截圖、上傳圖片、開啟繪圖板 已隱藏（僅供純文字）*/}
                   {!editingNote && <button onClick={() => { setNoteInput(selectedNote.note || ""); setEditingNote(true); }} className="text-xs text-primary hover:underline flex items-center gap-1"><Pencil className="w-3 h-3" />{selectedNote.note ? "編輯" : "新增筆記"}</button>}
                 </div>
               </div>
