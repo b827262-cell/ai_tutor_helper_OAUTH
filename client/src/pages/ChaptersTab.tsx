@@ -95,7 +95,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   // 貼回AI筆記分割視圖模式：'split'（左右對照）| 'pdf'（只看PDF）| 'notes'（只看筆記）
   const [pasteNoteSplitView, setPasteNoteSplitView] = useState<'split' | 'pdf' | 'notes'>('split');
   // 比例模式: '1:1' | '3:7' | '7:3'
-  const [splitRatio, setSplitRatio] = useState<'1:1' | '3:7' | '7:3'>('1:1');
+  const [splitRatio, setSplitRatio] = useState<'1:1' | '3:7' | '7:3' | '0:1'>('1:1');
   // 若父層傳入外部 messages，使用外部（切換 Tab 不清空）；否則退回本地 state
   const [localChatMessages, setLocalChatMessages] = useState<Message[]>([]);
   const chatMessages = externalMessages ?? localChatMessages;
@@ -1260,7 +1260,7 @@ ${base}`;
   }, [highlightMode, isMaskMode, isMaskBoxMode]);
 
   // 比例對應的 flex 數値
-  const ratioMap = { '1:1': [1, 1], '3:7': [3, 7], '7:3': [7, 3] };
+  const ratioMap: Record<string, [number, number]> = { '1:1': [1, 1], '3:7': [3, 7], '7:3': [7, 3], '0:1': [0, 1] };
   const [pdfFlex, chatFlex] = ratioMap[splitRatio];
 
   const { data: chapters = [], isLoading } = trpc.tutorChat.getChapters.useQuery({ bookId });
@@ -1639,8 +1639,9 @@ ${base}`;
 
       {/* 中間 PDF 區 */}
       <div className="flex flex-col overflow-hidden" style={{
-        // pasteNote 模式：只看筆記時隱藏 PDF
-        display: (rightPanelMode === 'pasteNote' && pasteNoteSplitView === 'notes') ? 'none' : undefined,
+        // pasteNote 模式：只看筆記時隱藏 PDF；0:1 模式：隱藏 PDF 只看知識點
+        display: (rightPanelMode === 'pasteNote' && pasteNoteSplitView === 'notes') ? 'none'
+          : (rightPanelMode === 'knowledge' && splitRatio === '0:1') ? 'none' : undefined,
         flex: rightPanelMode === 'pasteNote'
           ? (pasteNoteSplitView === 'pdf' ? 1 : 1)
           : ((!showChat || !isQuickBtnVisible('showLessonPoints', true)) ? 1 : pdfFlex),
@@ -1912,10 +1913,10 @@ ${base}`;
               )}
             </div>
 
-            {/* 分割比例按鈕（只在開啟問答時顯示） */}
-            {showChat && isQuickBtnVisible('showLessonPoints', true) && (
+            {/* 分割比例按鈕（只在開啟知識點模式時顯示，貼回筆記模式隱藏） */}
+            {showChat && isQuickBtnVisible('showLessonPoints', true) && rightPanelMode === 'knowledge' && (
               <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5 flex-shrink-0">
-                {(['7:3', '1:1', '3:7'] as const).map(ratio => (
+                {(['7:3', '1:1', '3:7', '0:1'] as const).map(ratio => (
                   <button
                     key={ratio}
                     onClick={() => setSplitRatio(ratio)}
@@ -1924,7 +1925,7 @@ ${base}`;
                         ? 'bg-primary text-white shadow-sm'
                         : 'text-muted-foreground hover:text-foreground hover:bg-background'
                     }`}
-                    title={ratio === '7:3' ? 'PDF 大' : ratio === '1:1' ? '各半' : 'AI 大'}
+                    title={ratio === '7:3' ? 'PDF 大' : ratio === '1:1' ? '各半' : ratio === '3:7' ? 'AI 大' : '只看知識點'}
                   >{ratio}</button>
                 ))}
               </div>
@@ -2953,6 +2954,14 @@ ${base}`;
                   <span className="text-[10px] px-1.5 py-0.5 bg-primary/10 text-primary rounded-full truncate max-w-[80px] ml-1" title={selectedChapterTitle}>{selectedChapterTitle}</span>
                 )}
                 <div className="ml-auto flex items-center gap-1">
+                  {/* 0:1 模式：顯示返回按鈕讓使用者可以切回有 PDF 的模式 */}
+                  {rightPanelMode === 'knowledge' && splitRatio === '0:1' && (
+                    <button
+                      onClick={() => setSplitRatio('1:1')}
+                      className="text-[10px] px-2 py-0.5 rounded-lg bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors flex items-center gap-0.5 flex-shrink-0"
+                      title="切回左右對照模式"
+                    >◀ 返回</button>
+                  )}
                   {rightPanelMode === 'chat' && (
                     <>
                       <button onClick={() => handleFontSizeChange(-1)} disabled={localFontSize <= 12} className="text-[10px] px-1 py-0.5 rounded hover:bg-muted disabled:opacity-30 text-muted-foreground hover:text-foreground" title="縮小字體">A-</button>
