@@ -4070,14 +4070,17 @@ ${base}`;
                 <button
                   className="text-xs px-3 py-1.5 rounded-lg bg-violet-500 text-white hover:bg-violet-600 font-medium flex items-center gap-1"
                   onClick={() => {
-                    setEditedPageText('');
-                    setPageFullText(null);
+                    const prevText = editedPageText; // 保留原本文字
                     setIsFetchingPageText(true);
                     getPageFullTextMutation.mutate(
                       { bookId, page: currentPage, force: true },
                       {
                         onSuccess: (data) => { setEditedPageText(data.text); setPageFullText(data.text); setIsFetchingPageText(false); },
-                        onError: () => { setEditedPageText('（擷取失敗）'); setIsFetchingPageText(false); },
+                        onError: () => {
+                          setEditedPageText(prevText); // 失敗時恢復原本文字
+                          setIsFetchingPageText(false);
+                          toast.error('擷取失敗，請稍後再試');
+                        },
                       }
                     );
                   }}
