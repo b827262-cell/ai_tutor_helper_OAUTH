@@ -81,6 +81,7 @@ export const ExternalAIButtons: React.FC<ExternalAIButtonsProps> = ({
                     ? 'border-blue-400 bg-blue-50 text-blue-700 font-medium'
                     : 'border-border bg-muted/30 text-muted-foreground'
                 }`}
+                onMouseDown={e => e.preventDefault()}
                 onClick={() => handleToggleFavorite(ai.key)}
               >
                 <svg className="w-3 h-3 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
@@ -102,6 +103,7 @@ export const ExternalAIButtons: React.FC<ExternalAIButtonsProps> = ({
               key={ai.key}
               className={`${btnBase} ${ai.color} ${ai.hoverColor}`}
               disabled={disabled || !prompt.trim()}
+              onMouseDown={e => e.preventDefault()}
               onClick={() => handleOpen(ai)}
             >
               <svg className="w-3 h-3 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
@@ -118,6 +120,7 @@ export const ExternalAIButtons: React.FC<ExternalAIButtonsProps> = ({
               key={ai.key}
               className={`${btnBase} ${ai.color} ${ai.hoverColor}`}
               disabled={disabled || !prompt.trim()}
+              onMouseDown={e => e.preventDefault()}
               onClick={() => handleOpen(ai)}
             >
               <svg className="w-3.5 h-3.5 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
@@ -146,6 +149,7 @@ export const ExternalAIButtons: React.FC<ExternalAIButtonsProps> = ({
                     key={ai.key}
                     className={`${btnBase} ${ai.color} ${ai.hoverColor}`}
                     disabled={disabled || !prompt.trim()}
+                    onMouseDown={e => e.preventDefault()}
                     onClick={() => handleOpen(ai)}
                   >
                     <svg className="w-3 h-3 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
@@ -162,6 +166,7 @@ export const ExternalAIButtons: React.FC<ExternalAIButtonsProps> = ({
                     key={ai.key}
                     className={`${btnBase} ${ai.color} ${ai.hoverColor}`}
                     disabled={disabled || !prompt.trim()}
+                    onMouseDown={e => e.preventDefault()}
                     onClick={() => handleOpen(ai)}
                   >
                     <svg className="w-3.5 h-3.5 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
