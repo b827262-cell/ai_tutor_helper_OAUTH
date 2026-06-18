@@ -8580,6 +8580,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   const [searchInput, setSearchInput] = useState("");
   const [activeCategory, setActiveCategory] = useState<string | null>(subjectName || null);
   const [activeFolder, setActiveFolder] = useState<string | null | undefined>(undefined);
+  const [activeAiNoteKind, setActiveAiNoteKind] = useState<'all' | 'answer' | 'comparison'>('all');
   const [showNewFolderInput, setShowNewFolderInput] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
   const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
@@ -8742,6 +8743,16 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   const { data: notes = [], isLoading } = trpc.savedNotes.list.useQuery(
     { keyword: keyword || undefined, subjectName: (activeFolder === undefined || activeFolder === null) ? (activeCategory || undefined) : undefined, folderName: activeFolder, pageSize: 200, bookId: bookId > 0 ? bookId : undefined }
   );
+  const isAiComparisonNote = useCallback((note: { title?: string | null; question?: string | null; content?: string | null }) => {
+    const text = `${note.title ?? ''} ${note.question ?? ''} ${note.content ?? ''}`;
+    return /比較分析|分析比較/.test(text);
+  }, []);
+  const displayedNotes = useMemo(() => {
+    if (activeFolder !== 'AI 筆記') return notes;
+    if (activeAiNoteKind === 'comparison') return notes.filter(n => isAiComparisonNote(n));
+    if (activeAiNoteKind === 'answer') return notes.filter(n => !isAiComparisonNote(n));
+    return notes;
+  }, [notes, activeFolder, activeAiNoteKind, isAiComparisonNote]);
   const { data: selectedNote, isLoading: noteLoading } = trpc.savedNotes.get.useQuery(
     { id: selectedId! }, { enabled: !!selectedId }
   );
@@ -8924,7 +8935,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
 
   const handleSelectNote = (id: number) => { setSelectedId(id); setAiHistory([]); setEditingNote(false); setEditingTitle(false); };
   const toggleSelect = (id: number) => { setSelectedIds((prev) => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next; }); };
-  const selectAll = () => setSelectedIds(new Set(notes.map((n) => n.id)));
+  const selectAll = () => setSelectedIds(new Set(displayedNotes.map((n) => n.id)));
   const clearSelect = () => setSelectedIds(new Set());
 
   // ── 把 Markdown 轉成「純文字 + 行樣式」，保持字元 offset 不變 ──
@@ -9289,7 +9300,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
           <div className="flex items-center justify-between mb-1">
             <span className="text-xs text-muted-foreground font-medium">資料夾</span>
           </div>
-          <button onClick={() => { setActiveFolder(undefined); setShowVideoSavedQA(false); }} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === undefined && !showVideoSavedQA ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}><Bookmark className="w-3 h-3" />全部<span className="ml-auto">{totalCountData?.count ?? 0}</span></button>
+          <button onClick={() => { setActiveFolder(undefined); setActiveAiNoteKind('all'); setShowVideoSavedQA(false); }} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === undefined && !showVideoSavedQA ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}><Bookmark className="w-3 h-3" />全部<span className="ml-auto">{totalCountData?.count ?? 0}</span></button>
 
           {(() => {
             // Tab key -> 資料夾名稱對應
@@ -9300,15 +9311,19 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
             const SYSTEM_FOLDER_ORDER = ['智能問答', '智能課堂', '智能知識', '智能書本', '智能影音', '智能練題', '智能題庫'];
             const allFolders = [...new Set(folderRows.filter(r => r.folderName !== null).map(r => r.folderName as string))];
             // 只顯示系統資料夾，且對應 Tab 開關為開啟的才顯示（不管有沒有筆記都要顯示）
-            return SYSTEM_FOLDER_ORDER.filter(f => {
+            const visibleSystemFolders = SYSTEM_FOLDER_ORDER.filter(f => {
               const tabKey = Object.entries(TAB_TO_FOLDER).find(([, v]) => v === f)?.[0];
               if (!tabKey) return true; // 非 Tab 對應的資料夾一律顯示
               return (isTabVisible ?? (() => true))(tabKey);
             });
+            return [...visibleSystemFolders, ...allFolders.filter(f => !visibleSystemFolders.includes(f))];
           })().map(folder => {
             const folderCount = folder === '智能影音'
               ? (videoSavedQAList as any[]).length
               : folderRows.filter(r => r.folderName === folder).reduce((s, r) => s + Number(r.count), 0);
+            const aiNotesInFolder = notes.filter(n => (n as { folderName?: string | null }).folderName === 'AI 筆記');
+            const aiComparisonCount = aiNotesInFolder.filter(n => isAiComparisonNote(n)).length;
+            const aiAnswerCount = Math.max(aiNotesInFolder.length - aiComparisonCount, 0);
             return (
             <div key={folder} className="group relative">
               {folder === '智能影音' ? (
@@ -9316,11 +9331,25 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                   <Video className="w-3 h-3 flex-shrink-0" /><span className="truncate">{folder}</span><span className="ml-auto mr-4">{folderCount}</span>
                 </button>
               ) : (
-                <button onClick={() => { setActiveFolder(folder); setShowVideoSavedQA(false); }} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === folder && !showVideoSavedQA ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}>
+                <button onClick={() => { setActiveFolder(folder); setActiveAiNoteKind('all'); setSelectedId(null); setShowVideoSavedQA(false); }} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === folder && !showVideoSavedQA ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}>
                   {activeFolder === folder && !showVideoSavedQA ? <FolderOpen className="w-3 h-3 flex-shrink-0" /> : <Folder className="w-3 h-3 flex-shrink-0" />}
                   <span className="truncate">{folder}</span>
                   <span className="ml-auto mr-4">{folderCount}</span>
                 </button>
+              )}
+              {folder === 'AI 筆記' && activeFolder === 'AI 筆記' && !showVideoSavedQA && (
+                <div className="ml-4 mt-1 space-y-0.5 border-l border-border pl-2">
+                  <button onClick={() => { setActiveAiNoteKind('answer'); setSelectedId(null); }} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeAiNoteKind === 'answer' ? "bg-amber-500/10 text-amber-600 font-medium" : "hover:bg-muted text-muted-foreground"}`}>
+                    <MessageSquare className="w-3 h-3 flex-shrink-0" />
+                    <span className="truncate">AI 回答</span>
+                    <span className="ml-auto mr-4">{aiAnswerCount}</span>
+                  </button>
+                  <button onClick={() => { setActiveAiNoteKind('comparison'); setSelectedId(null); }} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeAiNoteKind === 'comparison' ? "bg-amber-500/10 text-amber-600 font-medium" : "hover:bg-muted text-muted-foreground"}`}>
+                    <Brain className="w-3 h-3 flex-shrink-0" />
+                    <span className="truncate">比較分析</span>
+                    <span className="ml-auto mr-4">{aiComparisonCount}</span>
+                  </button>
+                </div>
               )}
               {/* 資料夾刪除按鈕（hover 時顯示） */}
               {folderCount > 0 && (
@@ -9348,12 +9377,12 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
         </div>
         {/* 筆記列表（智能影音模式時隱藏） */}
         <div className="flex-1 overflow-y-auto" style={{ display: showVideoSavedQA ? 'none' : undefined }}>
-          {isLoading ? (<div className="p-4 text-center text-sm text-muted-foreground">載入中...</div>) : notes.length === 0 ? (
+          {isLoading ? (<div className="p-4 text-center text-sm text-muted-foreground">載入中...</div>) : displayedNotes.length === 0 ? (
             <div className="p-6 text-center">
               <Bookmark className="w-8 h-8 text-muted-foreground/30 mx-auto mb-2" />
               <p className="text-xs text-muted-foreground">{keyword ? "找不到符合的筆記" : "還沒有收藏的筆記"}</p>
             </div>
-          ) : notes.map((note) => (
+          ) : displayedNotes.map((note) => (
             <div key={note.id} className={`flex items-start gap-2 px-2.5 py-2.5 border-b border-border hover:bg-muted/50 transition-colors cursor-pointer ${selectedId === note.id && !selectMode ? "bg-primary/5 border-l-2 border-l-primary" : ""} ${selectedIds.has(note.id) ? "bg-blue-500/10" : ""}`} onClick={() => { if (selectMode) toggleSelect(note.id); else handleSelectNote(note.id); }}>
               {selectMode && <div className="mt-0.5 flex-shrink-0">{selectedIds.has(note.id) ? <CheckSquare className="w-4 h-4 text-primary" /> : <Square className="w-4 h-4 text-muted-foreground" />}</div>}
               <Bookmark className={`w-3.5 h-3.5 mt-0.5 flex-shrink-0 ${selectedId === note.id ? "text-primary fill-primary/20" : "text-amber-500"}`} />
@@ -9387,9 +9416,9 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
           ))}
         </div>
         {/* 底部：一鍵全刪 */}
-        {selectMode && notes.length > 0 && (
+        {selectMode && displayedNotes.length > 0 && (
           <div className="p-2 border-t border-border">
-            <Button size="sm" variant="outline" className="w-full text-xs text-destructive border-destructive/40 h-7" disabled={deleteAllMutation.isPending} onClick={() => { if (confirm(`確定要刪除${activeCategory ? `「${activeCategory}」分類下的` : "全部"}${notes.length} 則筆記嗎？`)) deleteAllMutation.mutate({ subjectName: activeCategory || undefined }); }}><AlertTriangle className="w-3 h-3 mr-1" />一鍵全刪</Button>
+            <Button size="sm" variant="outline" className="w-full text-xs text-destructive border-destructive/40 h-7" disabled={deleteAllMutation.isPending} onClick={() => { if (confirm(`確定要刪除${activeCategory ? `「${activeCategory}」分類下的` : "全部"}${displayedNotes.length} 則筆記嗎？`)) deleteAllMutation.mutate({ subjectName: activeCategory || undefined }); }}><AlertTriangle className="w-3 h-3 mr-1" />一鍵全刪</Button>
           </div>
         )}
       </div>
