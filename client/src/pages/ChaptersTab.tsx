@@ -2914,6 +2914,14 @@ ${base}`;
             {/* 面板標頭：tab 切換 */}
             <div className="px-3 py-2 border-b border-border bg-muted/30 flex-shrink-0">
               <div className="flex items-center gap-1">
+                {/* 0:1 模式：返回按鈕放在知識點左側 */}
+                {rightPanelMode === 'knowledge' && splitRatio === '0:1' && (
+                  <button
+                    onClick={() => setSplitRatio('1:1')}
+                    className="text-[10px] px-2 py-0.5 rounded-lg bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors flex items-center gap-0.5 flex-shrink-0"
+                    title="切回左右對照模式"
+                  >◀ 返回</button>
+                )}
                 {/* tab 切換 */}
                 {isQuickBtnVisible('showLessonPoints', true) && (
                   <button
@@ -2936,12 +2944,7 @@ ${base}`;
                     rightPanelMode === 'pasteNote' ? 'bg-emerald-500 text-white' : 'text-muted-foreground hover:bg-muted'
                   }`}
                   onClick={() => {
-                    if (rightPanelMode === 'pasteNote' && pasteNoteSplitView !== 'pdf') {
-                      // 已在 pasteNote 且非 PDF 模式：切回 PDF 模式（收起筆記）
-                      // 不做任何事，讓工具列按鈕自己 toggle
-                    }
                     setRightPanelMode('pasteNote');
-                    // 若目前是 pdf 視圖（隱藏筆記），切換回 split/notes
                     if (pasteNoteSplitView === 'pdf') {
                       setPasteNoteSplitView(isTouchDevice ? 'notes' : 'split');
                     }
@@ -2954,14 +2957,6 @@ ${base}`;
                   <span className="text-[10px] px-1.5 py-0.5 bg-primary/10 text-primary rounded-full truncate max-w-[80px] ml-1" title={selectedChapterTitle}>{selectedChapterTitle}</span>
                 )}
                 <div className="ml-auto flex items-center gap-1">
-                  {/* 0:1 模式：顯示返回按鈕讓使用者可以切回有 PDF 的模式 */}
-                  {rightPanelMode === 'knowledge' && splitRatio === '0:1' && (
-                    <button
-                      onClick={() => setSplitRatio('1:1')}
-                      className="text-[10px] px-2 py-0.5 rounded-lg bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors flex items-center gap-0.5 flex-shrink-0"
-                      title="切回左右對照模式"
-                    >◀ 返回</button>
-                  )}
                   {rightPanelMode === 'chat' && (
                     <>
                       <button onClick={() => handleFontSizeChange(-1)} disabled={localFontSize <= 12} className="text-[10px] px-1 py-0.5 rounded hover:bg-muted disabled:opacity-30 text-muted-foreground hover:text-foreground" title="縮小字體">A-</button>
@@ -2971,35 +2966,6 @@ ${base}`;
                         <button className="text-[10px] text-muted-foreground hover:text-destructive ml-1" onClick={() => { setChatMessages([]); setChatSessionId(undefined); }}>清空</button>
                       )}
                     </>
-                  )}
-                  {/* pasteNote 模式：視圖切換按鈕 */}
-                  {rightPanelMode === 'pasteNote' && (
-                    <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5">
-                      <button
-                        onClick={() => {
-                          setPasteNoteSplitView('pdf');
-                          // 切到只看PDF時，讓右側面板隱藏，但 rightPanelMode 保持 pasteNote
-                        }}
-                        className={`text-[10px] px-1.5 py-0.5 rounded font-medium transition-colors ${
-                          pasteNoteSplitView === 'pdf' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-                        }`}
-                        title="只看PDF"
-                      >📄 PDF</button>
-                      <button
-                        onClick={() => setPasteNoteSplitView('split')}
-                        className={`text-[10px] px-1.5 py-0.5 rounded font-medium transition-colors ${
-                          pasteNoteSplitView === 'split' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-                        }`}
-                        title="左右對照"
-                      >◧ 對照</button>
-                      <button
-                        onClick={() => setPasteNoteSplitView('notes')}
-                        className={`text-[10px] px-1.5 py-0.5 rounded font-medium transition-colors ${
-                          pasteNoteSplitView === 'notes' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-                        }`}
-                        title="只看筆記"
-                      >📝 筆記</button>
-                    </div>
                   )}
                   <button
                     className="text-[10px] text-muted-foreground hover:text-foreground ml-1"
