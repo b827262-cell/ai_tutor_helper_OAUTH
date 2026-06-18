@@ -1147,37 +1147,39 @@ export function LessonPointsTab({ bookId, subjectName, onAskAI, chapterId }: { b
               </button>
               {isTopOpen && (
                 <div className="px-3 py-2 space-y-2 bg-background">
-                  {topGroup.points.length > 0 && (
-                    <div className="divide-y divide-border border border-border rounded-lg overflow-hidden">
-                      {topGroup.points.map((lp) => (
-                        <div key={lp.id} className="px-4 py-2">
-                          <div className="flex items-start gap-2">
-                            <button
-                              className="flex-1 text-left text-foreground hover:text-primary py-1"
-                              onClick={() => setExpandedId(expandedId === lp.id ? null : lp.id)}
-                            >
-                              <span className="font-medium">{lp.question}</span>
-                              {lp.sourcePage && <span className="ml-2 text-xs text-muted-foreground">📖 p.{lp.sourcePage}</span>}
-                            </button>
-                            <button
-                              className={`flex-shrink-0 mt-1 text-xs px-2 py-0.5 rounded border ${
-                                savedIds.has(lp.id) ? 'border-primary/30 text-primary bg-primary/10' : 'border-border text-muted-foreground hover:border-primary hover:text-primary'
-                              }`}
-                              onClick={() => !savedIds.has(lp.id) && handleSave(lp)}
-                              disabled={saveMutation.isPending}
-                            >{savedIds.has(lp.id) ? '✓ 已收藏' : '+ 收藏'}</button>
-                          </div>
-                          {expandedId === lp.id && (
-                            <div className="mt-2 mb-1 bg-primary/5 border border-primary/15 rounded-lg p-3 text-foreground leading-relaxed whitespace-pre-wrap">
-                              <p>{lp.explanation}</p>
-                              {lp.hint && <p className="mt-2 text-xs text-muted-foreground italic">💡 {lp.hint}</p>}
+                  {children.length > 0
+                    ? children.map(child => renderGroup(child, true))
+                    : topGroup.points.length > 0 && (
+                      <div className="divide-y divide-border border border-border rounded-lg overflow-hidden">
+                        {topGroup.points.map((lp) => (
+                          <div key={lp.id} className="px-4 py-2">
+                            <div className="flex items-start gap-2">
+                              <button
+                                className="flex-1 text-left text-foreground hover:text-primary py-1"
+                                onClick={() => setExpandedId(expandedId === lp.id ? null : lp.id)}
+                              >
+                                <span className="font-medium">{lp.question}</span>
+                                {lp.sourcePage && <span className="ml-2 text-xs text-muted-foreground">📖 p.{lp.sourcePage}</span>}
+                              </button>
+                              <button
+                                className={`flex-shrink-0 mt-1 text-xs px-2 py-0.5 rounded border ${
+                                  savedIds.has(lp.id) ? 'border-primary/30 text-primary bg-primary/10' : 'border-border text-muted-foreground hover:border-primary hover:text-primary'
+                                }`}
+                                onClick={() => !savedIds.has(lp.id) && handleSave(lp)}
+                                disabled={saveMutation.isPending}
+                              >{savedIds.has(lp.id) ? '✓ 已收藏' : '+ 收藏'}</button>
                             </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  {children.map(child => renderGroup(child, true))}
+                            {expandedId === lp.id && (
+                              <div className="mt-2 mb-1 bg-primary/5 border border-primary/15 rounded-lg p-3 text-foreground leading-relaxed whitespace-pre-wrap">
+                                <p>{lp.explanation}</p>
+                                {lp.hint && <p className="mt-2 text-xs text-muted-foreground italic">💡 {lp.hint}</p>}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )
+                  }
                 </div>
               )}
             </div>
