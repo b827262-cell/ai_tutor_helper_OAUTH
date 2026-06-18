@@ -1211,7 +1211,7 @@ export const tutorPublicRouter = router({
 
       // 2. 無快取：從 extractedText + pageIndex 擷取
       const book = await db
-        .select({ extractedText: smartBooks.extractedText, pageIndex: smartBooks.pageIndex, pdfUrl: smartBooks.pdfUrl, pageOffset: smartBooks.pageOffset })
+        .select({ extractedText: smartBooks.extractedText, pageIndex: smartBooks.pageIndex, pdfUrl: smartBooks.pdfUrl, pageOffset: smartBooks.pageOffset, useMdText: smartBooks.useMdText })
         .from(smartBooks)
         .where(eq(smartBooks.id, input.bookId))
         .limit(1);
@@ -1220,13 +1220,14 @@ export const tutorPublicRouter = router({
       let pageText = "";
 
       // 優先策略：
-      // 1. 先嘗試從 extractedText + pageIndex 切割（免費、即時）
-      // 2. 若 extractedText 為空，才 fallback 到 AI 視覺辨識 PDF
+      // - useMdText=1（預設）：先從 extractedText + pageIndex 切割（免費、即時），空才 fallback AI
+      // - useMdText=0：直接用 AI 視覺辨識 PDF（適用於 MD 有問題的書本）
       const pageOffset = book[0].pageOffset ?? 0;
       const physicalPage = input.page + pageOffset;
+      const useMdText = (book[0].useMdText ?? 1) === 1;
 
-      // 嘗試從 MD 全文切割
-      if (book[0].extractedText) {
+      // 嘗試從 MD 全文切割（僅在 useMdText=1 時）
+      if (useMdText && book[0].extractedText) {
         const fullText = book[0].extractedText as string;
         const pageIndexArr = book[0].pageIndex as Array<{ page: number; startChar: number; endChar: number }> | null;
         if (pageIndexArr && pageIndexArr.length > 0) {
@@ -1251,7 +1252,7 @@ export const tutorPublicRouter = router({
         }
       }
 
-      // 若 MD 沒有內容，fallback 到 AI 視覺辨識 PDF
+      // 若 MD 沒有內容（或 useMdText=0 關閉 MD 模式），fallback 到 AI 視覺辨識 PDF
       if (!pageText && book[0].pdfUrl) {
         try {
           const aiResp = await invokeLLM({

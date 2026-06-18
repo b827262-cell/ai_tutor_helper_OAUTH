@@ -2128,6 +2128,7 @@ export const smartBookAdminRouter = router({
     memberJoinUrl: z.string().optional(), // 講義用：加入會員連結
     teacherBio: z.string().optional(), // 老師介紹
     mdSharedSearch: z.boolean().optional(), // MD 共用搜尋
+    useMdText: z.boolean().optional(), // MD 模式開關：true=優先用 MD 全文切割，false=直接 AI 視覺辨識
     coverBase64: z.string().optional(),
     coverFileName: z.string().optional(),
     clearCover: z.boolean().optional(), // true = 刪除封面
@@ -2175,6 +2176,7 @@ export const smartBookAdminRouter = router({
     if (updates.memberJoinUrl !== undefined) updateData.memberJoinUrl = updates.memberJoinUrl || null;
     if (updates.teacherBio !== undefined) updateData.teacherBio = updates.teacherBio || null;
     if (updates.mdSharedSearch !== undefined) updateData.mdSharedSearch = updates.mdSharedSearch ? 1 : 0;
+    if (updates.useMdText !== undefined) updateData.useMdText = updates.useMdText ? 1 : 0;
     if (updates.relatedBooks !== undefined) updateData.relatedBooks = updates.relatedBooks; // json 欄位，Drizzle 自動序列化
     if (updates.quickButtonConfig !== undefined) updateData.quickButtonConfig = updates.quickButtonConfig; // json 欄位，Drizzle 自動序列化
     if (updates.tabConfig !== undefined) updateData.tabConfig = updates.tabConfig; // json 欄位，Drizzle 自動序列化

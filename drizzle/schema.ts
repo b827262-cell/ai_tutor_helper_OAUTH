@@ -2390,6 +2390,7 @@ export const smartBooks = mysqlTable("smart_books", {
   relatedBooks: json("related_books"), // 關聯書本設定 [{bookId, relationType: 'textbook'|'quiz'|'volume_up'|'volume_down'}]
   quickButtonConfig: json("quick_button_config"), // 快捷按鈕開關設定 {showSummary, showExample, showChapterQuiz, showKeywordSearch, showSolveQuestion}
   tabConfig: json("tab_config"), // 功能頁籤開關設定 {showBook, showVideo, showQuiz, showNote, showHandwriting}
+  useMdText: tinyint("use_md_text").default(1).notNull(), // MD 模式開關：1=優先用 MD 全文切割（免費），0=改用 AI 視覺辨識 PDF
   sortOrder: int("sort_order").default(0).notNull(), // 書本排序（類科內排序用）
   structureLevel: int("structure_level").default(2).notNull(), // 書本結構層級：2=章→節, 3=篇→章→節, 4=部→篇→章→節, 5=部→主題→題型（解題書）
   processingStats: json("processing_stats"), // 永久記錄生成統計 {totalSecs, phases:{extract,detect,split,qa,quiz}, counts:{chapters,qa,quiz}, completedAt, startedAt}

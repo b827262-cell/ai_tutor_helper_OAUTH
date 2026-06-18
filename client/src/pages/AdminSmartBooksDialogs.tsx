@@ -158,6 +158,7 @@ export function BookSettingsDialog({
   const [bookDescription, setBookDescription] = useState<string>((book as any)?.description || "");
   const [teacherBio, setTeacherBio] = useState<string>((book as any)?.teacherBio || "");
   const [mdSharedSearch, setMdSharedSearch] = useState<boolean>(!!(book as any)?.mdSharedSearch);
+  const [useMdText, setUseMdText] = useState<boolean>((book as any)?.useMdText !== 0); // 預設開啟（DB 預設為 1）
   const [relatedBooks, setRelatedBooks] = useState<Array<{bookId: number; relationType: 'textbook'|'quiz'|'volume_up'|'volume_down'}>>(() => {
     const rb = (book as any)?.relatedBooks;
     try { return typeof rb === 'string' ? (JSON.parse(rb) || []) : (Array.isArray(rb) ? rb : []); } catch { return []; }
@@ -282,6 +283,7 @@ export function BookSettingsDialog({
       setBookDescription((book as any)?.description || "");
       setTeacherBio((book as any)?.teacherBio || "");
       setMdSharedSearch(!!(book as any)?.mdSharedSearch);
+      setUseMdText((book as any)?.useMdText !== 0);
       // 支援兩種格式：字串（從 DB）和陣列/物件（從 optimistic update）
       const rb = (book as any)?.relatedBooks;
       try { setRelatedBooks(typeof rb === 'string' ? (JSON.parse(rb) || []) : (Array.isArray(rb) ? rb : [])); } catch { setRelatedBooks([]); }
@@ -381,6 +383,7 @@ export function BookSettingsDialog({
         description: bookDescription.trim() || undefined,
         teacherBio: teacherBio.trim() || undefined,
         mdSharedSearch,
+        useMdText,
         relatedBooks,
         quickButtonConfig,
         tabConfig,
@@ -860,9 +863,23 @@ export function BookSettingsDialog({
           <div className="flex items-center justify-between rounded-lg border border-blue-100 bg-blue-50 px-4 py-3">
             <div>
               <Label className="text-sm font-medium text-blue-900">🔍 MD 共用搜尋</Label>
-              <p className="text-xs text-blue-600 mt-0.5">開啟後，六位 AI 助教（親切、嚴格、幽默學長姊）回答問題時，都可搜尋此書的 MD 建庫內容</p>
+              <p className="text-xs text-blue-600 mt-0.5">開啟後，六位 AI 助教（親切、嚴格、幽默學長姐）回答問題時，都可搜尋此書的 MD 建庫內容</p>
             </div>
             <Switch checked={mdSharedSearch} onCheckedChange={setMdSharedSearch} />
+          </div>
+
+          {/* MD 模式開關 */}
+          <div className="flex items-center justify-between rounded-lg border border-green-100 bg-green-50 px-4 py-3">
+            <div>
+              <Label className="text-sm font-medium text-green-900">📝 MD 模式（擷取本頁文字）</Label>
+              <p className="text-xs text-green-700 mt-0.5">
+                {useMdText
+                  ? '✅ 開啟中：優先用 MD 全文切割（免費、即時），若 MD 為空才改用 AI 視覺辨識'
+                  : '❌ 關閉中：直接用 AI 視覺辨識 PDF（適用於 MD 有問題的書本）'
+                }
+              </p>
+            </div>
+            <Switch checked={useMdText} onCheckedChange={setUseMdText} />
           </div>
 
           {/* 首次解鎖贈點數 */}
