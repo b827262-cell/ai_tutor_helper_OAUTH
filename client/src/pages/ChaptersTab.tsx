@@ -2623,8 +2623,8 @@ ${base}`;
         </div>
       )}
 
-      {/* 右側面板（知識點 / AI 問答）：showLessonPoints 關閉時完全不顯示 */}
-      {showChat && isQuickBtnVisible('showLessonPoints', true) && (
+      {/* 右側面板（知識點 / AI 問答）：showLessonPoints 關閉時完全不顯示；pasteNote 模式例外 */}
+      {((showChat && isQuickBtnVisible('showLessonPoints', true)) || rightPanelMode === 'pasteNote') && (
         <>
           <div className="border-l border-border flex flex-col bg-background" style={{
               flex: rightPanelMode === 'pasteNote' ? (pasteNoteSplitView === 'notes' ? 1 : 1) : chatFlex,
@@ -3517,7 +3517,8 @@ ${base}`;
                 </button>
               </div>
             </div>
-                        </>            )}
+            </>
+            )}
 
             {/* ===== 貼回AI筆記模式（多卡片分割對照）===== */}
             {rightPanelMode === 'pasteNote' && (
