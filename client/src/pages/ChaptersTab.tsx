@@ -4070,7 +4070,7 @@ ${base}`;
                     setPageFullText(null);
                     setIsFetchingPageText(true);
                     getPageFullTextMutation.mutate(
-                      { bookId, page: currentPage },
+                      { bookId, page: currentPage, force: true },
                       {
                         onSuccess: (data) => { setEditedPageText(data.text); setPageFullText(data.text); setIsFetchingPageText(false); },
                         onError: () => { setEditedPageText('（擷取失敗）'); setIsFetchingPageText(false); },
@@ -4078,7 +4078,7 @@ ${base}`;
                     );
                   }}
                   disabled={isFetchingPageText}
-                  title="重新擷取本頁文字"
+                  title="強制重新擷取（跳過快取）"
                 >
                   <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
                   重新擷取

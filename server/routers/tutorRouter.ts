@@ -1184,27 +1184,29 @@ export const tutorPublicRouter = router({
 
   // 擷取書本某頁全文（有快取直接回傳+計數，無快取則用 AI 辨識後存入）
   getPageFullText: protectedProcedure
-    .input(z.object({ bookId: z.number(), page: z.number() }))
+    .input(z.object({ bookId: z.number(), page: z.number(), force: z.boolean().optional() }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const { smartBooks } = await import("../../drizzle/schema");
       const now = Date.now();
 
-      // 1. 查快取
-      const cached = await db
-        .select()
-        .from(pageTextCache)
-        .where(and(eq(pageTextCache.bookId, input.bookId), eq(pageTextCache.page, input.page)))
-        .limit(1);
+      // 1. 查快取（force=true 時跳過快取，強制重新擷取）
+      if (!input.force) {
+        const cached = await db
+          .select()
+          .from(pageTextCache)
+          .where(and(eq(pageTextCache.bookId, input.bookId), eq(pageTextCache.page, input.page)))
+          .limit(1);
 
-      if (cached.length > 0) {
-        // 有快取：計數 +1 後直接回傳
-        await db
-          .update(pageTextCache)
-          .set({ fetchCount: cached[0].fetchCount + 1, updatedAt: now })
-          .where(eq(pageTextCache.id, cached[0].id));
-        return { text: cached[0].text, fromCache: true, fetchCount: cached[0].fetchCount + 1 };
+        if (cached.length > 0) {
+          // 有快取：計數 +1 後直接回傳
+          await db
+            .update(pageTextCache)
+            .set({ fetchCount: cached[0].fetchCount + 1, updatedAt: now })
+            .where(eq(pageTextCache.id, cached[0].id));
+          return { text: cached[0].text, fromCache: true, fetchCount: cached[0].fetchCount + 1 };
+        }
       }
 
       // 2. 無快取：從 extractedText + pageIndex 擷取
@@ -1218,9 +1220,14 @@ export const tutorPublicRouter = router({
       let pageText = "";
 
       // 先嘗試從 pageIndex 擷取
+      // pageIndex.page 是實體 PDF 頁碼（從1開始），input.page 是印刷頁碼
+      // 實體頁碼 = 印刷頁碼 + pageOffset
+      const pageOffset = book[0].pageOffset ?? 0;
+      const physicalPage = input.page + pageOffset;
       if (book[0].extractedText && book[0].pageIndex) {
         const pageIndex = book[0].pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
-        const pageInfo = pageIndex.find(p => p.page === input.page);
+        // 優先用實體頁碼查找，若找不到再嘗試直接用印刷頁碼（相容舊資料）
+        const pageInfo = pageIndex.find(p => p.page === physicalPage) ?? pageIndex.find(p => p.page === input.page);
         if (pageInfo) {
           pageText = book[0].extractedText.slice(pageInfo.startChar, pageInfo.endChar).trim();
         }
@@ -1229,12 +1236,12 @@ export const tutorPublicRouter = router({
       // 若 pageIndex 沒有或文字太短，用 AI 視覺辨識 PDF 截圖
       if (pageText.length < 50 && book[0].pdfUrl) {
         try {
-          const pdfPageUrl = `${book[0].pdfUrl}#page=${input.page}`;
+          const pdfPageUrl = `${book[0].pdfUrl}#page=${physicalPage}`;
           const aiResp = await invokeLLM({
             messages: [
               { role: "system", content: "你是一個 OCR 助手，請完整擷取圖片或 PDF 頁面中的所有文字，保留原始格式（包含標題、段落、表格），不要添加任何解說或摘要，只輸出原文。" },
               { role: "user", content: [
-                { type: "text", text: `請完整擷取第 ${input.page} 頁的所有文字內容，保留原始格式。` },
+                { type: "text", text: `請完整擷取第 ${physicalPage} 頁（印刷頁碼第 ${input.page} 頁）的所有文字內容，保留原始格式。` },
                 { type: "file_url", file_url: { url: book[0].pdfUrl, mime_type: "application/pdf" } },
               ]},
             ],
@@ -1248,15 +1255,39 @@ export const tutorPublicRouter = router({
 
       if (!pageText) pageText = "（此頁無法擷取文字）";
 
-      // 3. 存入快取
-      await db.insert(pageTextCache).values({
-        bookId: input.bookId,
-        page: input.page,
-        text: pageText,
-        fetchCount: 1,
-        createdAt: now,
-        updatedAt: now,
-      });
+      // 3. 存入快取（force=true 時更新舊快取，否則插入新快取）
+      if (input.force) {
+        // 先查是否有舊快取
+        const existing = await db
+          .select()
+          .from(pageTextCache)
+          .where(and(eq(pageTextCache.bookId, input.bookId), eq(pageTextCache.page, input.page)))
+          .limit(1);
+        if (existing.length > 0) {
+          await db
+            .update(pageTextCache)
+            .set({ text: pageText, updatedAt: now })
+            .where(eq(pageTextCache.id, existing[0].id));
+        } else {
+          await db.insert(pageTextCache).values({
+            bookId: input.bookId,
+            page: input.page,
+            text: pageText,
+            fetchCount: 1,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+      } else {
+        await db.insert(pageTextCache).values({
+          bookId: input.bookId,
+          page: input.page,
+          text: pageText,
+          fetchCount: 1,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
 
       return { text: pageText, fromCache: false, fetchCount: 1 };
     }),
