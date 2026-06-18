@@ -191,6 +191,9 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   // OCR 截圖框選模式
   const [isOcrMode, setIsOcrMode] = useState(false); // 是否進入 OCR 框選截圖模式
   const [isOcrLoading, setIsOcrLoading] = useState(false); // OCR 辨識中
+  const [lastOcrText, setLastOcrText] = useState<string>(''); // 上次截圖辨識的文字（跨對話框保留）
+  const [showOcrChoiceMenu, setShowOcrChoiceMenu] = useState(false); // 是否顯示「使用上次截圖 / 重新框選」提示框
+  const ocrChoiceBtnRef = React.useRef<HTMLButtonElement | null>(null); // 截圖問 AI 按鈕的 ref（用於定位提示框）
   const pdfViewportCaptureFnRef = React.useRef<(() => string | null) | null>(null); // PdfViewer 暴露的整頁截圖函數
   const [ocrBoxSize, setOcrBoxSize] = useState({ width: 0, height: 0 }); // OcrSelectionBox 容器尺寸
   const [pageMasks, setPageMasks] = useState<Record<number, Array<{id: string; x: number; y: number; width: number; height: number}>>>({}); // 每頁的遮罩列表
@@ -1856,18 +1859,58 @@ ${base}`;
             </button>
 
             {/* 截圖辨識文字按鈕 */}
-            <button
-              className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
-                isOcrMode
-                  ? 'bg-orange-500 text-white border-orange-500'
-                  : 'text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-950/20 border-orange-400'
-              }`}
-              onClick={() => { setIsOcrMode(v => !v); setIsMaskBoxMode(false); }}
-              title="框選截圖區域，自動 OCR 辨識文字後問 AI"
-            >
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-              <span>{isOcrMode ? '取消截圖' : '截圖問 AI'}</span>
-            </button>
+            <div className="relative flex-shrink-0">
+              <button
+                ref={ocrChoiceBtnRef}
+                className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors ${
+                  isOcrMode
+                    ? 'bg-orange-500 text-white border-orange-500'
+                    : 'text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-950/20 border-orange-400'
+                }`}
+                onClick={() => {
+                  if (isOcrMode) { setIsOcrMode(false); setShowOcrChoiceMenu(false); return; }
+                  setIsMaskBoxMode(false);
+                  if (lastOcrText) {
+                    // 有上次截圖文字，先顯示選擇提示框
+                    setShowOcrChoiceMenu(v => !v);
+                  } else {
+                    // 第一次使用，直接進入框選模式
+                    setIsOcrMode(true);
+                  }
+                }}
+                title="框選截圖區域，自動 OCR 辨識文字後問 AI"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                <span>{isOcrMode ? '取消截圖' : '截圖問 AI'}</span>
+              </button>
+              {/* 選擇提示框：使用上次截圖 / 重新框選 */}
+              {showOcrChoiceMenu && (
+                <div className="absolute top-full left-0 mt-1 z-[300] bg-background border border-border rounded-xl shadow-xl p-2 min-w-[180px] flex flex-col gap-1">
+                  <button
+                    className="flex items-center gap-2 text-xs px-3 py-2.5 rounded-lg hover:bg-orange-50 dark:hover:bg-orange-950/20 text-orange-700 font-medium text-left"
+                    onClick={() => {
+                      setShowOcrChoiceMenu(false);
+                      setEditedPageText(lastOcrText);
+                      setPageTextNextPageAdded(false);
+                      setShowPageTextDialog(true);
+                    }}
+                  >
+                    <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                    使用上次截圖
+                  </button>
+                  <button
+                    className="flex items-center gap-2 text-xs px-3 py-2.5 rounded-lg hover:bg-muted text-foreground font-medium text-left"
+                    onClick={() => {
+                      setShowOcrChoiceMenu(false);
+                      setIsOcrMode(true);
+                    }}
+                  >
+                    <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 5a1 1 0 011-1h4a1 1 0 010 2H6.414l6.293 6.293a1 1 0 01-1.414 1.414L5 7.414V9a1 1 0 01-2 0V5z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 19a1 1 0 01-1 1h-4a1 1 0 010-2h2.586l-6.293-6.293a1 1 0 011.414-1.414L19 16.586V15a1 1 0 012 0v4z" /></svg>
+                    重新框選
+                  </button>
+                </div>
+              )}
+            </div>
 
             {/* 分割比例按鈕（只在開啟問答時顯示） */}
             {showChat && isQuickBtnVisible('showLessonPoints', true) && (
@@ -2428,7 +2471,7 @@ ${base}`;
                   ctx.drawImage(img, Math.round(img.width * rect.x / 100), Math.round(img.height * rect.y / 100), cw, ch, 0, 0, cw, ch);
                   const croppedDataUrl = cropCanvas.toDataURL('image/png');
                   ocrImageMutation.mutate({ imageBase64: croppedDataUrl }, {
-                    onSuccess: (data) => { setEditedPageText(data.text); setIsOcrLoading(false); },
+                    onSuccess: (data) => { setEditedPageText(data.text); setLastOcrText(data.text); setIsOcrLoading(false); },
                     onError: () => { setIsOcrLoading(false); toast.error('OCR 辨識失敗，請重試'); },
                   });
                 } catch { setIsOcrLoading(false); toast.error('截圖處理失敗'); }
@@ -2618,7 +2661,7 @@ ${base}`;
                 ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
                 const croppedDataUrl = cropCanvas.toDataURL('image/png');
                 ocrImageMutation.mutate({ imageBase64: croppedDataUrl }, {
-                  onSuccess: (data) => { setEditedPageText(data.text); setIsOcrLoading(false); },
+                  onSuccess: (data) => { setEditedPageText(data.text); setLastOcrText(data.text); setIsOcrLoading(false); },
                   onError: () => { setIsOcrLoading(false); toast.error('OCR 辨識失敗，請重試'); },
                 });
               } catch { setIsOcrLoading(false); toast.error('截圖處理失敗'); }
@@ -4145,7 +4188,7 @@ ${base}`;
 
       {/* 擷取本頁文字彈出視窗 */}
       {showPageTextDialog && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50" onClick={() => setShowPageTextDialog(false)}>
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50" onClick={() => { if (editedPageText) setLastOcrText(editedPageText); setShowPageTextDialog(false); }}>
           <div className="bg-background rounded-xl shadow-2xl w-full max-w-2xl mx-4 flex flex-col" style={{ maxHeight: '85vh' }} onClick={e => e.stopPropagation()}>
             {/* 標題列 */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">
@@ -4178,7 +4221,7 @@ ${base}`;
                   <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
                   重新擷取
                 </button>
-                <button className="text-muted-foreground hover:text-foreground" onClick={() => setShowPageTextDialog(false)}>
+                <button className="text-muted-foreground hover:text-foreground" onClick={() => { if (editedPageText) setLastOcrText(editedPageText); setShowPageTextDialog(false); }}>
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
               </div>
