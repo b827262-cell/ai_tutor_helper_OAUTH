@@ -1913,8 +1913,8 @@ ${base}`;
               )}
             </div>
 
-            {/* 分割比例按鈕（只在開啟知識點模式時顯示，貼回筆記模式隱藏） */}
-            {showChat && isQuickBtnVisible('showLessonPoints', true) && rightPanelMode === 'knowledge' && (
+            {/* 分割比例按鈕（右側面板開啟且非貼回筆記模式時顯示） */}
+            {showChat && isQuickBtnVisible('showLessonPoints', true) && rightPanelMode !== 'pasteNote' && (
               <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5 flex-shrink-0">
                 {(['7:3', '1:1', '3:7', '0:1'] as const).map(ratio => (
                   <button
@@ -1973,10 +1973,19 @@ ${base}`;
                   showChat ? 'bg-primary text-white' : 'text-primary hover:bg-primary/10 border border-primary/30'
                 }`}
                 onClick={() => {
-                  const next = !showChat;
-                  setShowChat(next);
-                  localStorage.setItem('ibrain_show_chat_panel', String(next));
-                  if (next) setRightPanelMode('knowledge');
+                  if (rightPanelMode === 'pasteNote') {
+                    // 貼回筆記模式：切回知識點模式
+                    setRightPanelMode('knowledge');
+                  } else if (showChat) {
+                    // 知識點模式開啟中：關閉面板
+                    setShowChat(false);
+                    localStorage.setItem('ibrain_show_chat_panel', 'false');
+                  } else {
+                    // 面板關閉中：開啟知識點
+                    setShowChat(true);
+                    localStorage.setItem('ibrain_show_chat_panel', 'true');
+                    setRightPanelMode('knowledge');
+                  }
                 }}
                 title={showChat ? '關閉知識點' : '開啟知識點'}
               >
