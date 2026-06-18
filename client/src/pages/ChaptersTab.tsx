@@ -186,7 +186,8 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   }, [selectedChapterId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // PDF 遮答案功能
-  const [isMaskMode, setIsMaskMode] = useState(false); // 是否進入遮罩框選模式
+  const [isMaskMode, setIsMaskMode] = useState(false); // 是否進入遮罩框選模式（舊版拖拉，桌面版保留）
+  const [isMaskBoxMode, setIsMaskBoxMode] = useState(false); // 是否進入遮罩四角拖拉框模式（iPad 友善）
   // OCR 截圖框選模式
   const [isOcrMode, setIsOcrMode] = useState(false); // 是否進入 OCR 框選截圖模式
   const [isOcrLoading, setIsOcrLoading] = useState(false); // OCR 辨識中
@@ -1203,7 +1204,7 @@ ${base}`;
     onError: () => { toast.error('儲存失敗，請稍後再試'); setIsSavingNote(false); },
   });
   const handlePdfMouseUp = React.useCallback(() => {
-    if (highlightMode || isMaskMode) return;
+    if (highlightMode || isMaskMode || isMaskBoxMode) return;
     setTimeout(() => {
       const sel = window.getSelection();
       const rawText = sel?.toString().trim() ?? '';
@@ -1222,7 +1223,7 @@ ${base}`;
       if (rect.bottom < containerRect.top || rect.top > containerRect.bottom) return;
       setPdfSelectionPopup({ x: rect.left + rect.width / 2, y: rect.top - 8, text });
     }, 10);
-  }, [highlightMode, isMaskMode]);
+  }, [highlightMode, isMaskMode, isMaskBoxMode]);
 
   // 比例對應的 flex 數値
   const ratioMap = { '1:1': [1, 1], '3:7': [3, 7], '7:3': [7, 3] };
@@ -1830,7 +1831,7 @@ ${base}`;
                   ? 'bg-orange-500 text-white border-orange-500'
                   : 'text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-950/20 border-orange-400'
               }`}
-              onClick={() => setIsOcrMode(v => !v)}
+              onClick={() => { setIsOcrMode(v => !v); setIsMaskBoxMode(false); }}
               title="框選截圖區域，自動 OCR 辨識文字後問 AI"
             >
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
@@ -1859,12 +1860,18 @@ ${base}`;
               <>
                 <button
                   className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
-                    isMaskMode
+                    isMaskBoxMode
                       ? 'bg-red-500 text-white border-red-500'
                       : 'text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 border-red-300'
                   }`}
-                  onClick={() => { setIsMaskMode(v => !v); setHighlightMode(false); }}
-                  title={isMaskMode ? '退出遮罩模式' : '進入遮罩模式（框選要遮住的答案區域）'}
+                  onClick={() => {
+                    const next = !isMaskBoxMode;
+                    setIsMaskBoxMode(next);
+                    setIsMaskMode(false); // 關閉舊版拖拉模式
+                    setHighlightMode(false);
+                    setIsOcrMode(false);
+                  }}
+                  title={isMaskBoxMode ? '退出遮答案模式' : '進入遮答案模式（拖拉四角調整遮罩區域）'}
                 >
                   <span>🚫 遮答案</span>
                 </button>
@@ -2464,7 +2471,7 @@ ${base}`;
                         >▲ 收回</button>
                       )}
                       {/* 選項字母標籤（遇到遮罩模式時顯示） */}
-                      {isMaskMode && (
+                      {(isMaskMode || isMaskBoxMode) && (
                       <button
                         style={{
                           position: 'absolute',
@@ -2581,6 +2588,25 @@ ${base}`;
               } catch { setIsOcrLoading(false); toast.error('截圖處理失敗'); }
             }}
             onCancel={() => setIsOcrMode(false)}
+          />
+
+          {/* 遮答案四角拖拉選取框 */}
+          <OcrSelectionBox
+            visible={isMaskBoxMode && isTabVisible('enable_answer_mask')}
+            containerWidth={ocrBoxSize.width}
+            containerHeight={ocrBoxSize.height}
+            maskMode
+            onConfirm={(selRect) => {
+              setIsMaskBoxMode(false);
+              if (!isTabVisible('enable_answer_mask')) return;
+              // 將選取框座標轉成遮罩，直接用容器百分比（遮罩就是覆蓋在容器上）
+              const newMask = { id: `mask_${Date.now()}_${Math.random().toString(36).slice(2)}`, ...selRect };
+              const bookIdNum = parseInt(bookId ?? '0');
+              const newMasks = [...(pageMasks[currentPage] ?? []), newMask];
+              setPageMasks(prev => ({ ...prev, [currentPage]: newMasks }));
+              saveMaskMutation.mutate({ bookId: bookIdNum, page: currentPage, masks: newMasks });
+            }}
+            onCancel={() => setIsMaskBoxMode(false)}
           />
         </div>
       </div>

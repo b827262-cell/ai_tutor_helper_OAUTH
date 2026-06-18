@@ -17,6 +17,8 @@ interface OcrSelectionBoxProps {
   onConfirm: (rect: SelectionRect) => void;
   /** 取消 */
   onCancel: () => void;
+  /** 遮答案模式：改變提示文字和按鈕樣式 */
+  maskMode?: boolean;
 }
 
 const HANDLE_SIZE = 32; // px，觸控控制點大小（iPad 友善）
@@ -29,6 +31,7 @@ export default function OcrSelectionBox({
   containerHeight,
   onConfirm,
   onCancel,
+  maskMode = false,
 }: OcrSelectionBoxProps) {
   // 初始選取框：置中 60% x 40%
   const [rect, setRect] = useState<SelectionRect>({ x: 20, y: 10, width: 60, height: 40 });
@@ -126,6 +129,7 @@ export default function OcrSelectionBox({
   const { x, y, width, height } = rect;
 
   // 控制點樣式
+  const accentColor = maskMode ? '#dc2626' : '#f97316';
   const handleStyle = (top: string, left: string): React.CSSProperties => ({
     position: 'absolute',
     top,
@@ -134,7 +138,7 @@ export default function OcrSelectionBox({
     height: HANDLE_SIZE,
     transform: 'translate(-50%, -50%)',
     background: 'white',
-    border: '3px solid #f97316',
+    border: `3px solid ${accentColor}`,
     borderRadius: '50%',
     cursor: 'grab',
     touchAction: 'none',
@@ -195,7 +199,7 @@ export default function OcrSelectionBox({
           top: `${y}%`,
           width: `${width}%`,
           height: `${height}%`,
-          border: '2.5px solid #f97316',
+          border: `2.5px solid ${accentColor}`,
           background: 'transparent',
           cursor: 'move',
           touchAction: 'none',
@@ -235,7 +239,7 @@ export default function OcrSelectionBox({
           <button
             style={{
               padding: '8px 20px',
-              background: '#f97316',
+              background: maskMode ? '#dc2626' : '#f97316',
               color: 'white',
               border: 'none',
               borderRadius: 20,
@@ -249,7 +253,7 @@ export default function OcrSelectionBox({
             onTouchStart={e => { e.stopPropagation(); e.preventDefault(); }}
             onClick={() => onConfirm(rect)}
           >
-            ✓ OCR 辨識
+            {maskMode ? '🚫 確認遮住' : '✓ OCR 辨識'}
           </button>
           <button
             style={{
@@ -290,7 +294,7 @@ export default function OcrSelectionBox({
           zIndex: 54,
         }}
       >
-        拖動四角調整範圍，可滾動 PDF 後再調整
+        {maskMode ? '拖動四角調整遮罩範圍，確認後按「確認遮住」' : '拖動四角調整範圍，可滾動 PDF 後再調整'}
       </div>
     </div>
   );
