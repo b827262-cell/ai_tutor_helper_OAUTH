@@ -2636,12 +2636,14 @@ ${base}`;
             <div className="px-3 py-2 border-b border-border bg-muted/30 flex-shrink-0">
               <div className="flex items-center gap-1">
                 {/* tab 切換 */}
-                <button
-                  className={`text-xs px-2.5 py-1 rounded-lg font-medium transition-colors ${
-                    rightPanelMode === 'knowledge' ? 'bg-primary text-white' : 'text-muted-foreground hover:bg-muted'
-                  }`}
-                  onClick={() => setRightPanelMode('knowledge')}
-                >📚 知識點</button>
+                {isQuickBtnVisible('showLessonPoints', true) && (
+                  <button
+                    className={`text-xs px-2.5 py-1 rounded-lg font-medium transition-colors ${
+                      rightPanelMode === 'knowledge' ? 'bg-primary text-white' : 'text-muted-foreground hover:bg-muted'
+                    }`}
+                    onClick={() => setRightPanelMode('knowledge')}
+                  >📚 知識點</button>
+                )}
                 {aiChatPanelEnabled && (
                   <button
                     className={`text-xs px-2.5 py-1 rounded-lg font-medium transition-colors ${
@@ -2655,11 +2657,18 @@ ${base}`;
                     rightPanelMode === 'pasteNote' ? 'bg-emerald-500 text-white' : 'text-muted-foreground hover:bg-muted'
                   }`}
                   onClick={() => {
+                    if (rightPanelMode === 'pasteNote' && pasteNoteSplitView !== 'pdf') {
+                      // 已在 pasteNote 且非 PDF 模式：切回 PDF 模式（收起筆記）
+                      // 不做任何事，讓工具列按鈕自己 toggle
+                    }
                     setRightPanelMode('pasteNote');
+                    // 若目前是 pdf 視圖（隱藏筆記），切換回 split/notes
+                    if (pasteNoteSplitView === 'pdf') {
+                      setPasteNoteSplitView(isTouchDevice ? 'notes' : 'split');
+                    }
                     if (pasteNoteCards.length === 0) {
                       setPasteNoteCards([{ id: Date.now().toString(), title: '', aiKey: 'chatgpt', content: '', saving: false, saved: false }]);
                     }
-                    setPasteNoteSplitView(isTouchDevice ? 'notes' : 'split');
                   }}
                 >📝 貼回筆記</button>
                 {selectedChapterTitle && (
@@ -2680,7 +2689,10 @@ ${base}`;
                   {rightPanelMode === 'pasteNote' && (
                     <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5">
                       <button
-                        onClick={() => setPasteNoteSplitView('pdf')}
+                        onClick={() => {
+                          setPasteNoteSplitView('pdf');
+                          // 切到只看PDF時，讓右側面板隱藏，但 rightPanelMode 保持 pasteNote
+                        }}
                         className={`text-[10px] px-1.5 py-0.5 rounded font-medium transition-colors ${
                           pasteNoteSplitView === 'pdf' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
                         }`}
