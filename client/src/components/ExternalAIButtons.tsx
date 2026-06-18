@@ -36,11 +36,24 @@ export const ExternalAIButtons: React.FC<ExternalAIButtonsProps> = ({
     });
   }, []);
 
+  // 超過此長度就不帶 query，改用剪貼簿方式
+  const MAX_QUERY_LENGTH = 500;
+
   const handleOpen = useCallback((ai: typeof EXTERNAL_AIS[0]) => {
     if (!prompt.trim()) return;
-    // 自動複製到剪貼簿，開啟 AI 視窗後直接 Ctrl+V 貼上
+    // 先複製內容到剪貼簿
     navigator.clipboard.writeText(prompt.trim()).catch(() => {});
-    window.open(ai.url(prompt.trim()), '_blank');
+    const trimmed = prompt.trim();
+    if (trimmed.length > MAX_QUERY_LENGTH) {
+      // 內容太長，只開首頁，不帶 query（避免 HTTP 431）
+      window.open(ai.baseUrl, '_blank');
+      // 顯示提示
+      import('sonner').then(({ toast }) => {
+        toast.info(`內容已複製到剪貼簿，請在 ${ai.label} 中直接 Ctrl+V 貼上`, { duration: 4000 });
+      });
+    } else {
+      window.open(ai.url(trimmed), '_blank');
+    }
   }, [prompt]);
 
   const favoriteAIs = EXTERNAL_AIS.filter(ai => favorites.includes(ai.key));
