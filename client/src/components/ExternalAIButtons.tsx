@@ -38,6 +38,8 @@ export const ExternalAIButtons: React.FC<ExternalAIButtonsProps> = ({
 
   const handleOpen = useCallback((ai: typeof EXTERNAL_AIS[0]) => {
     if (!prompt.trim()) return;
+    // 自動複製到剪貼簿，開啟 AI 視窗後直接 Ctrl+V 貼上
+    navigator.clipboard.writeText(prompt.trim()).catch(() => {});
     window.open(ai.url(prompt.trim()), '_blank');
   }, [prompt]);
 

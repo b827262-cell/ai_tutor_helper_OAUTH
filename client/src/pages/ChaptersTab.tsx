@@ -3114,6 +3114,7 @@ ${base}`;
                           className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-[#10a37f] text-white text-[10px] font-medium hover:bg-[#0d8a6d]"
                           onClick={() => {
                             const prompt = buildAbcdPrompt(abcdDialogBtn.promptTemplate, abcdQuestionNum, abcdAnswer, abcdQuestionContent);
+                            navigator.clipboard.writeText(prompt).catch(() => {});
                             window.open(`https://chat.openai.com/?q=${encodeURIComponent(prompt)}`, '_blank');
                           }}
                         >
@@ -3125,6 +3126,7 @@ ${base}`;
                           className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-[#4285f4] text-white text-[10px] font-medium hover:bg-[#3367d6]"
                           onClick={() => {
                             const prompt = buildAbcdPrompt(abcdDialogBtn.promptTemplate, abcdQuestionNum, abcdAnswer, abcdQuestionContent);
+                            navigator.clipboard.writeText(prompt).catch(() => {});
                             window.open(`https://gemini.google.com/app?q=${encodeURIComponent(prompt)}`, '_blank');
                           }}
                         >
@@ -3136,6 +3138,7 @@ ${base}`;
                           className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-[#d97757] text-white text-[10px] font-medium hover:bg-[#c4633f]"
                           onClick={() => {
                             const prompt = buildAbcdPrompt(abcdDialogBtn.promptTemplate, abcdQuestionNum, abcdAnswer, abcdQuestionContent);
+                            navigator.clipboard.writeText(prompt).catch(() => {});
                             window.open(`https://claude.ai/new?q=${encodeURIComponent(prompt)}`, '_blank');
                           }}
                         >
@@ -3147,6 +3150,7 @@ ${base}`;
                           className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-[#1a1a2e] text-white text-[10px] font-medium hover:bg-[#16213e]"
                           onClick={() => {
                             const prompt = buildAbcdPrompt(abcdDialogBtn.promptTemplate, abcdQuestionNum, abcdAnswer, abcdQuestionContent);
+                            navigator.clipboard.writeText(prompt).catch(() => {});
                             window.open(`https://www.perplexity.ai/search?q=${encodeURIComponent(prompt)}`, '_blank');
                           }}
                         >
