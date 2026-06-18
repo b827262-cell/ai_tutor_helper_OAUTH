@@ -1913,8 +1913,8 @@ ${base}`;
               )}
             </div>
 
-            {/* 分割比例按鈕（右側面板開啟且非貼回筆記模式時顯示） */}
-            {showChat && isQuickBtnVisible('showLessonPoints', true) && rightPanelMode !== 'pasteNote' && (
+            {/* 分割比例按鈕（右側面板開啟時即顯示） */}
+            {showChat && isQuickBtnVisible('showLessonPoints', true) && (
               <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5 flex-shrink-0">
                 {(['7:3', '1:1', '3:7', '0:1'] as const).map(ratio => (
                   <button
@@ -1973,12 +1973,10 @@ ${base}`;
                   showChat ? 'bg-primary text-white' : 'text-primary hover:bg-primary/10 border border-primary/30'
                 }`}
                 onClick={() => {
-                  if (rightPanelMode === 'pasteNote') {
-                    // 貼回筆記模式：切回知識點模式
-                    setRightPanelMode('knowledge');
-                  } else if (showChat) {
-                    // 知識點模式開啟中：關閉面板
+                  if (showChat || rightPanelMode === 'pasteNote') {
+                    // 面板開啟中（不管什麼模式）：直接關閉
                     setShowChat(false);
+                    setRightPanelMode('knowledge'); // 重設模式，避免 pasteNote 條件讓面板繼續顯示
                     localStorage.setItem('ibrain_show_chat_panel', 'false');
                   } else {
                     // 面板關閉中：開啟知識點
