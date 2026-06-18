@@ -492,19 +492,23 @@ export function BookSettingsDialog({
 
           {/* 頁碼偏移 */}
           <div>
-            <Label className="text-sm font-medium">頁碼偏移</Label>
+            <Label className="text-sm font-medium">MD 頁碼校正（pageOffset）</Label>
             <div className="flex items-center gap-2 mt-1">
               <Input
                 type="number"
                 value={pageOffset}
                 onChange={e => setPageOffset(parseInt(e.target.value) || 0)}
                 className="w-24 text-sm"
-                min={0}
-                max={20}
+                min={-50}
+                max={50}
               />
-              <span className="text-xs text-gray-500">頁（封面/目錄不計頁碼時設為 1 或 2）</span>
+              <span className="text-xs text-gray-500">頁（支援正負數）</span>
             </div>
-            <p className="text-xs text-gray-400 mt-1">例：封面佔 1 頁，書本第 1 頁實際是 PDF 第 2 頁，設為 1</p>
+            <p className="text-xs text-gray-400 mt-1">
+              設定方式：PDF 第 N 頁對應 MD 第（N - 偏移値）頁。
+              例：PDF 第 31 頁對應 page_0030.md → 設為 +1；
+              PDF 第 1 頁對應 page_0002.md → 設為 -1
+            </p>
           </div>
 
           {/* 內容類型 */}

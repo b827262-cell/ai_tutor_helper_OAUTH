@@ -1231,7 +1231,9 @@ export const tutorPublicRouter = router({
       // - useMdText=1（預設）：先從 extractedText + pageIndex 切割（免費、即時），空才 fallback AI
       // - useMdText=0：直接用 AI 視覺辨識 PDF（適用於 MD 有問題的書本）
       const pageOffset = book[0].pageOffset ?? 0;
-      const physicalPage = input.page + pageOffset;
+      // mdPage = MD 檔案中的頁碼（= PDF顯示頁碼 - pageOffset）
+      // 例：PDF 第 31 頁，pageOffset=1，mdPage=30，對應 page_0030.md
+      const mdPage = input.page - pageOffset;
       const useMdText = (book[0].useMdText ?? 1) === 1;
 
       // 嘗試從 MD 全文切割（僅在 useMdText=1 時）
@@ -1239,23 +1241,28 @@ export const tutorPublicRouter = router({
         const fullText = book[0].extractedText as string;
         const pageIndexArr = book[0].pageIndex as Array<{ page: number; startChar: number; endChar: number }> | null;
         if (pageIndexArr && pageIndexArr.length > 0) {
-          // 用 pageIndex 切割（印刷頁碼對映）
-          const pageEntry = pageIndexArr.find(p => p.page === input.page)
-            ?? pageIndexArr.find(p => p.page === physicalPage); // fallback 到實體頁碼
+          // 用 pageIndex 切割：先嘗試 mdPage（MD 頁碼），再嘗試 input.page（PDF 頁碼）
+          const pageEntry = pageIndexArr.find(p => p.page === mdPage)
+            ?? pageIndexArr.find(p => p.page === input.page);
           if (pageEntry) {
             pageText = fullText.slice(pageEntry.startChar, pageEntry.endChar).trim();
           }
         }
         if (!pageText) {
           // 沒有 pageIndex 或找不到對應頁：嘗試按 # Page N 標記切割
-          const pageMarker = new RegExp(`^#\\s*Page\\s+${input.page}\\s*$`, 'm');
-          const match = pageMarker.exec(fullText);
-          if (match) {
-            const start = match.index;
-            const nextMarker = new RegExp(`^#\\s*Page\\s+\\d+\\s*$`, 'm');
-            const rest = fullText.slice(start + match[0].length);
-            const nextMatch = nextMarker.exec(rest);
-            pageText = (nextMatch ? rest.slice(0, nextMatch.index) : rest).trim();
+          // 先嘗試 mdPage（MD 的頁碼），再嘗試 input.page（PDF 頁碼）
+          for (const tryPage of [mdPage, input.page]) {
+            if (tryPage <= 0) continue;
+            const pageMarker = new RegExp(`^#\\s*Page\\s+${tryPage}\\s*$`, 'm');
+            const match = pageMarker.exec(fullText);
+            if (match) {
+              const start = match.index;
+              const nextMarker = new RegExp(`^#\\s*Page\\s+\\d+\\s*$`, 'm');
+              const rest = fullText.slice(start + match[0].length);
+              const nextMatch = nextMarker.exec(rest);
+              pageText = (nextMatch ? rest.slice(0, nextMatch.index) : rest).trim();
+              break;
+            }
           }
         }
       }
