@@ -4128,7 +4128,13 @@ export const savedNotesRouter = router({
         sql`folder_name IS NOT NULL`,
       ];
       if (input?.bookId) {
-        folderConditions.push(eq(smartBookSavedMessages.bookId, input.bookId));
+        // 同時包含該書本的資料夾 AND bookId=0 的全域資料夾（如「AI 筆記」）
+        folderConditions.push(
+          sql`(${smartBookSavedMessages.bookId} = ${input.bookId} OR ${smartBookSavedMessages.bookId} = 0)`
+        );
+      } else {
+        // 沒有 bookId 時，包含所有資料夾（含 bookId=0 的全域資料夾）
+        // 不需要額外條件，userId 已經過濾
       }
       const allFolderNames = await db
         .selectDistinct({ folderName: sql<string>`folder_name` })
@@ -4157,7 +4163,28 @@ export const savedNotesRouter = router({
           rows.push({ folderName, count: 0 });
         }
       }
-      // 無論有無 bookId，確保「AI 筆記」資料夾一定出現
+      // 無論有無 bookId，確保「AI 筆記」資料夾一定出現（強制寫入資料庫）
+      const hasAiNoteInDb = await db
+        .select({ id: smartBookSavedMessages.id })
+        .from(smartBookSavedMessages)
+        .where(and(
+          eq(smartBookSavedMessages.userId, ctx.user.id),
+          sql`folder_name = 'AI 筆記'`,
+          sql`${smartBookSavedMessages.content} = '__folder_placeholder__'`,
+        ))
+        .limit(1);
+      if (hasAiNoteInDb.length === 0) {
+        // 建立全域「AI 筆記」佔位資料夾（bookId=0 表示全域，繞過 NOT NULL 限制）
+        await db.insert(smartBookSavedMessages).values({
+          bookId: 0,
+          userId: ctx.user.id,
+          title: '「AI 筆記」資料夾',
+          question: null,
+          content: '__folder_placeholder__',
+          subjectName: null,
+          folderName: 'AI 筆記',
+        } as any);
+      }
       if (!existingFolders.has('AI 筆記') && !rows.find(r => r.folderName === 'AI 筆記')) {
         rows.push({ folderName: 'AI 筆記', count: 0 });
       }

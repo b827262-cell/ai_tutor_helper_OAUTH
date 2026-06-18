@@ -821,6 +821,34 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
             );
           })}
 
+          {/* AI 筆記資料夾（固定顯示） */}
+          {(() => {
+            const aiNoteCount = folderRows.filter(r => r.folderName === 'AI 筆記').reduce((s, r) => s + Number(r.count), 0);
+            return (
+              <div className="group relative">
+                <button onClick={() => { setActiveFolder('AI 筆記'); setShowVideoSavedQA(false); }} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === 'AI 筆記' && !showVideoSavedQA ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}>
+                  {activeFolder === 'AI 筆記' && !showVideoSavedQA ? <FolderOpen className="w-3 h-3 flex-shrink-0" /> : <Folder className="w-3 h-3 flex-shrink-0" />}
+                  <span className="truncate">AI 筆記</span>
+                  <span className="ml-auto mr-4">{aiNoteCount}</span>
+                </button>
+                {aiNoteCount > 0 && (
+                  <button
+                    className="absolute right-0.5 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive"
+                    title="刪除「AI 筆記」的全部筆記"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (confirm(`確定要刪除「AI 筆記」的全部 ${aiNoteCount} 則筆記？此操作不可復原。`)) {
+                        deleteAllMutation.mutate({ folderName: 'AI 筆記' });
+                      }
+                    }}
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            );
+          })()}
+
         </div>
         {/* 筆記列表（智能影音模式時隱藏） */}
         <div className="flex-1 overflow-y-auto" style={{ display: showVideoSavedQA ? 'none' : undefined }}>

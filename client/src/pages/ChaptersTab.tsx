@@ -1741,13 +1741,13 @@ ${base}`;
                   title="將外部 AI 回答貼回儲存為筆記"
                 >
                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
-                  <span>貼回筆記</span>
+                  <span>貼回AI筆記</span>
                 </button>
                 {/* 貼回筆記展開面板 */}
                 {pasteNoteToolbarOpen && (
                   <div className="absolute top-full right-0 mt-1 z-50 w-80 bg-white dark:bg-gray-900 rounded-xl shadow-2xl border border-border p-3 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-foreground">貼回 AI 回答為筆記</span>
+                      <span className="text-xs font-semibold text-foreground">貼回AI筆記</span>
                       <button className="text-xs text-muted-foreground hover:text-foreground" onClick={() => setPasteNoteToolbarOpen(false)}>關閉</button>
                     </div>
                     {/* AI 來源選擇 */}
