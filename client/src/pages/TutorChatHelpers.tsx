@@ -2923,6 +2923,127 @@ export function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { 
 // ─── 貼回AI筆記 Tab Panel（橫向 Tab + 大預覽 + AI 比較分析）─────────────────────
 type PasteNoteCard = { id: string; title: string; aiKey: string; content: string; saving: boolean; saved: boolean; };
 
+// 從智能筆記叫回的選擇器
+function RecallNoteSelector({ bookId, onSelect, onClose }: {
+  bookId: string | number;
+  onSelect: (notes: { title: string; aiKey: string; content: string }[]) => void;
+  onClose: () => void;
+}) {
+  const [keyword, setKeyword] = React.useState('');
+  const [selected, setSelected] = React.useState<Set<number>>(new Set());
+  const [debouncedKeyword, setDebouncedKeyword] = React.useState('');
+  React.useEffect(() => {
+    const t = setTimeout(() => setDebouncedKeyword(keyword), 400);
+    return () => clearTimeout(t);
+  }, [keyword]);
+
+  const { data: notes = [], isLoading } = trpc.savedNotes.list.useQuery({
+    bookId: bookId ? parseInt(String(bookId)) : undefined,
+    keyword: debouncedKeyword || undefined,
+    pageSize: 30,
+  });
+
+  const AI_LABEL: Record<string, string> = {
+    chatgpt: 'ChatGPT', google_ai: 'Gemini', gemini: 'Gemini', claude: 'Claude',
+    perplexity: 'Perplexity', grok: 'Grok', deepseek: 'DeepSeek', kimi: 'Kimi',
+    doubao: '豆包', meta: 'Meta AI', google_search: 'Google', other: '其他',
+  };
+
+  const toggle = (id: number) => {
+    setSelected(prev => {
+      const s = new Set(prev);
+      s.has(id) ? s.delete(id) : s.add(id);
+      return s;
+    });
+  };
+
+  const handleConfirm = async () => {
+    const chosen = (notes as any[]).filter(n => selected.has(n.id));
+    if (chosen.length === 0) return;
+    // 取得完整 content（list 已包含 content 欄位）
+    const cards = chosen.map((n: any) => ({
+      title: n.title || '',
+      aiKey: n.aiSource || 'other',
+      content: n.content || '',
+    }));
+    onSelect(cards);
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
+      <div className="bg-background rounded-2xl shadow-2xl w-full max-w-md mx-4 overflow-hidden" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+          <span className="text-sm font-semibold">📚 從智能筆記叫回</span>
+          <button onClick={onClose} className="text-muted-foreground hover:text-foreground"><X className="w-4 h-4" /></button>
+        </div>
+        <div className="p-3 border-b border-border">
+          <input
+            autoFocus
+            type="text"
+            value={keyword}
+            onChange={e => setKeyword(e.target.value)}
+            placeholder="搜尋筆記標題或問題..."
+            className="w-full text-sm px-3 py-2 rounded-lg border border-border bg-muted/30 focus:outline-none focus:ring-1 focus:ring-emerald-400/50"
+          />
+        </div>
+        <div className="overflow-y-auto" style={{ maxHeight: '320px' }}>
+          {isLoading && (
+            <div className="flex items-center justify-center py-8 text-muted-foreground">
+              <Loader2 className="w-4 h-4 animate-spin mr-2" /><span className="text-xs">載入中...</span>
+            </div>
+          )}
+          {!isLoading && (notes as any[]).length === 0 && (
+            <div className="text-center py-8 text-muted-foreground text-xs">找不到筆記</div>
+          )}
+          {(notes as any[]).map((note: any) => {
+            const isSelected = selected.has(note.id);
+            const aiLabel = AI_LABEL[note.aiSource] || note.aiSource || '未知';
+            return (
+              <button
+                key={note.id}
+                onClick={() => toggle(note.id)}
+                className={`w-full text-left px-4 py-3 border-b border-border/50 transition-colors flex items-start gap-3 ${
+                  isSelected ? 'bg-emerald-50 dark:bg-emerald-950/20' : 'hover:bg-muted/30'
+                }`}
+              >
+                <div className={`mt-0.5 w-4 h-4 rounded border flex-shrink-0 flex items-center justify-center ${
+                  isSelected ? 'bg-emerald-500 border-emerald-500' : 'border-border'
+                }`}>
+                  {isSelected && <Check className="w-3 h-3 text-white" />}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-xs font-medium truncate">{note.title}</div>
+                  {note.question && <div className="text-[10px] text-muted-foreground truncate mt-0.5">{note.question}</div>}
+                  <div className="flex items-center gap-2 mt-1">
+                    {note.aiSource && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground">{aiLabel}</span>
+                    )}
+                    {note.pdfPage && (
+                      <span className="text-[10px] text-muted-foreground">第 {note.pdfPage} 頁</span>
+                    )}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex items-center justify-between px-4 py-3 border-t border-border bg-muted/20">
+          <span className="text-xs text-muted-foreground">已選 {selected.size} 張</span>
+          <div className="flex gap-2">
+            <button onClick={onClose} className="text-xs px-3 py-1.5 rounded-lg border border-border text-muted-foreground hover:bg-muted/30">取消</button>
+            <button
+              onClick={handleConfirm}
+              disabled={selected.size === 0}
+              className="text-xs px-4 py-1.5 rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 disabled:opacity-40 font-medium"
+            >載入 {selected.size > 0 ? `${selected.size} 張` : ''}筆記</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function PasteNoteTabPanel({
   currentPage,
   pasteNoteCards,
@@ -2944,7 +3065,32 @@ export function PasteNoteTabPanel({
   const [compareLoading, setCompareLoading] = useState(false);
   const [compareResult, setCompareResult] = useState<string | null>(null);
   const [showCompare, setShowCompare] = useState(false);
+  const [showRecall, setShowRecall] = useState(false);
   const compareAiMutation = trpc.tutorChat.compareAiAnswers.useMutation();
+
+  // 從智能筆記叫回多張卡片
+  const handleRecallNotes = (notes: { title: string; aiKey: string; content: string }[]) => {
+    const newCards = notes.map(n => ({
+      id: Date.now().toString() + Math.random().toString(36).slice(2),
+      title: n.title,
+      aiKey: n.aiKey || 'other',
+      content: n.content,
+      saving: false,
+      saved: true, // 已從筆記叫回，標記為已儲存
+    }));
+    setPasteNoteCards(prev => {
+      // 避免重複（按標題比對）
+      const existingTitles = new Set(prev.map(c => c.title));
+      const toAdd = newCards.filter(c => !existingTitles.has(c.title));
+      const merged = [...prev, ...toAdd];
+      return merged;
+    });
+    if (newCards.length > 0) {
+      setActiveCardId(newCards[0].id);
+      setShowCompare(false);
+      toast.success(`已載入 ${newCards.length} 張筆記`);
+    }
+  };
 
   // 當卡片列表變動時，確保 activeCardId 有效
   React.useEffect(() => {
@@ -3058,6 +3204,12 @@ export function PasteNoteTabPanel({
             className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 rounded-t-lg flex-shrink-0"
             title="新增卡片"
           ><Plus className="w-3.5 h-3.5" /> 新增</button>
+          {/* 叫回筆記按鈕 */}
+          <button
+            onClick={() => setShowRecall(true)}
+            className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/20 rounded-t-lg flex-shrink-0"
+            title="從智能筆記叫回"
+          ><FolderOpen className="w-3.5 h-3.5" /> 叫回筆記</button>
           {/* 比較分析 Tab */}
           {pasteNoteCards.filter(c => c.content.trim()).length >= 2 && (
             <button
@@ -3209,14 +3361,28 @@ export function PasteNoteTabPanel({
           <div className="text-center py-10 text-muted-foreground">
             <StickyNote className="w-10 h-10 mx-auto mb-3 opacity-25" />
             <p className="text-sm font-medium mb-1">還沒有 AI 筆記</p>
-            <p className="text-xs opacity-60 mb-4">點擊上方「新增」按鈕，貼入各家 AI 的回答</p>
-            <button
-              onClick={handleAddCard}
-              className="inline-flex items-center gap-1.5 text-sm px-4 py-2 rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 font-medium"
-            ><Plus className="w-4 h-4" /> 新增第一張卡片</button>
+            <p className="text-xs opacity-60 mb-4">貼入新筆記，或從智能筆記叫回已儲存的筆記</p>
+            <div className="flex items-center justify-center gap-2">
+              <button
+                onClick={handleAddCard}
+                className="inline-flex items-center gap-1.5 text-sm px-4 py-2 rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 font-medium"
+              ><Plus className="w-4 h-4" /> 新增卡片</button>
+              <button
+                onClick={() => setShowRecall(true)}
+                className="inline-flex items-center gap-1.5 text-sm px-4 py-2 rounded-lg border border-blue-300 text-blue-600 hover:bg-blue-50 font-medium"
+              ><FolderOpen className="w-4 h-4" /> 叫回筆記</button>
+            </div>
           </div>
         )}
       </div>
+      {/* 叫回筆記選擇器 */}
+      {showRecall && (
+        <RecallNoteSelector
+          bookId={bookId}
+          onSelect={handleRecallNotes}
+          onClose={() => setShowRecall(false)}
+        />
+      )}
     </div>
   );
 }
