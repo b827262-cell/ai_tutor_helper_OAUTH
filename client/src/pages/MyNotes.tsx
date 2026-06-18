@@ -476,28 +476,34 @@ export default function MyNotes() {
       groupName: string;
       notes: typeof aiNotes;
     }> = {};
-    const ungrouped: typeof aiNotes = [];
     for (const note of aiNotes) {
+      let gid: string;
+      let gname: string;
       if (note.groupId) {
-        if (!groups[note.groupId]) {
-          groups[note.groupId] = {
-            groupId: note.groupId,
-            groupName: note.groupName || note.groupId,
-            notes: [],
-          };
-        }
-        groups[note.groupId].notes.push(note);
+        gid = note.groupId;
+        gname = note.groupName || note.groupId;
       } else {
-        ungrouped.push(note);
+        // 沒有 groupId：依同一天自動分組
+        const d = new Date(note.createdAt + (note.createdAt.endsWith('Z') ? '' : 'Z'));
+        const dateStr = d.toLocaleDateString('zh-TW', {
+          timeZone: 'Asia/Taipei',
+          year: 'numeric', month: '2-digit', day: '2-digit'
+        });
+        gid = `date_${dateStr}`;
+        gname = dateStr;
       }
+      if (!groups[gid]) {
+        groups[gid] = { groupId: gid, groupName: gname, notes: [] };
+      }
+      groups[gid].notes.push(note);
     }
-    // 將群組按最新筆記排序
+    // 將群組按最新筆記排序（最新的在上面）
     const sortedGroups = Object.values(groups).sort((a, b) => {
       const aTime = Math.max(...a.notes.map(n => new Date(n.createdAt).getTime()));
       const bTime = Math.max(...b.notes.map(n => new Date(n.createdAt).getTime()));
       return bTime - aTime;
     });
-    return { sortedGroups, ungrouped };
+    return { sortedGroups, ungrouped: [] };
   }, [aiNotes]);
 
   // 選中的 AI 筆記詳情
@@ -1082,14 +1088,22 @@ export default function MyNotes() {
                 ) : (
                   <div className="flex items-center gap-1">
                     <button
-                      onClick={() => { setActiveFolder(folder); }}
+                      onClick={() => {
+                        if (folder === 'AI 筆記') {
+                          // AI 筆記資料夾導向頂部的 AI 筆記 Tab
+                          setActiveTab('ai_notes');
+                        } else {
+                          setActiveFolder(folder);
+                          if (activeTab !== 'notes') setActiveTab('notes');
+                        }
+                      }}
                       className={`flex-1 flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors ${
-                        activeFolder === folder
+                        (folder === 'AI 筆記' ? activeTab === 'ai_notes' : activeFolder === folder)
                           ? "bg-primary/10 text-primary font-medium"
                           : "hover:bg-muted text-muted-foreground"
                       }`}
                     >
-                      {activeFolder === folder ? <FolderOpen className="w-3.5 h-3.5 flex-shrink-0" /> : <Folder className="w-3.5 h-3.5 flex-shrink-0" />}
+                      {(folder === 'AI 筆記' ? activeTab === 'ai_notes' : activeFolder === folder) ? <FolderOpen className="w-3.5 h-3.5 flex-shrink-0" /> : <Folder className="w-3.5 h-3.5 flex-shrink-0" />}
                       <span className="truncate">{folder}</span>
                       <span className="ml-auto">{folderRows.filter(r => r.folderName === folder).reduce((s, r) => s + Number(r.count), 0)}</span>
                     </button>
