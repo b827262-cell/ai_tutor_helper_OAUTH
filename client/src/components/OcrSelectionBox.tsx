@@ -19,7 +19,7 @@ interface OcrSelectionBoxProps {
   onCancel: () => void;
 }
 
-const HANDLE_SIZE = 28; // px，觸控控制點大小
+const HANDLE_SIZE = 32; // px，觸控控制點大小（iPad 友善）
 
 type Handle = 'tl' | 'tr' | 'bl' | 'br' | 'move';
 
@@ -31,13 +31,13 @@ export default function OcrSelectionBox({
   onCancel,
 }: OcrSelectionBoxProps) {
   // 初始選取框：置中 60% x 40%
-  const [rect, setRect] = useState<SelectionRect>({ x: 20, y: 30, width: 60, height: 40 });
+  const [rect, setRect] = useState<SelectionRect>({ x: 20, y: 10, width: 60, height: 40 });
   const dragging = useRef<{ handle: Handle; startX: number; startY: number; origRect: SelectionRect } | null>(null);
 
   // 重置選取框（每次顯示時）
   useEffect(() => {
     if (visible) {
-      setRect({ x: 20, y: 30, width: 60, height: 40 });
+      setRect({ x: 20, y: 10, width: 60, height: 40 });
     }
   }, [visible]);
 
@@ -62,12 +62,14 @@ export default function OcrSelectionBox({
 
     const onMove = (e: MouseEvent | TouchEvent) => {
       if (!dragging.current) return;
+      // 拖曳時阻止滾動
+      if ('touches' in e) e.preventDefault();
       const { clientX, clientY } = getClientXY(e);
       const dx = ((clientX - dragging.current.startX) / containerWidth) * 100;
       const dy = ((clientY - dragging.current.startY) / containerHeight) * 100;
       const o = dragging.current.origRect;
 
-      setRect(prev => {
+      setRect(() => {
         let { x, y, width, height } = o;
         const minSize = 5; // minimum 5%
 
@@ -107,6 +109,7 @@ export default function OcrSelectionBox({
 
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onEnd);
+    // passive: false 只在拖曳時才需要，但我們在 onMove 內部判斷
     window.addEventListener('touchmove', onMove, { passive: false });
     window.addEventListener('touchend', onEnd);
 
@@ -131,28 +134,60 @@ export default function OcrSelectionBox({
     height: HANDLE_SIZE,
     transform: 'translate(-50%, -50%)',
     background: 'white',
-    border: '2.5px solid #f97316',
+    border: '3px solid #f97316',
     borderRadius: '50%',
     cursor: 'grab',
     touchAction: 'none',
-    zIndex: 2,
-    boxShadow: '0 2px 6px rgba(0,0,0,0.3)',
+    zIndex: 52,
+    boxShadow: '0 2px 8px rgba(0,0,0,0.4)',
   });
 
   return (
+    // 外層：pointer-events: none，讓選取框外的觸控穿透到 PDF（可以滾動）
     <div
       style={{
         position: 'absolute',
         inset: 0,
-        zIndex: 40,
-        pointerEvents: 'auto',
-        touchAction: 'none',
+        zIndex: 50,
+        pointerEvents: 'none',
         userSelect: 'none',
       }}
     >
-      {/* 半透明遮罩（選取框外的區域） */}
-      <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.35)', pointerEvents: 'none' }} />
-      {/* 選取框（清除遮罩） */}
+      {/* 四個暗角遮罩（用四個矩形拼出「選取框外暗色」效果，不擋觸控） */}
+      {/* 上方遮罩 */}
+      <div style={{
+        position: 'absolute',
+        left: 0, top: 0,
+        width: '100%', height: `${y}%`,
+        background: 'rgba(0,0,0,0.4)',
+        pointerEvents: 'none',
+      }} />
+      {/* 下方遮罩 */}
+      <div style={{
+        position: 'absolute',
+        left: 0, top: `${y + height}%`,
+        width: '100%', height: `${100 - y - height}%`,
+        background: 'rgba(0,0,0,0.4)',
+        pointerEvents: 'none',
+      }} />
+      {/* 左方遮罩 */}
+      <div style={{
+        position: 'absolute',
+        left: 0, top: `${y}%`,
+        width: `${x}%`, height: `${height}%`,
+        background: 'rgba(0,0,0,0.4)',
+        pointerEvents: 'none',
+      }} />
+      {/* 右方遮罩 */}
+      <div style={{
+        position: 'absolute',
+        left: `${x + width}%`, top: `${y}%`,
+        width: `${100 - x - width}%`, height: `${height}%`,
+        background: 'rgba(0,0,0,0.4)',
+        pointerEvents: 'none',
+      }} />
+
+      {/* 選取框本身（可拖動整體移動） */}
       <div
         style={{
           position: 'absolute',
@@ -160,11 +195,12 @@ export default function OcrSelectionBox({
           top: `${y}%`,
           width: `${width}%`,
           height: `${height}%`,
-          boxShadow: '0 0 0 9999px rgba(0,0,0,0.35)',
           border: '2.5px solid #f97316',
           background: 'transparent',
           cursor: 'move',
           touchAction: 'none',
+          pointerEvents: 'auto', // 只有框本身攔截觸控
+          zIndex: 51,
         }}
         onMouseDown={e => { e.stopPropagation(); startDrag('move', e.clientX, e.clientY); }}
         onTouchStart={e => { e.stopPropagation(); e.preventDefault(); startDrag('move', e.touches[0].clientX, e.touches[0].clientY); }}
@@ -182,58 +218,79 @@ export default function OcrSelectionBox({
           />
         ))}
 
-        {/* 確認/取消按鈕 */}
+        {/* 確認/取消按鈕 - 固定在框底部 */}
         <div
           style={{
             position: 'absolute',
-            bottom: -44,
+            bottom: -48,
             left: '50%',
             transform: 'translateX(-50%)',
             display: 'flex',
             gap: 8,
-            zIndex: 3,
+            zIndex: 53,
             pointerEvents: 'auto',
+            whiteSpace: 'nowrap',
           }}
         >
           <button
             style={{
-              padding: '6px 18px',
+              padding: '8px 20px',
               background: '#f97316',
               color: 'white',
               border: 'none',
               borderRadius: 20,
-              fontSize: 14,
+              fontSize: 15,
               fontWeight: 600,
               cursor: 'pointer',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.25)',
+              boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
               touchAction: 'manipulation',
-              whiteSpace: 'nowrap',
             }}
             onMouseDown={e => e.stopPropagation()}
-            onTouchStart={e => e.stopPropagation()}
+            onTouchStart={e => { e.stopPropagation(); e.preventDefault(); }}
             onClick={() => onConfirm(rect)}
           >
             ✓ OCR 辨識
           </button>
           <button
             style={{
-              padding: '6px 14px',
-              background: 'rgba(0,0,0,0.5)',
+              padding: '8px 16px',
+              background: 'rgba(0,0,0,0.55)',
               color: 'white',
               border: 'none',
               borderRadius: 20,
-              fontSize: 14,
+              fontSize: 15,
               cursor: 'pointer',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.25)',
+              boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
               touchAction: 'manipulation',
             }}
             onMouseDown={e => e.stopPropagation()}
-            onTouchStart={e => e.stopPropagation()}
+            onTouchStart={e => { e.stopPropagation(); e.preventDefault(); }}
             onClick={onCancel}
           >
-            ✕
+            ✕ 取消
           </button>
         </div>
+      </div>
+
+      {/* 頂部提示文字 */}
+      <div
+        style={{
+          position: 'absolute',
+          top: 8,
+          left: '50%',
+          transform: 'translateX(-50%)',
+          background: 'rgba(0,0,0,0.65)',
+          color: 'white',
+          padding: '5px 14px',
+          borderRadius: 20,
+          fontSize: 13,
+          fontWeight: 500,
+          pointerEvents: 'none',
+          whiteSpace: 'nowrap',
+          zIndex: 54,
+        }}
+      >
+        拖動四角調整範圍，可滾動 PDF 後再調整
       </div>
     </div>
   );
