@@ -385,11 +385,15 @@ export default function MyNotes() {
   })();
 
   // Tab 切換
-  const [activeTab, setActiveTab] = useState<'notes' | 'drawing' | 'ai_notes'>('notes');
+  const [activeTab, setActiveTab] = useState<'notes' | 'ai_notes' | 'drawing'>('notes');
 
   // 畫板筆記查詢
   const { data: drawingNotes = [], isLoading: drawingLoading } = trpc.pdfImageNotes.listAll.useQuery(
     undefined,
+    { enabled: !!user }
+  );
+  const { data: aiNotes = [], isLoading: aiNotesLoading } = trpc.videoCourseStudent.listSavedQA.useQuery(
+    { pageSize: 200 },
     { enabled: !!user }
   );
   const deleteDrawingNoteMutation = trpc.pdfImageNotes.delete.useMutation({
@@ -452,7 +456,7 @@ export default function MyNotes() {
       keyword: keyword || undefined,
       subjectName: activeCategory || undefined,
       folderName: activeFolder,
-      pageSize: 50,
+      pageSize: 200,
     },
     { enabled: !!user }
   );
@@ -830,6 +834,18 @@ export default function MyNotes() {
           <Badge variant="secondary" className="text-xs px-1.5 py-0">{notes.length}</Badge>
         </button>
         <button
+          onClick={() => setActiveTab('ai_notes')}
+          className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === 'ai_notes'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <Video className="w-4 h-4" />
+          AI 筆記
+          <Badge variant="secondary" className="text-xs px-1.5 py-0">{(aiNotes as any[]).length}</Badge>
+        </button>
+        <button
           onClick={() => setActiveTab('drawing')}
           className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
             activeTab === 'drawing'
@@ -973,7 +989,7 @@ export default function MyNotes() {
           </div>
         )}
         {/* ── 學習筆記 Tab 內容 ── */}
-        {activeTab === 'notes' && (
+        {(activeTab === 'notes' || activeTab === 'ai_notes') && (
         <React.Fragment>
         {/* ── 左側列表 ── */}
         <div className="w-full md:w-80 border-r border-border flex flex-col bg-card">
@@ -1030,9 +1046,9 @@ export default function MyNotes() {
             )}
             {/* 全部筆記 */}
             <button
-              onClick={() => { setActiveFolder(undefined); }}
+              onClick={() => { setActiveTab('notes'); setActiveFolder(undefined); }}
               className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors ${
-                activeFolder === undefined
+                activeTab === 'notes' && activeFolder === undefined
                   ? "bg-primary/10 text-primary font-medium"
                   : "hover:bg-muted text-muted-foreground"
               }`}
@@ -1041,11 +1057,23 @@ export default function MyNotes() {
               全部筆記
               <span className="ml-auto">{categories.reduce((s, c) => s + Number(c.count), 0)}</span>
             </button>
+            <button
+              onClick={() => { setActiveTab('ai_notes'); setActiveFolder(undefined); setSelectedId(null); }}
+              className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors ${
+                activeTab === 'ai_notes'
+                  ? "bg-blue-500/10 text-blue-600 font-medium"
+                  : "hover:bg-muted text-muted-foreground"
+              }`}
+            >
+              <Video className="w-3.5 h-3.5 flex-shrink-0" />
+              AI 筆記
+              <span className="ml-auto">{(aiNotes as any[]).length}</span>
+            </button>
             {/* 未分類 */}
             <button
-              onClick={() => { setActiveFolder(null); }}
+              onClick={() => { setActiveTab('notes'); setActiveFolder(null); }}
               className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors ${
-                activeFolder === null
+                activeTab === 'notes' && activeFolder === null
                   ? "bg-primary/10 text-primary font-medium"
                   : "hover:bg-muted text-muted-foreground"
               }`}
@@ -1090,20 +1118,21 @@ export default function MyNotes() {
                     <button
                       onClick={() => {
                         if (folder === 'AI 筆記') {
-                          // AI 筆記資料夾導向頂部的 AI 筆記 Tab
                           setActiveTab('ai_notes');
+                          setActiveFolder(undefined);
+                          setSelectedId(null);
                         } else {
+                          setActiveTab('notes');
                           setActiveFolder(folder);
-                          if (activeTab !== 'notes') setActiveTab('notes');
                         }
                       }}
                       className={`flex-1 flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors ${
-                        (folder === 'AI 筆記' ? activeTab === 'ai_notes' : activeFolder === folder)
+                        (folder === 'AI 筆記' ? activeTab === 'ai_notes' : activeTab === 'notes' && activeFolder === folder)
                           ? "bg-primary/10 text-primary font-medium"
                           : "hover:bg-muted text-muted-foreground"
                       }`}
                     >
-                      {(folder === 'AI 筆記' ? activeTab === 'ai_notes' : activeFolder === folder) ? <FolderOpen className="w-3.5 h-3.5 flex-shrink-0" /> : <Folder className="w-3.5 h-3.5 flex-shrink-0" />}
+                      {(folder === 'AI 筆記' ? activeTab === 'ai_notes' : activeTab === 'notes' && activeFolder === folder) ? <FolderOpen className="w-3.5 h-3.5 flex-shrink-0" /> : <Folder className="w-3.5 h-3.5 flex-shrink-0" />}
                       <span className="truncate">{folder}</span>
                       <span className="ml-auto">{folderRows.filter(r => r.folderName === folder).reduce((s, r) => s + Number(r.count), 0)}</span>
                     </button>
@@ -1132,7 +1161,12 @@ export default function MyNotes() {
 
           {/* 筆記列表（可 scroll） */}
           <div className="flex-1 overflow-y-auto">
-            {isLoading ? (
+            {activeTab === 'ai_notes' ? (
+              <div className="p-6 text-center">
+                <Video className="w-8 h-8 text-blue-500/40 mx-auto mb-2" />
+                <p className="text-xs text-muted-foreground">右側顯示 AI 筆記群組階層</p>
+              </div>
+            ) : isLoading ? (
               <div className="p-4 text-center text-muted-foreground text-sm">載入中...</div>
             ) : notes.length === 0 ? (
               <div className="p-8 text-center">
@@ -1219,7 +1253,74 @@ export default function MyNotes() {
 
         {/* ── 右側詳情 ── */}
         <div className="flex-1 flex flex-col overflow-hidden">
-          {!selectedId ? (
+          {activeTab === 'ai_notes' ? (
+            <div className="flex-1 overflow-y-auto p-4">
+              {aiNotesLoading ? (
+                <div className="text-center text-muted-foreground text-sm py-12">載入中...</div>
+              ) : (aiNotes as any[]).length === 0 ? (
+                <div className="text-center py-16">
+                  <Video className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
+                  <p className="text-muted-foreground text-sm">還沒有 AI 筆記</p>
+                  <p className="text-muted-foreground/60 text-xs mt-1">在影音課程或智能書本中收藏 AI 回答後會出現在這裡</p>
+                </div>
+              ) : (() => {
+                const groups = (aiNotes as any[]).reduce((acc, item) => {
+                  const key = item.unitTitle || item.courseTitle || '未分類 AI 筆記';
+                  if (!acc[key]) acc[key] = [];
+                  acc[key].push(item);
+                  return acc;
+                }, {} as Record<string, any[]>);
+                return (
+                  <div className="space-y-4 max-w-5xl mx-auto">
+                    {Object.entries(groups).map(([groupName, items]) => (
+                      <details key={groupName} className="border border-border rounded-lg bg-card" open>
+                        <summary className="cursor-pointer px-4 py-3 flex items-center gap-2 text-sm font-medium">
+                          <FolderOpen className="w-4 h-4 text-primary" />
+                          <span className="truncate">{groupName}</span>
+                          <Badge variant="secondary" className="ml-auto">{items.length}</Badge>
+                        </summary>
+                        <div className="divide-y divide-border">
+                          {items.map((item) => (
+                            <details key={item.id} className="px-4 py-3">
+                              <summary className="cursor-pointer flex items-center gap-2 text-sm">
+                                <MessageSquare className="w-4 h-4 text-blue-500 flex-shrink-0" />
+                                <span className="font-medium truncate">{item.questionText || 'AI 回答'}</span>
+                                {typeof item.videoTimeSec === 'number' && (
+                                  <span className="ml-auto text-xs text-muted-foreground flex-shrink-0">
+                                    {Math.floor(item.videoTimeSec / 60)}:{String(item.videoTimeSec % 60).padStart(2, '0')}
+                                  </span>
+                                )}
+                              </summary>
+                              <div className="mt-3 space-y-3 pl-6">
+                                {item.screenshotUrl && (
+                                  <img src={item.screenshotUrl} alt="影片截圖" className="max-h-56 rounded-lg border border-border object-contain" />
+                                )}
+                                {item.questionText && (
+                                  <div className="rounded-lg border border-primary/20 bg-primary/5 p-3">
+                                    <p className="text-xs font-medium text-primary mb-1">問題</p>
+                                    <p className="text-sm whitespace-pre-wrap">{item.questionText}</p>
+                                  </div>
+                                )}
+                                {item.aiAnswer && (
+                                  <div className="rounded-lg border border-border p-3">
+                                    <p className="text-xs font-medium text-muted-foreground mb-2">AI 回答 / 比較分析</p>
+                                    <div className="prose prose-sm max-w-none dark:prose-invert">
+                                      <Streamdown>{item.aiAnswer}</Streamdown>
+                                    </div>
+                                  </div>
+                                )}
+                                <p className="text-xs text-muted-foreground">{new Date(item.createdAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}</p>
+                              </div>
+                            </details>
+                          ))}
+                        </div>
+                      </details>
+                    ))}
+                  </div>
+                );
+              })()}
+            </div>
+          ) : !selectedId ? (
             <div className="flex-1 flex items-center justify-center">
               <div className="text-center">
                 <FileText className="w-12 h-12 text-muted-foreground/30 mx-auto mb-3" />

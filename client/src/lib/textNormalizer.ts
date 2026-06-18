@@ -1,99 +1,84 @@
-/**
- * 文字正規化工具
- * 用於處理從 PDF 複製貼上時產生的亂碼選項標記
- */
-
-/**
- * 亂碼符號對應表
- * 將常見的 PDF 亂碼符號對應到標準選項標記 (A), (B), (C), (D)
- */
 const OPTION_SYMBOL_MAP: Record<string, string> = {
-  // 圓圈包圍的大寫字母（最常見的 PDF 亂碼）
-  'Ⓐ': '(A)',
-  'Ⓑ': '(B)',
-  'Ⓒ': '(C)',
-  'Ⓓ': '(D)',
-  'Ⓔ': '(E)',
-  'Ⓕ': '(F)',
-  'Ⓖ': '(G)',
-  'Ⓗ': '(H)',
-  'Ⓘ': '(I)',
-  'Ⓙ': '(J)',
-  
-  // 圓圈包圍的小寫字母
-  'ⓐ': '(A)',
-  'ⓑ': '(B)',
-  'ⓒ': '(C)',
-  'ⓓ': '(D)',
-  'ⓔ': '(E)',
-  'ⓕ': '(F)',
-  'ⓖ': '(G)',
-  'ⓗ': '(H)',
-  'ⓘ': '(I)',
-  'ⓙ': '(J)',
-  
-  // 圓圈類符號（通用）
-  '⚪': '(A)',
-  '⚫': '(B)',
-  '◯': '(C)',
-  '●': '(D)',
-  '○': '(A)',
-  '◉': '(B)',
-  '⊙': '(C)',
-  '◎': '(D)',
-  
-  // 方框類符號
-  '☐': '(A)',
-  '☑': '(B)',
-  '☒': '(C)',
-  '■': '(D)',
-  '□': '(A)',
-  
-  // 數字圓圈（用於多選題或序號）
-  '①': '(A)',
-  '②': '(B)',
-  '③': '(C)',
-  '④': '(D)',
-  '⑤': '(E)',
-  '⑥': '(F)',
-  '⑦': '(G)',
-  '⑧': '(H)',
-  '⑨': '(I)',
-  '⑩': '(J)',
+  "\uef85": "(A)",
+  "\uef86": "(B)",
+  "\uef87": "(C)",
+  "\uef88": "(D)",
+  "\uef89": "(E)",
+  "\uef8a": "(F)",
+  "\uef8b": "(G)",
+  "\uef8c": "(H)",
+
+  "Ⓐ": "(A)",
+  "Ⓑ": "(B)",
+  "Ⓒ": "(C)",
+  "Ⓓ": "(D)",
+  "Ⓔ": "(E)",
+  "Ⓕ": "(F)",
+  "Ⓖ": "(G)",
+  "Ⓗ": "(H)",
+  "Ⓘ": "(I)",
+  "Ⓙ": "(J)",
+
+  "ⓐ": "(A)",
+  "ⓑ": "(B)",
+  "ⓒ": "(C)",
+  "ⓓ": "(D)",
+  "ⓔ": "(E)",
+  "ⓕ": "(F)",
+  "ⓖ": "(G)",
+  "ⓗ": "(H)",
+  "ⓘ": "(I)",
+  "ⓙ": "(J)",
+
+  "①": "(A)",
+  "②": "(B)",
+  "③": "(C)",
+  "④": "(D)",
+  "⑤": "(E)",
+  "⑥": "(F)",
+  "⑦": "(G)",
+  "⑧": "(H)",
+  "⑨": "(I)",
+  "⑩": "(J)",
+
+  "⚪": "(A)",
+  "⚫": "(B)",
+  "☐": "(A)",
+  "☑": "(B)",
+  "☒": "(C)",
+  "■": "(D)",
 };
 
-/**
- * 檢測文字中是否包含亂碼符號
- */
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 export function hasGarbledSymbols(text: string): boolean {
-  const symbols = Object.keys(OPTION_SYMBOL_MAP);
-  return symbols.some(symbol => text.includes(symbol));
+  return Object.keys(OPTION_SYMBOL_MAP).some((symbol) => text.includes(symbol));
 }
 
-/**
- * 正規化文字，將亂碼選項標記轉換為標準格式
- * 
- * @param text 原始文字
- * @returns 正規化後的文字
- */
 export function normalizeText(text: string): string {
-  let normalized = text;
-  
-  // 替換所有亂碼符號
+  if (!text) return "";
+
+  let normalized = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+
   for (const [symbol, replacement] of Object.entries(OPTION_SYMBOL_MAP)) {
-    // 使用全局替換，處理文字中所有出現的亂碼符號
-    normalized = normalized.split(symbol).join(replacement);
+    const isPrivateUseOption = symbol >= "\uef85" && symbol <= "\uef8c";
+    if (isPrivateUseOption) {
+      normalized = normalized.replace(
+        new RegExp(`[ \\t]*${escapeRegExp(symbol)}[ \\t]*`, "g"),
+        `\n${replacement} `,
+      );
+    } else {
+      normalized = normalized.split(symbol).join(replacement);
+    }
   }
-  
-  return normalized;
+
+  normalized = normalized.replace(/\n{3,}/g, "\n\n");
+  normalized = normalized.replace(/^\s+(\([A-J]\))/gm, "$1");
+  return normalized.trim();
 }
 
-/**
- * 獲取正規化統計資訊
- * 
- * @param text 原始文字
- * @returns 統計資訊，包含轉換的符號數量和類型
- */
 export function getNormalizationStats(text: string): {
   hasGarbled: boolean;
   symbolsFound: string[];
@@ -101,15 +86,15 @@ export function getNormalizationStats(text: string): {
 } {
   const symbolsFound: string[] = [];
   let replacementCount = 0;
-  
+
   for (const symbol of Object.keys(OPTION_SYMBOL_MAP)) {
-    const count = (text.match(new RegExp(symbol, 'g')) || []).length;
+    const count = (text.match(new RegExp(escapeRegExp(symbol), "g")) || []).length;
     if (count > 0) {
       symbolsFound.push(symbol);
       replacementCount += count;
     }
   }
-  
+
   return {
     hasGarbled: symbolsFound.length > 0,
     symbolsFound,

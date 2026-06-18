@@ -46,6 +46,27 @@ pids
 *.pid.lock
 *.bak
 
+# Python generated files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local PDF/OCR preprocessing outputs
+ai_tutor_gui/full_pdf_analysis_outputs/
+ai_tutor_gui/ocr_test_outputs/
+ai_tutor_gui/question_split_outputs/
+ai_tutor_gui/page_images/
+ai_tutor_gui/**/page_images/
+ai_tutor_gui/**/pages_txt/
+ai_tutor_gui/**/pages_md/
+ai_tutor_gui/**/chapters_txt/
+ai_tutor_gui/**/chapters_md/
+ai_tutor_gui/**/smart_book_package/
+
+# Local desktop app config/runtime files
+ai_tutor_gui/config.json
+test_output/
+
 # Coverage directory used by tools like istanbul
 coverage/
 *.lcov
