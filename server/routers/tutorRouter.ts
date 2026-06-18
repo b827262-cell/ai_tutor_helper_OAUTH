@@ -5514,4 +5514,35 @@ ${chapterText || "（無文字內容）"}
         .orderBy(asc(smartBookEssayQuestions.chapterId), asc(smartBookEssayQuestions.id));
       return questions;
     }),
+
+  /** AI 答案比較分析 */
+  compareAiAnswers: protectedProcedure
+    .input(z.object({
+      answers: z.string(), // 多家 AI 的回答，已格式化為文字
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const { invokeLLM } = await import('../_core/llm');
+      const response = await invokeLLM({
+        messages: [
+          {
+            role: 'system',
+            content: `你是一位專業的學習助理，擅長比較分析不同 AI 的回答差異。
+請用繁體中文回覆，格式清晰，重點突出。
+分析時請：
+1. 指出各家 AI 回答的共同點
+2. 指出各家 AI 回答的差異點
+3. 判斷哪個回答更準確或更完整，並說明理由
+4. 如有錯誤或不足之處，請指出`,
+          },
+          {
+            role: 'user',
+            content: `以下是同一個問題，來自不同 AI 的回答，請幫我比較分析：
+
+${input.answers}`,
+          },
+        ],
+      });
+      const content = response?.choices?.[0]?.message?.content ?? '無法取得分析結果';
+      return content;
+    }),
 });

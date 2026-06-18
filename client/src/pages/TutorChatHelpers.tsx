@@ -18,6 +18,8 @@ import { Streamdown } from "streamdown";
 import { toast } from "sonner";
 import type { Source, Message } from "./TutorChatTypes";
 import { ExternalAIButtons } from "@/components/ExternalAIButtons";
+import { EXTERNAL_AIS } from "@/lib/externalAIs";
+import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 
 // 影片時間格式化（支援超過 60 分鐘顯示小時）
 function formatVideoTime(sec: number): string {
@@ -2917,3 +2919,295 @@ export function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { 
 
 // ─── 章節瀏覽 Tab ─────────────────────────────────────────────────────────────
 // 分割畫面 Tab—左側章節目錄+PDF、右側 AI 問答（可拖拉調整寬度、支援貼圖）
+
+// ─── 貼回AI筆記 Tab Panel（橫向 Tab + 大預覽 + AI 比較分析）─────────────────────
+type PasteNoteCard = { id: string; title: string; aiKey: string; content: string; saving: boolean; saved: boolean; };
+
+export function PasteNoteTabPanel({
+  currentPage,
+  pasteNoteCards,
+  setPasteNoteCards,
+  bookId,
+  selectedChapterId,
+  pasteNoteMutation,
+  utils,
+}: {
+  currentPage: number;
+  pasteNoteCards: PasteNoteCard[];
+  setPasteNoteCards: React.Dispatch<React.SetStateAction<PasteNoteCard[]>>;
+  bookId: string | number;
+  selectedChapterId?: number;
+  pasteNoteMutation: any;
+  utils: any;
+}) {
+  const [activeCardId, setActiveCardId] = useState<string | null>(null);
+  const [compareLoading, setCompareLoading] = useState(false);
+  const [compareResult, setCompareResult] = useState<string | null>(null);
+  const [showCompare, setShowCompare] = useState(false);
+  const compareAiMutation = trpc.tutor.compareAiAnswers.useMutation();
+
+  // 當卡片列表變動時，確保 activeCardId 有效
+  React.useEffect(() => {
+    if (pasteNoteCards.length === 0) {
+      setActiveCardId(null);
+    } else if (!activeCardId || !pasteNoteCards.find(c => c.id === activeCardId)) {
+      setActiveCardId(pasteNoteCards[0].id);
+    }
+  }, [pasteNoteCards, activeCardId]);
+
+  const activeCard = pasteNoteCards.find(c => c.id === activeCardId) ?? null;
+
+  const handleAddCard = () => {
+    const newCard: PasteNoteCard = { id: Date.now().toString(), title: '', aiKey: 'chatgpt', content: '', saving: false, saved: false };
+    setPasteNoteCards(prev => [...prev, newCard]);
+    setActiveCardId(newCard.id);
+    setShowCompare(false);
+  };
+
+  const handleSaveCard = (card: PasteNoteCard) => {
+    if (!card.content.trim() || !bookId) return;
+    setPasteNoteCards(prev => prev.map(c => c.id === card.id ? { ...c, saving: true } : c));
+    const aiLabel = EXTERNAL_AIS.find(a => a.key === card.aiKey)?.label ?? (card.aiKey === 'other' ? '其他 AI' : card.aiKey);
+    const title = card.title.trim() || `AI 筆記（${aiLabel}）：${new Date().toLocaleDateString('zh-TW')}`;
+    pasteNoteMutation.mutate({
+      bookId: parseInt(String(bookId)),
+      chapterId: selectedChapterId,
+      title,
+      content: card.content.trim(),
+      aiSource: card.aiKey as any,
+      folderName: 'AI 筆記',
+      pdfPage: currentPage,
+    }, {
+      onSuccess: () => {
+        setPasteNoteCards(prev => prev.map(c => c.id === card.id ? { ...c, saving: false, saved: true } : c));
+        toast.success(`「${title.slice(0, 20)}」已儲存！`, { duration: 2000 });
+        utils.savedNotes.list.invalidate();
+        utils.savedNotes.totalCount.invalidate();
+      },
+      onError: () => {
+        setPasteNoteCards(prev => prev.map(c => c.id === card.id ? { ...c, saving: false } : c));
+        toast.error('儲存失敗，請稍後再試');
+      },
+    });
+  };
+
+  const handleCompare = async () => {
+    const cardsWithContent = pasteNoteCards.filter(c => c.content.trim());
+    if (cardsWithContent.length < 2) {
+      toast.error('請至少貼入 2 個 AI 的回答才能比較');
+      return;
+    }
+    setCompareLoading(true);
+    setShowCompare(true);
+    setCompareResult(null);
+    try {
+      const prompt = cardsWithContent.map((c) => {
+        const aiLabel = EXTERNAL_AIS.find(a => a.key === c.aiKey)?.label ?? c.aiKey;
+        return `【${aiLabel}】\n${c.content.trim()}`;
+      }).join('\n\n---\n\n');
+
+      const result = await compareAiMutation.mutateAsync({ answers: prompt });
+      setCompareResult(result);
+    } catch (e) {
+      setCompareResult('比較分析失敗，請稍後再試。');
+    } finally {
+      setCompareLoading(false);
+    }
+  };
+
+  return (
+    <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+      {/* 橫向 Tab 列 */}
+      <div className="flex-shrink-0 border-b border-border bg-muted/20">
+        <div className="flex items-center gap-0 overflow-x-auto px-2 pt-2">
+          {pasteNoteCards.map((card, idx) => {
+            const aiInfo = EXTERNAL_AIS.find(a => a.key === card.aiKey);
+            const tabLabel = card.title.trim() || aiInfo?.label || `卡片 ${idx + 1}`;
+            const isActive = card.id === activeCardId && !showCompare;
+            return (
+              <button
+                key={card.id}
+                onClick={() => { setActiveCardId(card.id); setShowCompare(false); }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-t-lg border border-b-0 mr-1 flex-shrink-0 transition-colors ${
+                  isActive
+                    ? 'bg-background border-border text-foreground'
+                    : 'bg-muted/40 border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/60'
+                }`}
+              >
+                {aiInfo && <span className={`inline-block w-2 h-2 rounded-full ${aiInfo.color}`} />}
+                <span className="max-w-[80px] truncate">{tabLabel}</span>
+                {card.saved && <span className="text-emerald-500 text-[10px]">✓</span>}
+                <button
+                  className="ml-0.5 text-muted-foreground hover:text-destructive"
+                  onClick={e => {
+                    e.stopPropagation();
+                    const remaining = pasteNoteCards.filter(c => c.id !== card.id);
+                    setPasteNoteCards(remaining);
+                    if (activeCardId === card.id) {
+                      setActiveCardId(remaining.length > 0 ? remaining[remaining.length - 1].id : null);
+                    }
+                  }}
+                  title="刪除此卡片"
+                ><X className="w-3 h-3" /></button>
+              </button>
+            );
+          })}
+          {/* 新增卡片按鈕 */}
+          <button
+            onClick={handleAddCard}
+            className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 rounded-t-lg flex-shrink-0"
+            title="新增卡片"
+          ><Plus className="w-3.5 h-3.5" /> 新增</button>
+          {/* 比較分析 Tab */}
+          {pasteNoteCards.filter(c => c.content.trim()).length >= 2 && (
+            <button
+              onClick={() => { setShowCompare(true); setActiveCardId(null); }}
+              className={`flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-t-lg border border-b-0 mr-1 flex-shrink-0 transition-colors ${
+                showCompare
+                  ? 'bg-background border-border text-purple-600'
+                  : 'bg-muted/40 border-transparent text-purple-500 hover:bg-purple-50 dark:hover:bg-purple-950/20'
+              }`}
+            >
+              <Sparkles className="w-3 h-3" /> 比較分析
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 內容區 */}
+      <div className="flex-1 overflow-y-auto p-3">
+        {/* 比較分析面板 */}
+        {showCompare && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-purple-600">✨ AI 答案比較分析</span>
+              {!compareResult && !compareLoading && (
+                <button
+                  onClick={handleCompare}
+                  className="flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-purple-500 text-white hover:bg-purple-600 font-medium"
+                >
+                  <Sparkles className="w-3.5 h-3.5" /> 開始分析
+                </button>
+              )}
+              {(compareResult || compareLoading) && (
+                <button
+                  onClick={handleCompare}
+                  disabled={compareLoading}
+                  className="flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg border border-purple-300 text-purple-600 hover:bg-purple-50 disabled:opacity-50"
+                >
+                  {compareLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : '重新分析'}
+                </button>
+              )}
+            </div>
+            {compareLoading && (
+              <div className="flex items-center gap-2 py-6 justify-center text-muted-foreground">
+                <Loader2 className="w-4 h-4 animate-spin text-purple-500" />
+                <span className="text-xs">AI 正在比較各家回答差異...</span>
+              </div>
+            )}
+            {compareResult && !compareLoading && (
+              <div className="rounded-xl border border-purple-200 dark:border-purple-800 bg-purple-50/50 dark:bg-purple-950/20 p-3">
+                <div className="text-xs"><MarkdownRenderer>{compareResult}</MarkdownRenderer></div>
+              </div>
+            )}
+            {!compareResult && !compareLoading && (
+              <div className="text-center py-8 text-muted-foreground">
+                <Sparkles className="w-8 h-8 mx-auto mb-2 opacity-30 text-purple-400" />
+                <p className="text-xs">點擊「開始分析」，AI 將比較各家回答的異同</p>
+                <p className="text-[10px] mt-1 opacity-60">分析哪個答案更準確、有何不同觀點</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 卡片編輯面板 */}
+        {!showCompare && activeCard && (
+          <div className="space-y-3">
+            {/* 標題輸入 */}
+            <input
+              type="text"
+              value={activeCard.title}
+              onChange={e => setPasteNoteCards(prev => prev.map(c => c.id === activeCard.id ? { ...c, title: e.target.value, saved: false } : c))}
+              placeholder="筆記標題（如：第1題、重點觀念...）"
+              className="w-full text-sm px-3 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-emerald-400/50"
+            />
+
+            {/* AI 來源選擇 */}
+            <div>
+              <div className="text-[10px] text-muted-foreground mb-1.5">來源 AI</div>
+              <div className="flex flex-wrap gap-1.5">
+                {EXTERNAL_AIS.filter(a => a.key !== 'google_search').map(ai => (
+                  <button
+                    key={ai.key}
+                    className={`text-[10px] px-2.5 py-1 rounded-full font-medium transition-colors border ${
+                      activeCard.aiKey === ai.key
+                        ? `${ai.color} text-white border-transparent`
+                        : 'bg-muted text-muted-foreground border-transparent hover:border-border'
+                    }`}
+                    onClick={() => setPasteNoteCards(prev => prev.map(c => c.id === activeCard.id ? { ...c, aiKey: ai.key, saved: false } : c))}
+                  >{ai.label}</button>
+                ))}
+                <button
+                  className={`text-[10px] px-2.5 py-1 rounded-full font-medium transition-colors border ${
+                    activeCard.aiKey === 'other'
+                      ? 'bg-gray-500 text-white border-transparent'
+                      : 'bg-muted text-muted-foreground border-transparent hover:border-border'
+                  }`}
+                  onClick={() => setPasteNoteCards(prev => prev.map(c => c.id === activeCard.id ? { ...c, aiKey: 'other', saved: false } : c))}
+                >其他</button>
+              </div>
+            </div>
+
+            {/* 內容輸入（大文字框） */}
+            <textarea
+              value={activeCard.content}
+              onChange={e => setPasteNoteCards(prev => prev.map(c => c.id === activeCard.id ? { ...c, content: e.target.value, saved: false } : c))}
+              placeholder="將 AI 回答貼入這裡..."
+              className="w-full text-xs p-3 rounded-lg border border-border bg-background resize-none focus:outline-none focus:ring-1 focus:ring-emerald-400/50"
+              style={{ minHeight: '160px' }}
+            />
+
+            {/* 大預覽區 */}
+            {activeCard.content.trim() && (
+              <div className="rounded-xl border border-border bg-muted/20 p-3">
+                <div className="text-[10px] text-muted-foreground mb-2 font-medium">📄 預覽</div>
+                <div className="text-sm leading-relaxed">
+                  <MarkdownRenderer>{activeCard.content}</MarkdownRenderer>
+                </div>
+              </div>
+            )}
+
+            {/* 儲存按鈕 */}
+            <button
+              className={`w-full py-2 text-sm rounded-lg font-medium transition-colors ${
+                activeCard.saved
+                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                  : 'bg-emerald-500 text-white hover:bg-emerald-600 disabled:opacity-50'
+              }`}
+              disabled={!activeCard.content.trim() || activeCard.saving || activeCard.saved}
+              onClick={() => handleSaveCard(activeCard)}
+            >
+              {activeCard.saving
+                ? <><Loader2 className="w-3.5 h-3.5 animate-spin inline mr-1.5" />儲存中...</>
+                : activeCard.saved ? '✓ 已儲存到智能筆記'
+                : '儲存此筆記'}
+            </button>
+          </div>
+        )}
+
+        {/* 空狀態 */}
+        {!showCompare && pasteNoteCards.length === 0 && (
+          <div className="text-center py-10 text-muted-foreground">
+            <StickyNote className="w-10 h-10 mx-auto mb-3 opacity-25" />
+            <p className="text-sm font-medium mb-1">還沒有 AI 筆記</p>
+            <p className="text-xs opacity-60 mb-4">點擊上方「新增」按鈕，貼入各家 AI 的回答</p>
+            <button
+              onClick={handleAddCard}
+              className="inline-flex items-center gap-1.5 text-sm px-4 py-2 rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 font-medium"
+            ><Plus className="w-4 h-4" /> 新增第一張卡片</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
