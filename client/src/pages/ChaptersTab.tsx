@@ -30,6 +30,7 @@ import { useFloatingNotepad } from "@/contexts/FloatingNotepadContext";
 import { cleanMarkdown, cleanMarkdownOption } from "../../../shared/cleanMarkdown";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { ExternalAIButtons } from "@/components/ExternalAIButtons";
+import { EXTERNAL_AIS } from "@/lib/externalAIs";
 import type { Source, Message } from "./TutorChatTypes";
 import { ExpandableSourceCard, QuizCardGroup, QuizCard, SourceBadge, MessageBubble, OcrConfirmDialog, LessonPointsTab } from "./TutorChatHelpers";
 
@@ -71,8 +72,13 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
     if (saved !== null) return saved === 'true';
     return !('ontouchstart' in window || navigator.maxTouchPoints > 1);
   });
-  // 右側面板模式：'knowledge'（知識點）| 'chat'（AI 問答）
-  const [rightPanelMode, setRightPanelMode] = useState<'knowledge' | 'chat'>('knowledge');
+  // 右側面板模式：'knowledge'（知識點）| 'chat'（AI 問答）| 'pasteNote'（貼回AI筆記）
+  const [rightPanelMode, setRightPanelMode] = useState<'knowledge' | 'chat' | 'pasteNote'>('knowledge');
+  // 貼回AI筆記：多卡片狀態
+  type PasteNoteCard = { id: string; title: string; aiKey: string; content: string; saving: boolean; saved: boolean; };
+  const [pasteNoteCards, setPasteNoteCards] = useState<PasteNoteCard[]>([]);
+  // 貼回AI筆記分割視圖模式：'split'（左右對照）| 'pdf'（只看PDF）| 'notes'（只看筆記）
+  const [pasteNoteSplitView, setPasteNoteSplitView] = useState<'split' | 'pdf' | 'notes'>('split');
   // 比例模式: '1:1' | '3:7' | '7:3'
   const [splitRatio, setSplitRatio] = useState<'1:1' | '3:7' | '7:3'>('1:1');
   // 若父層傳入外部 messages，使用外部（切換 Tab 不清空）；否則退回本地 state
@@ -1562,10 +1568,16 @@ ${base}`;
 
       {/* 中間 PDF 區 */}
       <div className="flex flex-col overflow-hidden" style={{
-        flex: (!showChat || !isQuickBtnVisible('showLessonPoints', true)) ? 1 : pdfFlex,
+        // pasteNote 模式：只看筆記時隱藏 PDF
+        display: (rightPanelMode === 'pasteNote' && pasteNoteSplitView === 'notes') ? 'none' : undefined,
+        flex: rightPanelMode === 'pasteNote'
+          ? (pasteNoteSplitView === 'pdf' ? 1 : 1)
+          : ((!showChat || !isQuickBtnVisible('showLessonPoints', true)) ? 1 : pdfFlex),
         minWidth: 0,
         minHeight: 0,
-        maxWidth: (!showChat || !isQuickBtnVisible('showLessonPoints', true)) ? '900px' : undefined,
+        maxWidth: rightPanelMode === 'pasteNote'
+          ? (pasteNoteSplitView === 'pdf' ? '900px' : undefined)
+          : ((!showChat || !isQuickBtnVisible('showLessonPoints', true)) ? '900px' : undefined),
       }}>
         {/* 工具列：兩排設計，PAD 友善 */}
         <div className="flex flex-col border-b border-border bg-background flex-shrink-0 select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}>
@@ -1723,100 +1735,35 @@ ${base}`;
               </button>
             )}
 
-            {/* 貼回筆記按鈕（工具列，只在桑面顯示） */}
+            {/* 貼回筆記按鈕（工具列，進入分割對照模式） */}
             {true && (
               <div className="relative flex-shrink-0">
                 <button
                   className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors ${
-                    pasteNoteToolbarOpen
+                    rightPanelMode === 'pasteNote'
                       ? 'bg-emerald-500 text-white border-emerald-500'
                       : 'text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 border-emerald-400'
                   }`}
                   onClick={() => {
-                    setPasteNoteToolbarOpen(v => !v);
-                    setPasteNoteText("");
-                    setPasteNoteAiSource(null);
-                    setTimeout(() => toolbarPasteNoteTextareaRef.current?.focus(), 80);
+                    if (rightPanelMode === 'pasteNote') {
+                      setRightPanelMode('knowledge');
+                    } else {
+                      setRightPanelMode('pasteNote');
+                      setShowChat(true);
+                      localStorage.setItem('ibrain_show_chat_panel', 'true');
+                      // 進入分割模式時，若卡片為空則自動新增一張
+                      if (pasteNoteCards.length === 0) {
+                        setPasteNoteCards([{ id: Date.now().toString(), title: '', aiKey: 'chatgpt', content: '', saving: false, saved: false }]);
+                      }
+                      setPasteNoteSplitView(isTouchDevice ? 'notes' : 'split');
+                    }
                   }}
                   title="將外部 AI 回答貼回儲存為筆記"
                 >
                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
                   <span>貼回AI筆記</span>
                 </button>
-                {/* 貼回筆記展開面板 */}
-                {pasteNoteToolbarOpen && (
-                  <div className="absolute top-full right-0 mt-1 z-50 w-80 bg-white dark:bg-gray-900 rounded-xl shadow-2xl border border-border p-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-foreground">貼回AI筆記</span>
-                      <button className="text-xs text-muted-foreground hover:text-foreground" onClick={() => setPasteNoteToolbarOpen(false)}>關閉</button>
-                    </div>
-                    {/* AI 來源選擇 */}
-                    <div>
-                      <div className="text-[10px] text-muted-foreground mb-1">來源 AI（可選）</div>
-                      <div className="grid grid-cols-3 gap-1">
-                        {([
-                          { key: 'chatgpt', label: 'ChatGPT', color: 'bg-[#10a37f]' },
-                          { key: 'google_ai', label: 'Gemini', color: 'bg-[#4285f4]' },
-                          { key: 'google_summary', label: 'Google摘要', color: 'bg-[#34a853]' },
-                          { key: 'claude', label: 'Claude', color: 'bg-[#d97757]' },
-                          { key: 'perplexity', label: 'Perplexity', color: 'bg-[#1a1a2e]' },
-                          { key: 'grok', label: 'Grok', color: 'bg-[#000000]' },
-                          { key: 'deepseek', label: 'DeepSeek', color: 'bg-[#4D6BFE]' },
-                          { key: 'kimi', label: 'Kimi', color: 'bg-[#1a73e8]' },
-                          { key: 'doubao', label: '豆包', color: 'bg-[#3370ff]' },
-                          { key: 'meta_ai', label: 'Meta AI', color: 'bg-[#0082fb]' },
-                          { key: 'other', label: '其他 AI', color: 'bg-gray-500' },
-                        ] as const).map(ai => (
-                          <button
-                            key={ai.key}
-                            className={`py-1 rounded-lg text-[10px] font-medium transition-colors ${
-                              pasteNoteAiSource === ai.key
-                                ? `${ai.color} text-white`
-                                : 'bg-muted text-muted-foreground hover:bg-muted/80'
-                            }`}
-                            onClick={() => setPasteNoteAiSource(prev => prev === (ai.key as typeof prev) ? null : (ai.key as typeof prev))}
-                          >{ai.label}</button>
-                        ))}
-                      </div>
-                    </div>
-                    <textarea
-                      ref={toolbarPasteNoteTextareaRef}
-                      value={pasteNoteText}
-                      onChange={e => setPasteNoteText(e.target.value)}
-                      placeholder="將 AI 回答貼入這裡..."
-                      className="w-full h-32 text-xs p-2 rounded-lg border border-border bg-background resize-none focus:outline-none focus:ring-2 focus:ring-primary/50"
-                    />
-                    {pasteNoteText.trim() && (
-                      <div className="w-full max-h-48 overflow-y-auto rounded-lg border border-border bg-muted/30 p-2">
-                        <div className="text-[10px] text-muted-foreground mb-1">預覽</div>
-                        <div className="text-xs"><MarkdownRenderer>{pasteNoteText}</MarkdownRenderer></div>
-                      </div>
-                    )}
-                    <div className="flex gap-2">
-                      <button
-                        className="flex-1 py-1.5 text-xs bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 disabled:opacity-50 font-medium"
-                        disabled={!pasteNoteText.trim() || isSavingNote}
-                        onClick={() => {
-                          if (!pasteNoteText.trim() || !bookId) return;
-                          setIsSavingNote(true);
-                           pasteNoteMutation.mutate({
-                             bookId: parseInt(bookId),
-                             chapterId: selectedChapterId ?? undefined,
-                             title: `AI 筆記${pasteNoteAiSource ? `（${{ chatgpt: 'ChatGPT', google_ai: 'Gemini', google_summary: 'Google摘要', claude: 'Claude', perplexity: 'Perplexity', grok: 'Grok', deepseek: 'DeepSeek', kimi: 'Kimi', doubao: '豆包', meta_ai: 'Meta AI', other: '其他 AI' }[pasteNoteAiSource] ?? pasteNoteAiSource}）` : ''}：${new Date().toLocaleDateString('zh-TW')}`,
-                             content: pasteNoteText.trim(),
-                             aiSource: pasteNoteAiSource ?? undefined,
-                             folderName: 'AI 筆記',
-                             pdfPage: currentPage,
-                           });
-                        }}
-                      >{isSavingNote ? '儲存中...' : '儲存筆記'}</button>
-                      <button
-                        className="px-3 py-1.5 text-xs bg-muted text-muted-foreground rounded-lg hover:bg-muted/80"
-                        onClick={() => { setPasteNoteToolbarOpen(false); setPasteNoteText(""); setPasteNoteAiSource(null); }}
-                      >取消</button>
-                    </div>
-                  </div>
-                )}
+                {/* 舊的下拉面板已移除，改為右側分割對照模式 */}
               </div>
             )}
 
@@ -2679,7 +2626,12 @@ ${base}`;
       {/* 右側面板（知識點 / AI 問答）：showLessonPoints 關閉時完全不顯示 */}
       {showChat && isQuickBtnVisible('showLessonPoints', true) && (
         <>
-          <div className="border-l border-border flex flex-col bg-background" style={{ flex: chatFlex, minWidth: 0, minHeight: 0 }}>
+          <div className="border-l border-border flex flex-col bg-background" style={{
+              flex: rightPanelMode === 'pasteNote' ? (pasteNoteSplitView === 'notes' ? 1 : 1) : chatFlex,
+              minWidth: 0,
+              minHeight: 0,
+              display: (rightPanelMode === 'pasteNote' && pasteNoteSplitView === 'pdf') ? 'none' : undefined,
+            }}>
             {/* 面板標頭：tab 切換 */}
             <div className="px-3 py-2 border-b border-border bg-muted/30 flex-shrink-0">
               <div className="flex items-center gap-1">
@@ -2698,6 +2650,18 @@ ${base}`;
                     onClick={() => setRightPanelMode('chat')}
                   >🤖 AI 問答</button>
                 )}
+                <button
+                  className={`text-xs px-2.5 py-1 rounded-lg font-medium transition-colors ${
+                    rightPanelMode === 'pasteNote' ? 'bg-emerald-500 text-white' : 'text-muted-foreground hover:bg-muted'
+                  }`}
+                  onClick={() => {
+                    setRightPanelMode('pasteNote');
+                    if (pasteNoteCards.length === 0) {
+                      setPasteNoteCards([{ id: Date.now().toString(), title: '', aiKey: 'chatgpt', content: '', saving: false, saved: false }]);
+                    }
+                    setPasteNoteSplitView(isTouchDevice ? 'notes' : 'split');
+                  }}
+                >📝 貼回筆記</button>
                 {selectedChapterTitle && (
                   <span className="text-[10px] px-1.5 py-0.5 bg-primary/10 text-primary rounded-full truncate max-w-[80px] ml-1" title={selectedChapterTitle}>{selectedChapterTitle}</span>
                 )}
@@ -2712,9 +2676,42 @@ ${base}`;
                       )}
                     </>
                   )}
+                  {/* pasteNote 模式：視圖切換按鈕 */}
+                  {rightPanelMode === 'pasteNote' && (
+                    <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5">
+                      <button
+                        onClick={() => setPasteNoteSplitView('pdf')}
+                        className={`text-[10px] px-1.5 py-0.5 rounded font-medium transition-colors ${
+                          pasteNoteSplitView === 'pdf' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                        title="只看PDF"
+                      >📄 PDF</button>
+                      <button
+                        onClick={() => setPasteNoteSplitView('split')}
+                        className={`text-[10px] px-1.5 py-0.5 rounded font-medium transition-colors ${
+                          pasteNoteSplitView === 'split' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                        title="左右對照"
+                      >◧ 對照</button>
+                      <button
+                        onClick={() => setPasteNoteSplitView('notes')}
+                        className={`text-[10px] px-1.5 py-0.5 rounded font-medium transition-colors ${
+                          pasteNoteSplitView === 'notes' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                        title="只看筆記"
+                      >📝 筆記</button>
+                    </div>
+                  )}
                   <button
                     className="text-[10px] text-muted-foreground hover:text-foreground ml-1"
-                    onClick={() => { setShowChat(false); localStorage.setItem('ibrain_show_chat_panel', 'false'); }}
+                    onClick={() => {
+                      if (rightPanelMode === 'pasteNote') {
+                        setRightPanelMode('knowledge');
+                      } else {
+                        setShowChat(false);
+                        localStorage.setItem('ibrain_show_chat_panel', 'false');
+                      }
+                    }}
                     title="關閉面板"
                   >✕</button>
                 </div>
@@ -3520,8 +3517,135 @@ ${base}`;
                 </button>
               </div>
             </div>
-            </>
+                        </>            )}
+
+            {/* ===== 貼回AI筆記模式（多卡片分割對照）===== */}
+            {rightPanelMode === 'pasteNote' && (
+              <div className="flex-1 overflow-y-auto p-3 space-y-3">
+                {/* 頁面提示 */}
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] text-muted-foreground">第 {currentPage} 頁 · 可新增多張筆記卡片</span>
+                  <button
+                    className="flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 font-medium"
+                    onClick={() => setPasteNoteCards(prev => [...prev, { id: Date.now().toString(), title: '', aiKey: 'chatgpt', content: '', saving: false, saved: false }])}
+                  >
+                    <Plus className="w-3.5 h-3.5" /> 新增卡片
+                  </button>
+                </div>
+
+                {/* 筆記卡片列表 */}
+                {pasteNoteCards.map((card, idx) => {
+                  return (
+                    <div key={card.id} className="rounded-xl border border-border bg-card p-3 space-y-2">
+                      {/* 卡片標頭 */}
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={card.title}
+                          onChange={e => setPasteNoteCards(prev => prev.map(c => c.id === card.id ? { ...c, title: e.target.value, saved: false } : c))}
+                          placeholder={`筆記標題（如：第${idx + 1}題、重點觀念...）`}
+                          className="flex-1 text-xs px-2 py-1.5 rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-emerald-400/50"
+                        />
+                        <button
+                          className="text-muted-foreground hover:text-destructive flex-shrink-0"
+                          onClick={() => setPasteNoteCards(prev => prev.filter(c => c.id !== card.id))}
+                          title="刪除此卡片"
+                        ><X className="w-3.5 h-3.5" /></button>
+                      </div>
+
+                      {/* AI 來源選擇 */}
+                      <div>
+                        <div className="text-[10px] text-muted-foreground mb-1">來源 AI</div>
+                        <div className="flex flex-wrap gap-1">
+                          {EXTERNAL_AIS.filter(a => a.key !== 'google_search').map(ai => (
+                            <button
+                              key={ai.key}
+                              className={`text-[10px] px-2 py-0.5 rounded-full font-medium transition-colors border ${
+                                card.aiKey === ai.key
+                                  ? `${ai.color} text-white border-transparent`
+                                  : 'bg-muted text-muted-foreground border-transparent hover:border-border'
+                              }`}
+                              onClick={() => setPasteNoteCards(prev => prev.map(c => c.id === card.id ? { ...c, aiKey: ai.key, saved: false } : c))}
+                            >{ai.label}</button>
+                          ))}
+                          <button
+                            className={`text-[10px] px-2 py-0.5 rounded-full font-medium transition-colors border ${
+                              card.aiKey === 'other'
+                                ? 'bg-gray-500 text-white border-transparent'
+                                : 'bg-muted text-muted-foreground border-transparent hover:border-border'
+                            }`}
+                            onClick={() => setPasteNoteCards(prev => prev.map(c => c.id === card.id ? { ...c, aiKey: 'other', saved: false } : c))}
+                          >其他</button>
+                        </div>
+                      </div>
+
+                      {/* 內容輸入 */}
+                      <textarea
+                        value={card.content}
+                        onChange={e => setPasteNoteCards(prev => prev.map(c => c.id === card.id ? { ...c, content: e.target.value, saved: false } : c))}
+                        placeholder="將 AI 回答貼入這裡..."
+                        className="w-full h-36 text-xs p-2 rounded-lg border border-border bg-background resize-none focus:outline-none focus:ring-1 focus:ring-emerald-400/50"
+                      />
+
+                      {/* 預覽 */}
+                      {card.content.trim() && (
+                        <div className="max-h-40 overflow-y-auto rounded-lg border border-border bg-muted/30 p-2">
+                          <div className="text-[10px] text-muted-foreground mb-1">預覽</div>
+                          <div className="text-xs"><MarkdownRenderer>{card.content}</MarkdownRenderer></div>
+                        </div>
+                      )}
+
+                      {/* 儲存按鈕 */}
+                      <button
+                        className={`w-full py-1.5 text-xs rounded-lg font-medium transition-colors ${
+                          card.saved
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                            : 'bg-emerald-500 text-white hover:bg-emerald-600 disabled:opacity-50'
+                        }`}
+                        disabled={!card.content.trim() || card.saving || card.saved}
+                        onClick={() => {
+                          if (!card.content.trim() || !bookId) return;
+                          setPasteNoteCards(prev => prev.map(c => c.id === card.id ? { ...c, saving: true } : c));
+                          const aiLabel = EXTERNAL_AIS.find(a => a.key === card.aiKey)?.label ?? (card.aiKey === 'other' ? '其他 AI' : card.aiKey);
+                          const title = card.title.trim() || `AI 筆記（${aiLabel}）：${new Date().toLocaleDateString('zh-TW')}`;
+                          pasteNoteMutation.mutate({
+                            bookId: parseInt(bookId),
+                            chapterId: selectedChapterId ?? undefined,
+                            title,
+                            content: card.content.trim(),
+                            aiSource: (card.aiKey as any),
+                            folderName: 'AI 筆記',
+                            pdfPage: currentPage,
+                          }, {
+                            onSuccess: () => {
+                              setPasteNoteCards(prev => prev.map(c => c.id === card.id ? { ...c, saving: false, saved: true } : c));
+                              toast.success(`「${title.slice(0, 20)}」已儲存！`, { duration: 2000 });
+                              utils.savedNotes.list.invalidate();
+                              utils.savedNotes.totalCount.invalidate();
+                            },
+                            onError: () => {
+                              setPasteNoteCards(prev => prev.map(c => c.id === card.id ? { ...c, saving: false } : c));
+                              toast.error('儲存失敗，請稍後再試');
+                            },
+                          });
+                        }}
+                      >
+                        {card.saving ? <><Loader2 className="w-3 h-3 animate-spin inline mr-1" />儲存中...</> : card.saved ? '✓ 已儲存' : '儲存此筆記'}
+                      </button>
+                    </div>
+                  );
+                })}
+
+                {pasteNoteCards.length === 0 && (
+                  <div className="text-center py-8 text-muted-foreground">
+                    <StickyNote className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                    <p className="text-xs">點擊「新增卡片」開始貼入 AI 回覆</p>
+                    <p className="text-[10px] mt-1 opacity-60">每張卡片可設定標題與 AI 來源</p>
+                  </div>
+                )}
+              </div>
             )}
+
           </div>
         </>
       )}

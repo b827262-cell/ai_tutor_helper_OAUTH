@@ -872,11 +872,17 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                     const map: Record<string, { label: string; cls: string }> = {
                       chatgpt: { label: 'ChatGPT', cls: 'bg-[#10a37f]/15 text-[#10a37f]' },
                       google_ai: { label: 'Google AI', cls: 'bg-[#4285f4]/15 text-[#4285f4]' },
+                      gemini: { label: 'Gemini', cls: 'bg-[#4285f4]/15 text-[#4285f4]' },
+                      claude: { label: 'Claude', cls: 'bg-[#d97757]/15 text-[#d97757]' },
                       perplexity: { label: 'Perplexity', cls: 'bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400' },
+                      grok: { label: 'Grok', cls: 'bg-gray-900/15 text-gray-700 dark:text-gray-300' },
+                      deepseek: { label: 'DeepSeek', cls: 'bg-[#4D6BFE]/15 text-[#4D6BFE]' },
+                      kimi: { label: 'Kimi', cls: 'bg-[#2563eb]/15 text-[#2563eb]' },
+                      doubao: { label: '豆包', cls: 'bg-[#1677ff]/15 text-[#1677ff]' },
+                      meta: { label: 'Meta AI', cls: 'bg-[#0866ff]/15 text-[#0866ff]' },
                       other: { label: '其他 AI', cls: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400' },
                     };
-                    const info = map[src];
-                    if (!info) return null;
+                    const info = map[src] ?? { label: src, cls: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400' };
                     return <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full ${info.cls}`}>{info.label}</span>;
                   })()}
                 </div>
