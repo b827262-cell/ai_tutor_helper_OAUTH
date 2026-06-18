@@ -12,7 +12,7 @@ import {
   Brain, ZoomIn, ZoomOut, Zap, Undo2, Hand, PenLine,
   HelpCircle, MessageCircleQuestion, Bell, Circle, StickyNote, MousePointer2,
   FolderOpen, Folder, Tag, Plus, Trash2, Pencil, Check,
-  Search, FolderPlus, ClipboardList,
+  Search, FolderPlus, ClipboardList, AlignLeft,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
@@ -3053,6 +3053,7 @@ export function PasteNoteTabPanel({
   selectedChapterId,
   pasteNoteMutation,
   utils,
+  lastOcrText,
 }: {
   currentPage: number;
   pasteNoteCards: PasteNoteCard[];
@@ -3061,13 +3062,43 @@ export function PasteNoteTabPanel({
   selectedChapterId?: number;
   pasteNoteMutation: any;
   utils: any;
+  lastOcrText?: string; // 上次截圖辨識的題目文字
 }) {
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
   const [compareLoading, setCompareLoading] = useState(false);
   const [compareResult, setCompareResult] = useState<string | null>(null);
   const [showCompare, setShowCompare] = useState(false);
   const [showRecall, setShowRecall] = useState(false);
+  // 標準答案相關 state
+  const [standardAnswer, setStandardAnswer] = useState<string>(''); // 標準答案文字
+  const [questionType, setQuestionType] = useState<'choice' | 'essay' | null>(null); // AI 判斷的題型
+  const [selectedChoice, setSelectedChoice] = useState<string>(''); // 選擇題選項 A/B/C/D/E
+  const [questionText, setQuestionText] = useState<string>(lastOcrText ?? ''); // 題目文字
+  const [compareSaved, setCompareSaved] = useState(false); // 比較分析是否已儲存
+  const [compareSaving, setCompareSaving] = useState(false); // 比較分析儲存中
   const compareAiMutation = trpc.tutorChat.compareAiAnswers.useMutation();
+
+  // 當 lastOcrText 更新時，同步到 questionText（僅在 questionText 為空時）
+  React.useEffect(() => {
+    if (lastOcrText && !questionText) {
+      setQuestionText(lastOcrText);
+    }
+  }, [lastOcrText]);
+
+  // 當 questionText 變更時，AI 自動判斷題型（防抖 500ms）
+  React.useEffect(() => {
+    if (!questionText.trim()) { setQuestionType(null); return; }
+    const timer = setTimeout(async () => {
+      // 簡單規則判斷：含有 (A) (B) (C) 或 A. B. C. 等選項格式 → 選擇題
+      const choicePattern = /[\(（][ABCDE][\)）]|^[ABCDE][.、。]|[ABCDE]\s*[.、。：:]/m;
+      if (choicePattern.test(questionText)) {
+        setQuestionType('choice');
+      } else {
+        setQuestionType('essay');
+      }
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [questionText]);
 
   // 從智能筆記叫回多張卡片（清空舊的，換成新的）
   const handleRecallNotes = (notes: { title: string; aiKey: string; content: string }[]) => {
@@ -3142,19 +3173,55 @@ export function PasteNoteTabPanel({
     setCompareLoading(true);
     setShowCompare(true);
     setCompareResult(null);
+    setCompareSaved(false);
     try {
       const prompt = cardsWithContent.map((c) => {
         const aiLabel = EXTERNAL_AIS.find(a => a.key === c.aiKey)?.label ?? c.aiKey;
         return `【${aiLabel}】\n${c.content.trim()}`;
       }).join('\n\n---\n\n');
 
-      const result = await compareAiMutation.mutateAsync({ answers: prompt });
+      // 標準答案：選擇題用 selectedChoice，申論題用 standardAnswer
+      const finalStandardAnswer = questionType === 'choice' ? selectedChoice : standardAnswer;
+
+      const result = await compareAiMutation.mutateAsync({
+        answers: prompt,
+        standardAnswer: finalStandardAnswer || undefined,
+        questionText: questionText || undefined,
+      });
       setCompareResult(result);
     } catch (e) {
       setCompareResult('比較分析失敗，請稍後再試。');
     } finally {
       setCompareLoading(false);
     }
+  };
+
+  // 儲存比較分析結果到智能筆記
+  const handleSaveCompareResult = () => {
+    if (!compareResult || !bookId) return;
+    setCompareSaving(true);
+    const title = `比較分析：${new Date().toLocaleDateString('zh-TW')}`;
+    pasteNoteMutation.mutate({
+      bookId: parseInt(String(bookId)),
+      chapterId: selectedChapterId,
+      title,
+      content: compareResult,
+      aiSource: null,
+      folderName: 'AI 筆記',
+      pdfPage: currentPage,
+    }, {
+      onSuccess: () => {
+        setCompareSaving(false);
+        setCompareSaved(true);
+        toast.success('比較分析已儲存到智能筆記！', { duration: 2000 });
+        utils.savedNotes.list.invalidate();
+        utils.savedNotes.totalCount.invalidate();
+      },
+      onError: () => {
+        setCompareSaving(false);
+        toast.error('儲存失敗，請稍後再試');
+      },
+    });
   };
 
   return (
@@ -3227,26 +3294,106 @@ export function PasteNoteTabPanel({
         {/* 比較分析面板 */}
         {showCompare && (
           <div className="space-y-3">
+            {/* 標題列 */}
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-purple-600">✨ AI 答案比較分析</span>
-              {!compareResult && !compareLoading && (
-                <button
-                  onClick={handleCompare}
-                  className="flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-purple-500 text-white hover:bg-purple-600 font-medium"
-                >
-                  <Sparkles className="w-3.5 h-3.5" /> 開始分析
-                </button>
+              <div className="flex items-center gap-1.5">
+                {compareResult && !compareLoading && (
+                  <button
+                    onClick={handleSaveCompareResult}
+                    disabled={compareSaving || compareSaved}
+                    className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg font-medium transition-colors ${
+                      compareSaved
+                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                        : 'border border-emerald-400 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 disabled:opacity-50'
+                    }`}
+                  >
+                    {compareSaving ? <Loader2 className="w-3 h-3 animate-spin" /> : compareSaved ? <Check className="w-3 h-3" /> : <BookmarkPlus className="w-3 h-3" />}
+                    {compareSaved ? '已儲存' : '儲存筆記'}
+                  </button>
+                )}
+                {(compareResult || compareLoading) && (
+                  <button
+                    onClick={handleCompare}
+                    disabled={compareLoading}
+                    className="flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg border border-purple-300 text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/20 disabled:opacity-50"
+                  >
+                    {compareLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : '重新分析'}
+                  </button>
+                )}
+                {!compareResult && !compareLoading && (
+                  <button
+                    onClick={handleCompare}
+                    className="flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-purple-500 text-white hover:bg-purple-600 font-medium"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" /> 開始分析
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* 題目文字輸入區 */}
+            <div className="rounded-xl border border-border bg-muted/20 p-2.5 space-y-2">
+              <div className="flex items-center gap-1.5">
+                <AlignLeft className="w-3 h-3 text-muted-foreground" />
+                <span className="text-[10px] font-medium text-muted-foreground">題目文字（可由截圖自動帶入）</span>
+                {questionType && (
+                  <span className={`ml-auto text-[9px] px-1.5 py-0.5 rounded-full font-medium ${
+                    questionType === 'choice'
+                      ? 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400'
+                      : 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400'
+                  }`}>
+                    {questionType === 'choice' ? '選擇題' : '申論題'}
+                  </span>
+                )}
+              </div>
+              <textarea
+                value={questionText}
+                onChange={e => setQuestionText(e.target.value)}
+                placeholder="請輸入或貼上題目文字（如有截圖辨識結果會自動帶入）"
+                className="w-full text-xs p-2 rounded-lg border border-border bg-background resize-none focus:outline-none focus:ring-1 focus:ring-purple-400/50"
+                rows={3}
+              />
+            </div>
+
+            {/* 標準答案輸入區 */}
+            <div className="rounded-xl border border-border bg-muted/20 p-2.5 space-y-2">
+              <div className="flex items-center gap-1.5">
+                <Check className="w-3 h-3 text-muted-foreground" />
+                <span className="text-[10px] font-medium text-muted-foreground">標準答案（選填，加入可讓 AI 對照判斷）</span>
+              </div>
+              {/* 選擇題：顯示 ABCDE 按鈕 */}
+              {(questionType === 'choice' || !questionType) && (
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-[10px] text-muted-foreground">選項：</span>
+                  {['A', 'B', 'C', 'D', 'E'].map(opt => (
+                    <button
+                      key={opt}
+                      onClick={() => setSelectedChoice(prev => prev === opt ? '' : opt)}
+                      className={`w-7 h-7 rounded-full text-xs font-bold transition-colors border-2 ${
+                        selectedChoice === opt
+                          ? 'bg-blue-500 text-white border-blue-500'
+                          : 'bg-background text-muted-foreground border-border hover:border-blue-400 hover:text-blue-500'
+                      }`}
+                    >{opt}</button>
+                  ))}
+                  {selectedChoice && (
+                    <span className="text-[10px] text-blue-600 font-medium ml-1">已選 {selectedChoice}</span>
+                  )}
+                </div>
               )}
-              {(compareResult || compareLoading) && (
-                <button
-                  onClick={handleCompare}
-                  disabled={compareLoading}
-                  className="flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg border border-purple-300 text-purple-600 hover:bg-purple-50 disabled:opacity-50"
-                >
-                  {compareLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : '重新分析'}
-                </button>
+              {/* 申論題：顯示文字輸入框 */}
+              {questionType === 'essay' && (
+                <textarea
+                  value={standardAnswer}
+                  onChange={e => setStandardAnswer(e.target.value)}
+                  placeholder="請輸入標準答案或重點內容（可由截圖 OCR 辨識）"
+                  className="w-full text-xs p-2 rounded-lg border border-border bg-background resize-none focus:outline-none focus:ring-1 focus:ring-purple-400/50"
+                  rows={3}
+                />
               )}
             </div>
+
             {compareLoading && (
               <div className="flex items-center gap-2 py-6 justify-center text-muted-foreground">
                 <Loader2 className="w-4 h-4 animate-spin text-purple-500" />
@@ -3259,10 +3406,10 @@ export function PasteNoteTabPanel({
               </div>
             )}
             {!compareResult && !compareLoading && (
-              <div className="text-center py-8 text-muted-foreground">
+              <div className="text-center py-6 text-muted-foreground">
                 <Sparkles className="w-8 h-8 mx-auto mb-2 opacity-30 text-purple-400" />
-                <p className="text-xs">點擊「開始分析」，AI 將比較各家回答的異同</p>
-                <p className="text-[10px] mt-1 opacity-60">分析哪個答案更準確、有何不同觀點</p>
+                <p className="text-xs">輸入題目和標準答案（選填），再點「開始分析」</p>
+                <p className="text-[10px] mt-1 opacity-60">AI 將對照標準答案，分析各家 AI 的正確性</p>
               </div>
             )}
           </div>

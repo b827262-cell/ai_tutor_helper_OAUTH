@@ -3828,6 +3828,7 @@ ${base}`;
                 selectedChapterId={selectedChapterId ?? undefined}
                 pasteNoteMutation={pasteNoteMutation}
                 utils={utils}
+                lastOcrText={lastOcrText}
               />
             )}
 

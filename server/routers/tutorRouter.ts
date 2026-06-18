@@ -3644,9 +3644,19 @@ ${aiAnswer.slice(0, 1500)}
   compareAiAnswers: protectedProcedure
     .input(z.object({
       answers: z.string(),
+      standardAnswer: z.string().optional(), // 標準答案（選擇題選項或申論題文字）
+      questionText: z.string().optional(),   // 題目文字（截圖 OCR 辨識結果）
     }))
     .mutation(async ({ ctx, input }) => {
       const { invokeLLM } = await import('../_core/llm');
+      // 組合 prompt：若有標準答案和題目，加入比較
+      let userPrompt = `以下是同一個問題，來自不同 AI 的回答，請幫我比較分析：\n\n${input.answers}`;
+      if (input.questionText) {
+        userPrompt = `題目：\n${input.questionText}\n\n${userPrompt}`;
+      }
+      if (input.standardAnswer) {
+        userPrompt += `\n\n---\n\n【標準答案】\n${input.standardAnswer}\n\n請特別對照標準答案，判斷各家 AI 的回答是否正確，並指出錯誤之處。`;
+      }
       const response = await invokeLLM({
         messages: [
           {
@@ -3656,13 +3666,11 @@ ${aiAnswer.slice(0, 1500)}
 分析時請：
 1. 指出各家 AI 回答的共同點
 2. 指出各家 AI 回答的差異點
-3. 判斷哪個回答更準確或更完整，並說明理由
-4. 如有錯誤或不足之處，請指出`,
+3. 判斷哪個回答更準確或更完整，並說明理由${input.standardAnswer ? '\n4. 對照標準答案，指出各家 AI 哪裡答對、哪裡答錯' : '\n4. 如有錯誤或不足之處，請指出'}`,
           },
           {
             role: 'user',
-            content: `以下是同一個問題，來自不同 AI 的回答，請幫我比較分析：
-${input.answers}`,
+            content: userPrompt,
           },
         ],
       });
