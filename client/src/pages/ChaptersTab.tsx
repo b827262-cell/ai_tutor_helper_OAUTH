@@ -4168,7 +4168,7 @@ ${base}`;
             <div className="px-4 pb-4 flex-shrink-0">
               <div className="text-[10px] text-muted-foreground mb-2">點任一 AI 按鈕，自動複製文字並開啟該 AI</div>
               <div className="flex flex-wrap gap-2">
-                {EXTERNAL_AIS.map(ai => (
+                {EXTERNAL_AIS.filter(ai => !ai.hidden).map(ai => (
                   <button
                     key={ai.key}
                     className={`flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium text-white ${ai.color} ${ai.hoverColor} transition-colors`}
