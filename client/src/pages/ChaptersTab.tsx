@@ -101,6 +101,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [pageFullText, setPageFullText] = useState<string | null>(null);
   const [isFetchingPageText, setIsFetchingPageText] = useState(false);
   const [showPageTextDialog, setShowPageTextDialog] = useState(false);
+  const [editedPageText, setEditedPageText] = useState<string>(''); // 擷取本頁文字彈出視窗的可編輯內容
   const [pdfScale, setPdfScale] = useState<number>(1.0);
   // 螢光筆
   const [highlightMode, setHighlightMode] = useState(false);
@@ -1770,6 +1771,38 @@ ${base}`;
                 {/* 舊的下拉面板已移除，改為右側分割對照模式 */}
               </div>
             )}
+
+            {/* 擷取本頁文字按鈕 */}
+            <button
+              className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-950/20 border-violet-400"
+              onClick={() => {
+                setShowPageTextDialog(true);
+                if (pageFullText) {
+                  setEditedPageText(pageFullText);
+                } else {
+                  setEditedPageText('');
+                  setIsFetchingPageText(true);
+                  getPageFullTextMutation.mutate(
+                    { bookId, page: currentPage },
+                    {
+                      onSuccess: (data) => {
+                        setEditedPageText(data.text);
+                        setPageFullText(data.text);
+                        setIsFetchingPageText(false);
+                      },
+                      onError: () => {
+                        setEditedPageText('（擷取失敗，請稽後再試）');
+                        setIsFetchingPageText(false);
+                      },
+                    }
+                  );
+                }
+              }}
+              title="擷取本頁文字，複製後問 AI"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+              <span>擷取本頁文字</span>
+            </button>
 
             {/* 分割比例按鈕（只在開啟問答時顯示） */}
             {showChat && isQuickBtnVisible('showLessonPoints', true) && (
@@ -4013,6 +4046,96 @@ ${base}`;
               <Button variant="ghost" className="w-full text-muted-foreground" onClick={() => setSaveToManuscriptDialog(null)}>
                 取消
               </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 擷取本頁文字彈出視窗 */}
+      {showPageTextDialog && (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50" onClick={() => setShowPageTextDialog(false)}>
+          <div className="bg-background rounded-xl shadow-2xl w-full max-w-2xl mx-4 flex flex-col" style={{ maxHeight: '85vh' }} onClick={e => e.stopPropagation()}>
+            {/* 標題列 */}
+            <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">
+              <div className="flex items-center gap-2">
+                <svg className="w-4 h-4 text-violet-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                <span className="font-medium text-sm">第 {currentPage} 頁文字擷取</span>
+                {isFetchingPageText && <span className="text-xs text-muted-foreground animate-pulse">擷取中...</span>}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  className="text-xs px-3 py-1.5 rounded-lg bg-violet-500 text-white hover:bg-violet-600 font-medium flex items-center gap-1"
+                  onClick={() => {
+                    setEditedPageText('');
+                    setPageFullText(null);
+                    setIsFetchingPageText(true);
+                    getPageFullTextMutation.mutate(
+                      { bookId, page: currentPage },
+                      {
+                        onSuccess: (data) => { setEditedPageText(data.text); setPageFullText(data.text); setIsFetchingPageText(false); },
+                        onError: () => { setEditedPageText('（擷取失敗）'); setIsFetchingPageText(false); },
+                      }
+                    );
+                  }}
+                  disabled={isFetchingPageText}
+                  title="重新擷取本頁文字"
+                >
+                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+                  重新擷取
+                </button>
+                <button className="text-muted-foreground hover:text-foreground" onClick={() => setShowPageTextDialog(false)}>
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                </button>
+              </div>
+            </div>
+
+            {/* 可編輯文字區 */}
+            <div className="flex-1 overflow-hidden p-4">
+              {isFetchingPageText && !editedPageText ? (
+                <div className="flex items-center justify-center h-40 text-muted-foreground text-sm">
+                  <svg className="w-5 h-5 animate-spin mr-2" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+                  正在擷取文字...
+                </div>
+              ) : (
+                <textarea
+                  className="w-full h-64 text-sm p-3 rounded-lg border border-border bg-muted/30 resize-none focus:outline-none focus:ring-2 focus:ring-violet-400/50 font-mono leading-relaxed"
+                  value={editedPageText}
+                  onChange={e => setEditedPageText(e.target.value)}
+                  placeholder="文字擷取後會顯示在這裡，可以編輯或刪除不需要的部分..."
+                />
+              )}
+            </div>
+
+            {/* AI 按鈕列 */}
+            <div className="px-4 pb-4 flex-shrink-0">
+              <div className="text-[10px] text-muted-foreground mb-2">點任一 AI 按鈕，自動複製文字並開啟該 AI</div>
+              <div className="flex flex-wrap gap-2">
+                {EXTERNAL_AIS.filter(ai => ai.key !== 'google_search').map(ai => (
+                  <button
+                    key={ai.key}
+                    className={`flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium text-white ${ai.color} ${ai.hoverColor} transition-colors`}
+                    onClick={async () => {
+                      const text = editedPageText.trim();
+                      if (!text) { toast.error('沒有文字可複製'); return; }
+                      try {
+                        await navigator.clipboard.writeText(text);
+                        toast.success(`已複製文字！開啟 ${ai.label}...`, { duration: 2000 });
+                      } catch {
+                        toast.error('複製失敗，請手動選取文字');
+                      }
+                      setTimeout(() => {
+                        window.open(ai.url(''), '_blank');
+                      }, 300);
+                    }}
+                  >
+                    <svg className="w-3.5 h-3.5 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                      <path d={ai.icon} />
+                    </svg>
+                    {ai.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[10px] text-muted-foreground mt-2">ℹ️ 文字已複製到剪貼簿，在 AI 話迳框直接貼上（Ctrl+V / 長按貼上）即可。</p>
             </div>
           </div>
         </div>
