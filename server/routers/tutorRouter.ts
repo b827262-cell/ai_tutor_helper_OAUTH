@@ -1320,6 +1320,32 @@ export const tutorPublicRouter = router({
 
       if (!pageText) pageText = "（此頁無法擷取文字）";
 
+      // 清洗 HTML 標籤：把 <table> 轉成純文字，移除其他 HTML 標籤
+      function cleanHtml(text: string): string {
+        // 把 <tr> 轉成换行
+        let cleaned = text.replace(/<\/tr>/gi, '\n');
+        // 把 <td> 和 <th> 轉成空格分隔
+        cleaned = cleaned.replace(/<\/(td|th)>/gi, '\t');
+        // 把 <br> 轉成换行
+        cleaned = cleaned.replace(/<br\s*\/?>/gi, '\n');
+        // 移除所有其他 HTML 標籤
+        cleaned = cleaned.replace(/<[^>]+>/g, '');
+        // 解碼 HTML 實體
+        cleaned = cleaned
+          .replace(/&amp;/g, '&')
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&nbsp;/g, ' ')
+          .replace(/&quot;/g, '"')
+          .replace(/&#39;/g, "'");
+        // 清理多餘空白行（超過 2 行空白改成 2 行）
+        cleaned = cleaned.replace(/\n{3,}/g, '\n\n');
+        // 清理行尾多餘 tab
+        cleaned = cleaned.replace(/\t+\n/g, '\n');
+        return cleaned.trim();
+      }
+      pageText = cleanHtml(pageText);
+
       // 3. 存入快取（force=true 時更新舊快取，否則插入新快取）
       if (input.force) {
         // 先查是否有舊快取
