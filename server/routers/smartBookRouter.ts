@@ -2221,6 +2221,12 @@ export const smartBookAdminRouter = router({
     }
 
     await db2.update(smartBooks).set(updateData).where(eq(smartBooks.id, id));
+
+    // 如果關閉 MD 模式，自動清除該書的所有頁面快取，避免舊快取導致顯示 MD 文字
+    if (updates.useMdText === false) {
+      await db2.delete(pageTextCache).where(eq(pageTextCache.bookId, id));
+    }
+
     return { success: true };
   }),
 
