@@ -1863,7 +1863,7 @@ ${base}`;
                 onClick={() => setShowChat(!showChat)}
                 title={showChat ? '關閉 AI 問答' : '開啟 AI 問答'}
               >
-                <span className="font-medium">重點整理</span>
+                <span className="font-medium">知識點整理</span>
               </button>
             )}
           </div>
