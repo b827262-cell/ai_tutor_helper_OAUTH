@@ -7,6 +7,7 @@ export interface ExternalAI {
   url: (prompt: string) => string;
   baseUrl: string;     // 純首頁 URL（不帶 query，用於長文字）
   icon: string;        // SVG path 字串
+  hidden?: boolean;    // 是否隱藏（不顯示在按鈕列表）
 }
 
 export const EXTERNAL_AIS: ExternalAI[] = [
@@ -72,6 +73,7 @@ export const EXTERNAL_AIS: ExternalAI[] = [
     baseUrl: 'https://kimi.moonshot.cn/',
     url: (p) => `https://kimi.moonshot.cn/?q=${encodeURIComponent(p)}`,
     icon: 'M12 2C6.477 2 2 6.477 2 12s4.477 10 10 10 10-4.477 10-10S17.523 2 12 2zm-1 14H9V8h2v8zm4 0h-2V8h2v8z',
+    hidden: true,
   },
   {
     key: 'meta',

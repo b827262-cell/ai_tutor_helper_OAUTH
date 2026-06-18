@@ -56,8 +56,9 @@ export const ExternalAIButtons: React.FC<ExternalAIButtonsProps> = ({
     }
   }, [prompt]);
 
-  const favoriteAIs = EXTERNAL_AIS.filter(ai => favorites.includes(ai.key));
-  const otherAIs = EXTERNAL_AIS.filter(ai => !favorites.includes(ai.key));
+  const visibleAIs = EXTERNAL_AIS.filter(ai => !ai.hidden);
+  const favoriteAIs = visibleAIs.filter(ai => favorites.includes(ai.key));
+  const otherAIs = visibleAIs.filter(ai => !favorites.includes(ai.key));
 
   const btnBase = size === 'xs'
     ? 'flex items-center justify-center gap-1 py-1.5 rounded-lg text-white text-[10px] font-medium disabled:opacity-50 transition-colors'
@@ -86,7 +87,7 @@ export const ExternalAIButtons: React.FC<ExternalAIButtonsProps> = ({
         <div className="rounded-lg border border-border bg-background p-2 space-y-1">
           <div className="text-[10px] text-muted-foreground mb-1">勾選最多 4 個常用 AI（目前 {favorites.length}/4）</div>
           <div className="grid grid-cols-3 gap-1">
-            {EXTERNAL_AIS.map(ai => (
+            {visibleAIs.map(ai => (
               <button
                 key={ai.key}
                 className={`flex items-center gap-1 px-1.5 py-1 rounded text-[10px] border transition-colors ${
