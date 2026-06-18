@@ -2946,7 +2946,7 @@ function RecallNoteSelector({ bookId, onSelect, onClose }: {
 
   const AI_LABEL: Record<string, string> = {
     chatgpt: 'ChatGPT', google_ai: 'Gemini', gemini: 'Gemini', claude: 'Claude',
-    perplexity: 'Perplexity', grok: 'Grok', deepseek: 'DeepSeek', kimi: 'Kimi',
+    perplexity: 'Perplexity', grok: 'Grok', deepseek: 'DeepSeek',
     doubao: '豆包', meta: 'Meta AI', google_search: 'Google', other: '其他',
   };
 
@@ -3284,7 +3284,7 @@ export function PasteNoteTabPanel({
             <div>
               <div className="text-[10px] text-muted-foreground mb-1.5">來源 AI</div>
               <div className="flex flex-wrap gap-1.5">
-                {EXTERNAL_AIS.filter(a => a.key !== 'google_search').map(ai => (
+                {EXTERNAL_AIS.filter(a => a.key !== 'google_search' && !a.hidden).map(ai => (
                   <button
                     key={ai.key}
                     className={`text-[10px] px-2.5 py-1 rounded-full font-medium transition-colors border ${
