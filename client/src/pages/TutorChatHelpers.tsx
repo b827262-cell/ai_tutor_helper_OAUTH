@@ -17,6 +17,7 @@ import {
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
 import type { Source, Message } from "./TutorChatTypes";
+import { ExternalAIButtons } from "@/components/ExternalAIButtons";
 
 // 影片時間格式化（支援超過 60 分鐘顯示小時）
 function formatVideoTime(sec: number): string {
@@ -193,6 +194,7 @@ export function QuizCard({ quiz, solveBookId, solveBookTitle, currentIndex, tota
   const [isSaved, setIsSaved] = React.useState(false);
   const [aiExplanation, setAiExplanation] = React.useState<string | null>(null);
   const [isExplaining, setIsExplaining] = React.useState(false);
+  const [showAiPopup, setShowAiPopup] = React.useState(false);
   const utils = trpc.useUtils();
   const saveNoteMutation = trpc.savedNotes.save.useMutation({
     onSuccess: () => { setIsSaved(true); toast.success('已收藏到智能筆記！'); },
@@ -210,6 +212,7 @@ export function QuizCard({ quiz, solveBookId, solveBookTitle, currentIndex, tota
     setIsSaved(false);
     setAiExplanation(null);
     setIsExplaining(false);
+    setShowAiPopup(false);
   }, [quiz.id]);
 
   // 組合出處標籤（如「114年特考」、「113年東吴會計所」）
@@ -343,31 +346,43 @@ export function QuizCard({ quiz, solveBookId, solveBookTitle, currentIndex, tota
             {isSaved ? '✓ 已收藏' : '🔖 收藏筆記'}
           </button>
           <button
-            className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border transition-colors ${
-              isExplaining
-                ? 'border-blue-200 text-blue-300 cursor-wait'
-                : 'border-blue-400 text-blue-600 hover:bg-blue-50'
-            }`}
-            disabled={isExplaining || solveQuestionMutation.isPending}
+            className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border transition-colors border-blue-400 text-blue-600 hover:bg-blue-50"
             onClick={() => {
-              if (aiExplanation || isExplaining) return;
-              setIsExplaining(true);
-              const options = ['A','B','C','D'].map(o => ({
-                label: o,
-                text: quiz[`option${o}` as 'optionA'|'optionB'|'optionC'|'optionD'] ?? '',
-              })).filter(o => o.text);
-              solveQuestionMutation.mutate({
-                questionId: quiz.id,
-                questionText: quiz.questionText,
-                options,
-                correctAnswer: quiz.correctAnswer ?? undefined,
-                explanation: quiz.explanation ?? undefined,
-                bookTitle: solveBookTitle ?? undefined,
+              // 組合題目 + 選項文字
+              const optionsText = (['A','B','C','D'] as const).map(o => {
+                const t = quiz[`option${o}` as 'optionA'|'optionB'|'optionC'|'optionD'];
+                return t ? `(${o})${t}` : null;
+              }).filter(Boolean).join('  ');
+              const fullText = [quiz.questionText, optionsText].filter(Boolean).join('\n');
+              // 自動複製
+              navigator.clipboard.writeText(fullText).catch(() => {
+                const ta = document.createElement('textarea');
+                ta.value = fullText;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
               });
+              setShowAiPopup(prev => !prev);
             }}
           >
-            {isExplaining ? '處理中…' : '✨ 智能詳解'}
+            🤖 問 AI
           </button>
+        </div>
+      )}
+
+      {/* 問 AI 彈出按鈕列 */}
+      {showAiPopup && (
+        <div className="bg-blue-50 border border-blue-200 rounded-xl p-3">
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-xs font-semibold text-blue-700">🤖 題目已複製！選擇 AI 開始提問：</p>
+            <button className="text-xs text-muted-foreground hover:text-foreground" onClick={() => setShowAiPopup(false)}>✕</button>
+          </div>
+          <ExternalAIButtons
+            prompt={[quiz.questionText, (['A','B','C','D'] as const).map(o => { const t = quiz[`option${o}` as 'optionA'|'optionB'|'optionC'|'optionD']; return t ? `(${o})${t}` : null; }).filter(Boolean).join('  ')].filter(Boolean).join('\n')}
+            layout="row"
+            size="sm"
+          />
         </div>
       )}
 
@@ -1035,71 +1050,140 @@ export function LessonPointsTab({ bookId, subjectName, onAskAI, chapterId }: { b
         }
       </p>
 
-      {/* 章節列表（預設摺疊） */}
-      {filteredGroups.map((group) => {
-        const key = group.chapterId != null ? String(group.chapterId) : '__no_chapter__';
-        const isOpen = openChapters[key] === true; // 預設摺疊
-        return (
-          <div key={key} className="border border-border rounded-xl overflow-hidden">
-            {/* 章節標題 */}
-            <button
-              className="w-full flex items-center justify-between px-4 py-3 bg-muted/50 hover:bg-muted text-sm font-medium text-left"
-              onClick={() => toggleChapter(key)}
-            >
-              <span className="truncate">{group.chapterTitle}</span>
-              <span className="text-xs text-muted-foreground ml-2 flex-shrink-0">
-                {group.points.length} 個知識點 {isOpen ? '▲' : '▼'}
-              </span>
-            </button>
-            {/* 知識點列表 */}
-            {isOpen && (
-              <div className="divide-y divide-border">
-                {group.points.map((lp) => {
-                  return (
-                  <div key={lp.id} className="px-4 py-2">
-                    <div className="flex items-start gap-2">
-                      <button
-                        className="flex-1 text-left text-foreground hover:text-primary py-1"
-                        onClick={() => setExpandedId(expandedId === lp.id ? null : lp.id)}
-                      >
-                        <span className="font-medium">{lp.question}</span>
-                        {lp.sourcePage && <span className="ml-2 text-xs text-muted-foreground">📖 p.{lp.sourcePage}</span>}
-                      </button>
-                      {/* 收藏按鈕 */}
-                      <button
-                        className={`flex-shrink-0 mt-1 text-xs px-2 py-0.5 rounded border ${
-                          savedIds.has(lp.id)
-                            ? 'border-primary/30 text-primary bg-primary/10'
-                            : 'border-border text-muted-foreground hover:border-primary hover:text-primary'
-                        }`}
-                        onClick={() => !savedIds.has(lp.id) && handleSave(lp)}
-                        disabled={saveMutation.isPending}
-                      >
-                        {savedIds.has(lp.id) ? '✓ 已收藏' : '+ 收藏'}
-                      </button>
+      {/* 章節列表（預設摺疊，節縮排在章底下） */}
+      {(() => {
+        // 分離頂層章節（無 parentChapterId）和子章節（有 parentChapterId）
+        const topGroups = filteredGroups.filter(g => !g.parentChapterId);
+        const childGroups = filteredGroups.filter(g => !!g.parentChapterId);
+        // 如果全部都有 parentChapterId（例如只有節沒有章），直接全部顯示
+        const hasTopLevel = topGroups.length > 0;
+
+        const renderGroup = (group: typeof filteredGroups[0], isChild = false) => {
+          const key = group.chapterId != null ? String(group.chapterId) : '__no_chapter__';
+          const isOpen = openChapters[key] === true;
+          return (
+            <div key={key} className={`border border-border rounded-xl overflow-hidden ${isChild ? 'ml-4 border-primary/20' : ''}`}>
+              <button
+                className={`w-full flex items-center justify-between px-4 py-3 text-sm font-medium text-left ${
+                  isChild ? 'bg-primary/5 hover:bg-primary/10' : 'bg-muted/50 hover:bg-muted'
+                }`}
+                onClick={() => toggleChapter(key)}
+              >
+                <span className="truncate">{isChild ? '▸ ' : ''}{group.chapterTitle}</span>
+                <span className="text-xs text-muted-foreground ml-2 flex-shrink-0">
+                  {group.points.length} 個知識點 {isOpen ? '▲' : '▼'}
+                </span>
+              </button>
+              {isOpen && (
+                <div className="divide-y divide-border">
+                  {group.points.map((lp) => (
+                    <div key={lp.id} className="px-4 py-2">
+                      <div className="flex items-start gap-2">
+                        <button
+                          className="flex-1 text-left text-foreground hover:text-primary py-1"
+                          onClick={() => setExpandedId(expandedId === lp.id ? null : lp.id)}
+                        >
+                          <span className="font-medium">{lp.question}</span>
+                          {lp.sourcePage && <span className="ml-2 text-xs text-muted-foreground">📖 p.{lp.sourcePage}</span>}
+                        </button>
+                        <button
+                          className={`flex-shrink-0 mt-1 text-xs px-2 py-0.5 rounded border ${
+                            savedIds.has(lp.id)
+                              ? 'border-primary/30 text-primary bg-primary/10'
+                              : 'border-border text-muted-foreground hover:border-primary hover:text-primary'
+                          }`}
+                          onClick={() => !savedIds.has(lp.id) && handleSave(lp)}
+                          disabled={saveMutation.isPending}
+                        >
+                          {savedIds.has(lp.id) ? '✓ 已收藏' : '+ 收藏'}
+                        </button>
+                      </div>
+                      {expandedId === lp.id && (
+                        <div className="mt-2 mb-1 bg-primary/5 border border-primary/15 rounded-lg p-3 text-foreground leading-relaxed whitespace-pre-wrap">
+                          <p>{lp.explanation}</p>
+                          {lp.hint && <p className="mt-2 text-xs text-muted-foreground italic">💡 {lp.hint}</p>}
+                          <div className="mt-2 flex items-center gap-3">
+                            {!savedIds.has(lp.id) && (
+                              <button
+                                className="text-xs text-muted-foreground hover:text-primary hover:underline"
+                                onClick={() => handleSave(lp)}
+                              >📌 加入筆記</button>
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
-                    {expandedId === lp.id && (
-                      <div className="mt-2 mb-1 bg-primary/5 border border-primary/15 rounded-lg p-3 text-foreground leading-relaxed whitespace-pre-wrap">
-                        <p>{lp.explanation}</p>
-                        {lp.hint && <p className="mt-2 text-xs text-muted-foreground italic">💡 {lp.hint}</p>}
-                        <div className="mt-2 flex items-center gap-3">
-                          {!savedIds.has(lp.id) && (
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        };
+
+        if (!hasTopLevel) {
+          // 全部都是子章節，直接平鋪顯示（不縮排）
+          return filteredGroups.map(g => renderGroup(g, false));
+        }
+
+        return topGroups.map(topGroup => {
+          const topKey = topGroup.chapterId != null ? String(topGroup.chapterId) : '__no_chapter__';
+          const children = childGroups.filter(g => g.parentChapterId === topGroup.chapterId);
+          const isTopOpen = openChapters[topKey] === true;
+          if (children.length === 0) {
+            // 無子章節，直接渲染
+            return renderGroup(topGroup, false);
+          }
+          // 有子章節：章本身不顯示知識點，只作為展開容器
+          return (
+            <div key={topKey} className="border border-border rounded-xl overflow-hidden">
+              <button
+                className="w-full flex items-center justify-between px-4 py-3 bg-muted/50 hover:bg-muted text-sm font-medium text-left"
+                onClick={() => toggleChapter(topKey)}
+              >
+                <span className="truncate">{topGroup.chapterTitle}</span>
+                <span className="text-xs text-muted-foreground ml-2 flex-shrink-0">
+                  {children.reduce((s, c) => s + c.points.length, 0) + topGroup.points.length} 個知識點 {isTopOpen ? '▲' : '▼'}
+                </span>
+              </button>
+              {isTopOpen && (
+                <div className="px-3 py-2 space-y-2 bg-background">
+                  {topGroup.points.length > 0 && (
+                    <div className="divide-y divide-border border border-border rounded-lg overflow-hidden">
+                      {topGroup.points.map((lp) => (
+                        <div key={lp.id} className="px-4 py-2">
+                          <div className="flex items-start gap-2">
                             <button
-                              className="text-xs text-muted-foreground hover:text-primary hover:underline"
-                              onClick={() => handleSave(lp)}
-                            >📌 加入筆記</button>
+                              className="flex-1 text-left text-foreground hover:text-primary py-1"
+                              onClick={() => setExpandedId(expandedId === lp.id ? null : lp.id)}
+                            >
+                              <span className="font-medium">{lp.question}</span>
+                              {lp.sourcePage && <span className="ml-2 text-xs text-muted-foreground">📖 p.{lp.sourcePage}</span>}
+                            </button>
+                            <button
+                              className={`flex-shrink-0 mt-1 text-xs px-2 py-0.5 rounded border ${
+                                savedIds.has(lp.id) ? 'border-primary/30 text-primary bg-primary/10' : 'border-border text-muted-foreground hover:border-primary hover:text-primary'
+                              }`}
+                              onClick={() => !savedIds.has(lp.id) && handleSave(lp)}
+                              disabled={saveMutation.isPending}
+                            >{savedIds.has(lp.id) ? '✓ 已收藏' : '+ 收藏'}</button>
+                          </div>
+                          {expandedId === lp.id && (
+                            <div className="mt-2 mb-1 bg-primary/5 border border-primary/15 rounded-lg p-3 text-foreground leading-relaxed whitespace-pre-wrap">
+                              <p>{lp.explanation}</p>
+                              {lp.hint && <p className="mt-2 text-xs text-muted-foreground italic">💡 {lp.hint}</p>}
+                            </div>
                           )}
                         </div>
-                      </div>
-                    )}
-                  </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        );
-      })}
+                      ))}
+                    </div>
+                  )}
+                  {children.map(child => renderGroup(child, true))}
+                </div>
+              )}
+            </div>
+          );
+        });
+      })()}
     </div>
   );
 }

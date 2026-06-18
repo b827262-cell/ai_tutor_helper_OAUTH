@@ -109,8 +109,8 @@ function MaskOverlayLayer({
         transition: isScaling ? 'none' : 'opacity 0.15s ease',
       }}
     >
-      {/* 遮罩內容：書寫模式時設為 none，避免攔截螢光筆事件；否則 auto 讓遮罩方塊可點擊揭開/封住 */}
-      <div style={{ position: 'absolute', inset: 0, pointerEvents: highlightMode ? 'none' : 'auto' }}>
+      {/* 遮罩內容：外層永遠 none，讓各遮罩方塊自己設 auto，避免空白區域攔截 pointer 事件影響文字選取 */}
+      <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
         {maskOverlay}
       </div>
       {/* 框選新遮罩專用層：只在 isMaskMode 時顯示，接收 mouse 事件 */}

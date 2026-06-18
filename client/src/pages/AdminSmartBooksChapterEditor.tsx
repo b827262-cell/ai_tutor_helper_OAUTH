@@ -564,6 +564,16 @@ export function ChapterEditor({
   const [searchRangeStart, setSearchRangeStart] = useState<string>('');
   const [searchRangeEnd, setSearchRangeEnd] = useState<string>('');
 
+  // ===== 單章重新生成知識點 =====
+  const [regenLessonChapterId, setRegenLessonChapterId] = useState<number | null>(null);
+  const regenSingleChapterLesson = trpc.lessonPointsAdmin.generateByAI.useMutation({
+    onSuccess: (data: any) => {
+      setRegenLessonChapterId(null);
+      toast.success(`知識點重新生成完成！共生成 ${data.generated} 個`);
+    },
+    onError: (e) => { setRegenLessonChapterId(null); toast.error('重新生成失敗：' + e.message); },
+  });
+
   const autoSplitChapter = trpc.smartBookAdmin.autoSplitChapter.useMutation({
     onSuccess: (result, vars) => {
       utils.smartBookAdmin.getById.invalidate({ id: bookId });
@@ -1588,6 +1598,28 @@ export function ChapterEditor({
                               <ArrowUpDown className="w-3.5 h-3.5" />
                             </Button>
                           )}
+                          {/* 🧠 單章重新生成知識點 */}
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-amber-500 hover:text-amber-700"
+                            title="清除此章舊知識點，重新生成概念理解型知識點"
+                            disabled={regenLessonChapterId === ch.id}
+                            onClick={() => {
+                              if (!window.confirm(`確定清除「${ch.title}」的舊知識點並重新生成？`)) return;
+                              setRegenLessonChapterId(ch.id);
+                              regenSingleChapterLesson.mutate({
+                                bookId,
+                                chapterId: ch.id,
+                                count: 8,
+                                replaceExisting: true,
+                              });
+                            }}
+                          >
+                            {regenLessonChapterId === ch.id
+                              ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              : <Sparkles className="w-3.5 h-3.5" />}
+                          </Button>
                           <Button
                             variant="ghost"
                             size="icon"

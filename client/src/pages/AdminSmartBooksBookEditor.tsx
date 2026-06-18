@@ -374,6 +374,18 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
     onError: (err) => toast.error('刪除失敗：' + err.message),
   });
 
+  // ===== 重新生成知識點 =====
+  const [showRegenLessonDialog, setShowRegenLessonDialog] = useState(false);
+  const [regenLessonCount, setRegenLessonCount] = useState(8);
+  const [regenLessonAutoCount, setRegenLessonAutoCount] = useState(false);
+  const batchRegenLessonPoints = trpc.lessonPointsAdmin.batchGenerateByBook.useMutation({
+    onSuccess: (data) => {
+      setShowRegenLessonDialog(false);
+      toast.success(`知識點重新生成完成！共生成 ${data.totalGenerated} 個知識點`);
+    },
+    onError: (e) => toast.error('重新生成失敗：' + e.message),
+  });
+
   // ===== 一鍵全書流程（提取 → 建庫 → 出題）=====
   const [showPipelineDialog, setShowPipelineDialog] = useState(false);
   const [pipelineRunning, setPipelineRunning] = useState(false);

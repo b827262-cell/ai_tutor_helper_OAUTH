@@ -3148,6 +3148,8 @@ ${aiAnswer.slice(0, 1500)}
           sourcePage: lpTable.sourcePage,
           chapterId: lpTable.chapterId,
           chapterTitle: smartBookChapters.title,
+          chapterSortOrder: smartBookChapters.sortOrder,
+          parentChapterId: smartBookChapters.parentChapterId,
           sortOrder: lpTable.sortOrder,
         })
         .from(lpTable)
@@ -3156,11 +3158,11 @@ ${aiAnswer.slice(0, 1500)}
         .orderBy(asc(smartBookChapters.sortOrder), asc(lpTable.sortOrder));
 
       // 按章節分組（innerJoin 已自動過濾孤兒知識點）
-      const grouped: Record<string, { chapterId: number | null; chapterTitle: string; points: typeof rows }> = {};
+      const grouped: Record<string, { chapterId: number | null; chapterTitle: string; parentChapterId: number | null; chapterSortOrder: number | null; points: typeof rows }> = {};
       for (const row of rows) {
         const key = row.chapterId != null ? String(row.chapterId) : '__no_chapter__';
         if (!grouped[key]) {
-          grouped[key] = { chapterId: row.chapterId, chapterTitle: row.chapterTitle ?? '其他知識點', points: [] };
+          grouped[key] = { chapterId: row.chapterId, chapterTitle: row.chapterTitle ?? '其他知識點', parentChapterId: row.parentChapterId ?? null, chapterSortOrder: row.chapterSortOrder ?? null, points: [] };
         }
         grouped[key].points.push(row);
       }

@@ -2141,6 +2141,8 @@ export const smartBookAdminRouter = router({
       showChapterQuiz: z.boolean().optional(),
       showKeywordSearch: z.boolean().optional(),
       showSolveQuestion: z.boolean().optional(),
+      showSuggestedQuestions: z.boolean().optional(), // 智能推薦問題開關
+      showLessonPoints: z.boolean().optional(), // 知識點整理開關
     }).optional(), // 快捷按鈕開關設定
     tabConfig: z.object({
       showBook: z.boolean().optional(),

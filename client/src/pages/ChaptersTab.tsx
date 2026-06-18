@@ -65,7 +65,12 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [pageInputValue, setPageInputValue] = useState("1"); // 頁碼輸入框的顯示値（分離變數與顯示）
   const [showSidebar, setShowSidebar] = useState(true);
   // 電腦版預設開啟 AI 問答面板，iPad/觸控裝置預設關閉
-  const [showChat, setShowChat] = useState(() => !('ontouchstart' in window || navigator.maxTouchPoints > 1));
+  const [showChat, setShowChat] = useState(() => {
+    // 從 localStorage 讀取上次的面板開關狀態，如果沒有記錄則根據裝置類型決定
+    const saved = localStorage.getItem('ibrain_show_chat_panel');
+    if (saved !== null) return saved === 'true';
+    return !('ontouchstart' in window || navigator.maxTouchPoints > 1);
+  });
   // 右側面板模式：'knowledge'（知識點）| 'chat'（AI 問答）
   const [rightPanelMode, setRightPanelMode] = useState<'knowledge' | 'chat'>('knowledge');
   // 比例模式: '1:1' | '3:7' | '7:3'
@@ -1159,7 +1164,13 @@ ${base}`;
     if (highlightMode || isMaskMode) return;
     setTimeout(() => {
       const sel = window.getSelection();
-      const text = sel?.toString().trim() ?? '';
+      const rawText = sel?.toString().trim() ?? '';
+      // 清理 PDF 文字層的排版問題：(A)(B)(C)(D) 選項前後的多餘空格
+      const text = rawText
+        .replace(/\s{2,}/g, ' ')  // 多個連續空格合併成一個
+        .replace(/\s+([（(][A-Da-d][)）])/g, '$1')  // 選項前的空格移除
+        .replace(/([（(][A-Da-d][)）])\s+/g, '$1')  // 選項後的空格移除
+        .trim();
       if (!text || text.length < 2) { setPdfSelectionPopup(null); return; }
       if (!pdfAreaRef.current) return;
       const range = sel?.getRangeAt(0);
@@ -1418,7 +1429,7 @@ ${base}`;
   const pdfSrc = `${pdfUrl}#page=${currentPage}&toolbar=0&navpanes=0&scrollbar=0`;
 
   return (
-    <div className="flex flex-1 overflow-hidden" style={{ minHeight: 0 }}>
+    <div className="flex flex-1 overflow-hidden" style={{ minHeight: 0, justifyContent: (!showChat || !isQuickBtnVisible('showLessonPoints', true)) ? 'center' : undefined }}>
       {/* 隱藏的 file input */}
       <input ref={splitFileInputRef} type="file" accept="image/*" className="hidden" onChange={handleSplitFileSelect} />
 
@@ -1551,11 +1562,10 @@ ${base}`;
 
       {/* 中間 PDF 區 */}
       <div className="flex flex-col overflow-hidden" style={{
-        flex: !showChat ? 1 : pdfFlex,
+        flex: (!showChat || !isQuickBtnVisible('showLessonPoints', true)) ? 1 : pdfFlex,
         minWidth: 0,
         minHeight: 0,
-        maxWidth: !showChat ? '960px' : undefined,
-        margin: !showChat ? '0 auto' : undefined,
+        maxWidth: (!showChat || !isQuickBtnVisible('showLessonPoints', true)) ? '900px' : undefined,
       }}>
         {/* 工具列：兩排設計，PAD 友善 */}
         <div className="flex flex-col border-b border-border bg-background flex-shrink-0 select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}>
@@ -1747,6 +1757,7 @@ ${base}`;
                         {([
                           { key: 'chatgpt', label: 'ChatGPT', color: 'bg-[#10a37f]' },
                           { key: 'google_ai', label: 'Gemini', color: 'bg-[#4285f4]' },
+                          { key: 'google_summary', label: 'Google摘要', color: 'bg-[#34a853]' },
                           { key: 'claude', label: 'Claude', color: 'bg-[#d97757]' },
                           { key: 'perplexity', label: 'Perplexity', color: 'bg-[#1a1a2e]' },
                           { key: 'grok', label: 'Grok', color: 'bg-[#000000]' },
@@ -1791,7 +1802,7 @@ ${base}`;
                            pasteNoteMutation.mutate({
                              bookId: parseInt(bookId),
                              chapterId: selectedChapterId ?? undefined,
-                             title: `AI 筆記${pasteNoteAiSource ? `（${{ chatgpt: 'ChatGPT', google_ai: 'Gemini', claude: 'Claude', perplexity: 'Perplexity', grok: 'Grok', deepseek: 'DeepSeek', kimi: 'Kimi', doubao: '豆包', meta_ai: 'Meta AI', other: '其他 AI' }[pasteNoteAiSource] ?? pasteNoteAiSource}）` : ''}：${new Date().toLocaleDateString('zh-TW')}`,
+                             title: `AI 筆記${pasteNoteAiSource ? `（${{ chatgpt: 'ChatGPT', google_ai: 'Gemini', google_summary: 'Google摘要', claude: 'Claude', perplexity: 'Perplexity', grok: 'Grok', deepseek: 'DeepSeek', kimi: 'Kimi', doubao: '豆包', meta_ai: 'Meta AI', other: '其他 AI' }[pasteNoteAiSource] ?? pasteNoteAiSource}）` : ''}：${new Date().toLocaleDateString('zh-TW')}`,
                              content: pasteNoteText.trim(),
                              aiSource: pasteNoteAiSource ?? undefined,
                              folderName: 'AI 筆記',
@@ -1810,7 +1821,7 @@ ${base}`;
             )}
 
             {/* 分割比例按鈕（只在開啟問答時顯示） */}
-            {showChat && (
+            {showChat && isQuickBtnVisible('showLessonPoints', true) && (
               <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5 flex-shrink-0">
                 {(['7:3', '1:1', '3:7'] as const).map(ratio => (
                   <button
@@ -1857,15 +1868,22 @@ ${base}`;
                 )}
               </>
             )}
+            {isQuickBtnVisible('showLessonPoints', true) && (
             <button
                 className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg transition-colors flex-shrink-0 ml-auto ${
                   showChat ? 'bg-primary text-white' : 'text-primary hover:bg-primary/10 border border-primary/30'
                 }`}
-                onClick={() => { setShowChat(!showChat); if (!showChat) setRightPanelMode('knowledge'); }}
+                onClick={() => {
+                  const next = !showChat;
+                  setShowChat(next);
+                  localStorage.setItem('ibrain_show_chat_panel', String(next));
+                  if (next) setRightPanelMode('knowledge');
+                }}
                 title={showChat ? '關閉知識點' : '開啟知識點'}
               >
                 <span className="font-medium">知識點整理</span>
               </button>
+            )}
           </div>
           {/* 第二排：筆記工具列 */}
           <div className="flex flex-col gap-0 px-3 pb-2 select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none' }}>
@@ -2252,7 +2270,7 @@ ${base}`;
             </div>
           </div>
         </div>
-         <div ref={pdfAreaRef} className="flex-1 overflow-hidden flex flex-col relative" style={{ minHeight: 0 }} onMouseUp={handlePdfMouseUp} onClick={(e) => { if (pdfSelectionPopup && !(e.target as HTMLElement).closest('[data-pdf-popup]')) setPdfSelectionPopup(null); }}>
+         <div ref={pdfAreaRef} className="flex-1 overflow-hidden flex flex-col relative" style={{ minHeight: 0 }} onMouseUp={handlePdfMouseUp} onTouchEnd={handlePdfMouseUp} onClick={(e) => { if (pdfSelectionPopup && !(e.target as HTMLElement).closest('[data-pdf-popup]')) setPdfSelectionPopup(null); }}>
            {/* PDF 框選文字→問 AI popup */}
            {pdfSelectionPopup && (
               <div
@@ -2350,12 +2368,14 @@ ${base}`;
                         top: `${mask.y}%`,
                         width: `${mask.width}%`,
                         height: `${mask.height}%`,
-                        backgroundColor: revealedMasks.has(mask.id) ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.75)',
-                        border: revealedMasks.has(mask.id) ? '2px dashed rgba(100,100,100,0.5)' : '1px solid rgba(0,0,0,0.3)',
+                        backgroundColor: revealedMasks.has(mask.id) ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.95)',
+                        border: revealedMasks.has(mask.id) ? '2px dashed rgba(200,0,0,0.4)' : '2px solid rgba(220,0,0,0.7)',
                         borderRadius: '2px',
-                        cursor: 'pointer',
+                        cursor: revealedMasks.has(mask.id) ? 'default' : 'pointer',
                         transition: 'background-color 0.2s',
                         boxSizing: 'border-box',
+                        // 揭開後設為 none，讓文字選取可以穿透遮罩；未揭開時設為 auto 讓點擊生效
+                        pointerEvents: revealedMasks.has(mask.id) ? 'none' : 'auto',
                       }}
                       onClick={() => {
                         setRevealedMasks(prev => {
@@ -2368,9 +2388,34 @@ ${base}`;
                       title={revealedMasks.has(mask.id) ? '點擊恢復遮住' : '點擊暫時揭開答案'}
                     >
                       {revealedMasks.has(mask.id) && (
-                        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <span style={{ fontSize: '11px', color: '#666', background: 'rgba(255,255,255,0.9)', padding: '0 4px', borderRadius: '3px' }}>點擊恢復</span>
-                        </div>
+                        // 揭開後顯示小按鈕，自身 pointerEvents: auto 讓點擊可收回
+                        <button
+                          style={{
+                            position: 'absolute',
+                            top: '-10px',
+                            left: '50%',
+                            transform: 'translateX(-50%)',
+                            fontSize: '10px',
+                            color: '#fff',
+                            background: 'rgba(200,0,0,0.7)',
+                            padding: '1px 6px',
+                            borderRadius: '3px',
+                            border: 'none',
+                            cursor: 'pointer',
+                            pointerEvents: 'auto',
+                            whiteSpace: 'nowrap',
+                            zIndex: 2,
+                          }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setRevealedMasks(prev => {
+                              const next = new Set(prev);
+                              next.delete(mask.id);
+                              return next;
+                            });
+                          }}
+                          title="收回遮罩"
+                        >▲ 收回</button>
                       )}
                       {/* 選項字母標籤（遇到遮罩模式時顯示） */}
                       {isMaskMode && (
@@ -2631,8 +2676,8 @@ ${base}`;
         </div>
       )}
 
-      {/* 右側面板（知識點 / AI 問答） */}
-      {showChat && (
+      {/* 右側面板（知識點 / AI 問答）：showLessonPoints 關閉時完全不顯示 */}
+      {showChat && isQuickBtnVisible('showLessonPoints', true) && (
         <>
           <div className="border-l border-border flex flex-col bg-background" style={{ flex: chatFlex, minWidth: 0, minHeight: 0 }}>
             {/* 面板標頭：tab 切換 */}
@@ -2669,7 +2714,7 @@ ${base}`;
                   )}
                   <button
                     className="text-[10px] text-muted-foreground hover:text-foreground ml-1"
-                    onClick={() => setShowChat(false)}
+                    onClick={() => { setShowChat(false); localStorage.setItem('ibrain_show_chat_panel', 'false'); }}
                     title="關閉面板"
                   >✕</button>
                 </div>

@@ -53,6 +53,7 @@ import DrawingCanvas from "@/components/DrawingCanvas";
 import html2canvas from "html2canvas";
 import { Streamdown } from "streamdown";
 import { RichTextRenderer } from "@/components/RichTextRenderer";
+import { ExternalAIButtons } from "@/components/ExternalAIButtons";
 
 type SubView = "books" | "sessions" | "practice" | "wrong-answers" | "timed-setup" | "timed-practice";
 
@@ -893,6 +894,8 @@ function QuestionCard({
 }) {
   const record = question.myRecord;
   const hasAnswered = !!record;
+  const [showAiPopup, setShowAiPopup] = useState(false);
+  const [aiPopupText, setAiPopupText] = useState('');
   // 申論題作答模式：text | drawing | photo
   // 申論題：文字為主，可附加繪圖/拍照輔助
   const [showDrawingCanvas, setShowDrawingCanvas] = useState(false);
@@ -1242,7 +1245,7 @@ function QuestionCard({
               <p className="text-xs font-medium text-amber-700 dark:text-amber-400 mb-1 flex items-center gap-1">
                 <BookOpen className="w-3 h-3" />解析
               </p>
-              <div className="text-sm text-foreground">
+              <div className="text-sm text-foreground leading-relaxed [&_*]:text-sm [&_p]:my-0.5">
                 <RichTextRenderer content={displayResult.explanation} />
               </div>
             </div>
@@ -1289,37 +1292,27 @@ function QuestionCard({
           {isSavingNote ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Bookmark className="w-4 h-4 mr-1" />}
           收藏筆記
         </Button>
-        {onAskAI && (() => {
-          // 申論題：必須先作答才能解鎖；選擇題：必須顯示答案後才能解鎖
-          const essayLocked = question.questionType === "essay" && !hasAnswered;
-          const mcLocked = question.questionType === "multiple_choice" && !showAnswer && !hasAnswered;
-          const isLocked = essayLocked || mcLocked;
-          const lockTip = essayLocked ? "請先作答，再使用智能詳解" : mcLocked ? "請先作答或查看答案，再使用智能詳解" : "";
-          return (
-            <div className="flex-1 relative group">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={isLocked ? undefined : onAskAI}
-                disabled={aiExplaining || isLocked}
-                className={`w-full ${
-                  isLocked
-                    ? "text-muted-foreground border-border opacity-50 cursor-not-allowed"
-                    : "text-blue-600 border-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/20"
-                }`}
-              >
-                {aiExplaining ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Sparkles className="w-4 h-4 mr-1" />}
-                {aiExplaining ? "AI 詳解中..." : isLocked ? "智能詳解（鎖定）" : "智能詳解"}
-              </Button>
-              {isLocked && lockTip && (
-                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 bg-gray-800 text-white text-xs rounded whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none z-10 transition-opacity">
-                  {lockTip}
-                  <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-gray-800" />
-                </div>
-              )}
-            </div>
-          );
-        })()}
+        {/* 問 AI 按鈕 */}
+        <div className="flex-1">
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full text-blue-600 border-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/20"
+            onClick={() => {
+              // 組合純文字題目 + 選項
+              const plainText = (question.questionText ?? '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+              const optionsText = ['A','B','C','D'].map((o: string) => {
+                const t = (question[`option${o}`] ?? '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
+                return t ? `(${o})${t}` : null;
+              }).filter(Boolean).join('  ');
+              const fullText = [plainText, optionsText].filter(Boolean).join('\n');
+              setAiPopupText(fullText);
+              setShowAiPopup(prev => !prev);
+            }}
+          >
+            🤖 問 AI
+          </Button>
+        </div>
       </div>
       {/* 上下一題按鈕 */}
       <div className="flex items-center justify-between gap-2 pt-1">
@@ -1342,6 +1335,41 @@ function QuestionCard({
           下一題<ChevronRight className="w-4 h-4" />
         </Button>
       </div>
+
+      {/* 問 AI 彈出框（可編輯題目文字） */}
+      {showAiPopup && (
+        <div className="bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-xl p-3 space-y-2">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-semibold text-blue-700 dark:text-blue-300">🤖 問 AI — 可修改待發送內容：</p>
+            <button className="text-xs text-muted-foreground hover:text-foreground px-1" onClick={() => setShowAiPopup(false)}>✕</button>
+          </div>
+          <textarea
+            className="w-full text-xs border border-blue-200 dark:border-blue-700 rounded-lg p-2 bg-white dark:bg-blue-950/50 text-foreground resize-none focus:outline-none focus:ring-1 focus:ring-blue-400"
+            rows={5}
+            value={aiPopupText}
+            onChange={e => setAiPopupText(e.target.value)}
+          />
+          <div className="flex items-center gap-2">
+            <button
+              className="text-xs px-2 py-1 rounded border border-blue-300 text-blue-600 hover:bg-blue-100 dark:hover:bg-blue-900/40 whitespace-nowrap"
+              onClick={() => {
+                navigator.clipboard.writeText(aiPopupText).catch(() => {
+                  const ta = document.createElement('textarea');
+                  ta.value = aiPopupText;
+                  document.body.appendChild(ta);
+                  ta.select();
+                  document.execCommand('copy');
+                  document.body.removeChild(ta);
+                });
+                toast.success('已複製！');
+              }}
+            >📋 複製</button>
+            <div className="flex-1">
+              <ExternalAIButtons prompt={aiPopupText} layout="row" size="xs" />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* AI 詳解內容：按「智能詳解」後直接顯示在卡片下方 */}
       {(aiExplaining || aiExplanation) && (hasAnswered || showAnswer) && (
