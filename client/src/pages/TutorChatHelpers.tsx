@@ -912,13 +912,21 @@ export function OcrConfirmDialog({
 }
 
 // ─── 知識點 Tab ────────────────────────────────────────────────────────────────────────────────
-export function LessonPointsTab({ bookId, subjectName, onAskAI }: { bookId: number; subjectName?: string; onAskAI: (q: string) => void }) {
+export function LessonPointsTab({ bookId, subjectName, onAskAI, chapterId }: { bookId: number; subjectName?: string; onAskAI: (q: string) => void; chapterId?: number }) {
   const { data: groups, isLoading } = trpc.tutorChat.getLessonPointsByBook.useQuery(
     { bookId },
     { enabled: !!bookId, staleTime: 5 * 60 * 1000 }
   );
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [openChapters, setOpenChapters] = useState<Record<string, boolean>>({});
+
+  // 當 chapterId 改變時，自動展開對應章節
+  useEffect(() => {
+    if (chapterId != null) {
+      setOpenChapters({ [String(chapterId)]: true });
+      setExpandedId(null);
+    }
+  }, [chapterId]);
   const [searchKeyword, setSearchKeyword] = useState('');
   const [fontSize, setFontSize] = useState(14); // px
   const saveMutation = trpc.savedNotes.save.useMutation();
@@ -1021,10 +1029,6 @@ export function LessonPointsTab({ bookId, subjectName, onAskAI }: { bookId: numb
                   <p>{lp.explanation}</p>
                   {lp.hint && <p className="mt-2 text-xs text-muted-foreground italic">💡 {lp.hint}</p>}
                   <div className="mt-2 flex items-center gap-3">
-                    <button
-                      className="text-xs text-primary hover:underline"
-                      onClick={() => onAskAI(lp.question)}
-                    >🤔 進一步請教 AI</button>
                     {!savedIds.has(lp.id) && (
                       <button
                         className="text-xs text-muted-foreground hover:text-primary hover:underline"
@@ -1039,10 +1043,22 @@ export function LessonPointsTab({ bookId, subjectName, onAskAI }: { bookId: numb
         </div>
       )}
 
+      {/* 當前章節提示 */}
+      {chapterId != null && !searchKeyword && (() => {
+        const currentGroup = groups?.find(g => g.chapterId === chapterId);
+        return currentGroup ? (
+          <div className="text-xs text-primary bg-primary/10 border border-primary/20 rounded-lg px-3 py-2">
+            📖 目前章節：<span className="font-medium">{currentGroup.chapterTitle}</span>
+          </div>
+        ) : null;
+      })()}
+
       <p className="text-xs text-muted-foreground">
         {searchKeyword
           ? `搜尋「${searchKeyword}」：找到 ${filteredGroups.reduce((s, g) => s + g.points.length, 0)} 個知識點`
-          : `共 ${totalCount} 個知識點，預設摺疊，點擊章節展開`
+          : chapterId != null
+            ? `共 ${totalCount} 個知識點，已展開目前章節`
+            : `共 ${totalCount} 個知識點，預設摺疊，點擊章節展開`
         }
       </p>
 
@@ -1094,10 +1110,6 @@ export function LessonPointsTab({ bookId, subjectName, onAskAI }: { bookId: numb
                         <p>{lp.explanation}</p>
                         {lp.hint && <p className="mt-2 text-xs text-muted-foreground italic">💡 {lp.hint}</p>}
                         <div className="mt-2 flex items-center gap-3">
-                          <button
-                            className="text-xs text-primary hover:underline"
-                            onClick={() => onAskAI(lp.question)}
-                          >🤔 進一步請教 AI</button>
                           {!savedIds.has(lp.id) && (
                             <button
                               className="text-xs text-muted-foreground hover:text-primary hover:underline"

@@ -31,7 +31,7 @@ import { cleanMarkdown, cleanMarkdownOption } from "../../../shared/cleanMarkdow
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { ExternalAIButtons } from "@/components/ExternalAIButtons";
 import type { Source, Message } from "./TutorChatTypes";
-import { ExpandableSourceCard, QuizCardGroup, QuizCard, SourceBadge, MessageBubble, OcrConfirmDialog } from "./TutorChatHelpers";
+import { ExpandableSourceCard, QuizCardGroup, QuizCard, SourceBadge, MessageBubble, OcrConfirmDialog, LessonPointsTab } from "./TutorChatHelpers";
 
 export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutChapter, fontSize = 14, externalMessages, onMessagesChange, externalSessionId, onSessionIdChange, subjectId, externalJumpPage, onJumpConsumed, onSwitchToSolveTab }: {
   bookId: number;
@@ -66,6 +66,8 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [showSidebar, setShowSidebar] = useState(true);
   // 電腦版預設開啟 AI 問答面板，iPad/觸控裝置預設關閉
   const [showChat, setShowChat] = useState(() => !('ontouchstart' in window || navigator.maxTouchPoints > 1));
+  // 右側面板模式：'knowledge'（知識點）| 'chat'（AI 問答）
+  const [rightPanelMode, setRightPanelMode] = useState<'knowledge' | 'chat'>('knowledge');
   // 比例模式: '1:1' | '3:7' | '7:3'
   const [splitRatio, setSplitRatio] = useState<'1:1' | '3:7' | '7:3'>('1:1');
   // 若父層傳入外部 messages，使用外部（切換 Tab 不清空）；否則退回本地 state
@@ -1549,11 +1551,11 @@ ${base}`;
 
       {/* 中間 PDF 區 */}
       <div className="flex flex-col overflow-hidden" style={{
-        flex: (!aiChatPanelEnabled || !showChat) ? 1 : pdfFlex,
+        flex: !showChat ? 1 : pdfFlex,
         minWidth: 0,
         minHeight: 0,
-        maxWidth: (!aiChatPanelEnabled || !showChat) ? '960px' : undefined,
-        margin: (!aiChatPanelEnabled || !showChat) ? '0 auto' : undefined,
+        maxWidth: !showChat ? '960px' : undefined,
+        margin: !showChat ? '0 auto' : undefined,
       }}>
         {/* 工具列：兩排設計，PAD 友善 */}
         <div className="flex flex-col border-b border-border bg-background flex-shrink-0 select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}>
@@ -1855,17 +1857,15 @@ ${base}`;
                 )}
               </>
             )}
-            {aiChatPanelEnabled && (
-              <button
+            <button
                 className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg transition-colors flex-shrink-0 ml-auto ${
                   showChat ? 'bg-primary text-white' : 'text-primary hover:bg-primary/10 border border-primary/30'
                 }`}
-                onClick={() => setShowChat(!showChat)}
-                title={showChat ? '關閉 AI 問答' : '開啟 AI 問答'}
+                onClick={() => { setShowChat(!showChat); if (!showChat) setRightPanelMode('knowledge'); }}
+                title={showChat ? '關閉知識點' : '開啟知識點'}
               >
                 <span className="font-medium">知識點整理</span>
               </button>
-            )}
           </div>
           {/* 第二排：筆記工具列 */}
           <div className="flex flex-col gap-0 px-3 pb-2 select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none' }}>
@@ -2631,43 +2631,86 @@ ${base}`;
         </div>
       )}
 
-      {/* 右側 AI 問答面板 */}
-      {aiChatPanelEnabled && showChat && (
+      {/* 右側面板（知識點 / AI 問答） */}
+      {showChat && (
         <>
           <div className="border-l border-border flex flex-col bg-background" style={{ flex: chatFlex, minWidth: 0, minHeight: 0 }}>
-            {/* 問答標頭 */}
+            {/* 面板標頭：tab 切換 */}
             <div className="px-3 py-2 border-b border-border bg-muted/30 flex-shrink-0">
-              <div className="flex items-center gap-2">
-                <Bot className="w-4 h-4 text-primary" />
-                <span className="text-xs font-semibold text-foreground">AI 問答</span>
+              <div className="flex items-center gap-1">
+                {/* tab 切換 */}
+                <button
+                  className={`text-xs px-2.5 py-1 rounded-lg font-medium transition-colors ${
+                    rightPanelMode === 'knowledge' ? 'bg-primary text-white' : 'text-muted-foreground hover:bg-muted'
+                  }`}
+                  onClick={() => setRightPanelMode('knowledge')}
+                >📚 知識點</button>
+                {aiChatPanelEnabled && (
+                  <button
+                    className={`text-xs px-2.5 py-1 rounded-lg font-medium transition-colors ${
+                      rightPanelMode === 'chat' ? 'bg-primary text-white' : 'text-muted-foreground hover:bg-muted'
+                    }`}
+                    onClick={() => setRightPanelMode('chat')}
+                  >🤖 AI 問答</button>
+                )}
                 {selectedChapterTitle && (
-                  <span className="text-[10px] px-1.5 py-0.5 bg-primary/10 text-primary rounded-full truncate max-w-[100px]" title={selectedChapterTitle}>{selectedChapterTitle}</span>
+                  <span className="text-[10px] px-1.5 py-0.5 bg-primary/10 text-primary rounded-full truncate max-w-[80px] ml-1" title={selectedChapterTitle}>{selectedChapterTitle}</span>
                 )}
                 <div className="ml-auto flex items-center gap-1">
-                  <span className="text-[10px] text-muted-foreground">第 {currentPage} 頁</span>
+                  {rightPanelMode === 'chat' && (
+                    <>
+                      <button onClick={() => handleFontSizeChange(-1)} disabled={localFontSize <= 12} className="text-[10px] px-1 py-0.5 rounded hover:bg-muted disabled:opacity-30 text-muted-foreground hover:text-foreground" title="縮小字體">A-</button>
+                      <span className="text-[10px] text-muted-foreground w-4 text-center">{localFontSize}</span>
+                      <button onClick={() => handleFontSizeChange(1)} disabled={localFontSize >= 18} className="text-[10px] px-1 py-0.5 rounded hover:bg-muted disabled:opacity-30 text-muted-foreground hover:text-foreground" title="放大字體">A+</button>
+                      {chatMessages.length > 0 && (
+                        <button className="text-[10px] text-muted-foreground hover:text-destructive ml-1" onClick={() => { setChatMessages([]); setChatSessionId(undefined); }}>清空</button>
+                      )}
+                    </>
+                  )}
                   <button
-                    onClick={() => handleFontSizeChange(-1)}
-                    disabled={localFontSize <= 12}
-                    className="text-[10px] px-1 py-0.5 rounded hover:bg-muted disabled:opacity-30 text-muted-foreground hover:text-foreground"
-                    title="縮小字體"
-                  >A-</button>
-                  <span className="text-[10px] text-muted-foreground w-4 text-center">{localFontSize}</span>
-                  <button
-                    onClick={() => handleFontSizeChange(1)}
-                    disabled={localFontSize >= 18}
-                    className="text-[10px] px-1 py-0.5 rounded hover:bg-muted disabled:opacity-30 text-muted-foreground hover:text-foreground"
-                    title="放大字體"
-                  >A+</button>
+                    className="text-[10px] text-muted-foreground hover:text-foreground ml-1"
+                    onClick={() => setShowChat(false)}
+                    title="關閉面板"
+                  >✕</button>
                 </div>
-                {chatMessages.length > 0 && (
-                  <button className="text-[10px] text-muted-foreground hover:text-destructive" onClick={() => { setChatMessages([]); setChatSessionId(undefined); }}>清空</button>
-                )}
               </div>
-              {!selectedChapterTitle && (
+              {rightPanelMode === 'chat' && !selectedChapterTitle && (
                 <p className="text-[10px] text-muted-foreground mt-1">點擊左側章節可限定提問範圍</p>
               )}
             </div>
 
+            {/* 知識點模式 */}
+            {rightPanelMode === 'knowledge' && (
+              <div className="flex-1 overflow-y-auto">
+                <LessonPointsTab
+                  bookId={bookId}
+                  chapterId={selectedChapterId ?? undefined}
+                  subjectName={(selectedBook as any)?.title}
+                  onAskAI={(q) => {
+                    if (aiChatPanelEnabled) {
+                      setRightPanelMode('chat');
+                      setChatInput(q);
+                      setTimeout(() => {
+                        if (!q.trim() || isAskingRef.current) return;
+                        isAskingRef.current = true;
+                        setChatMessages(prev => [...prev,
+                          { role: 'user', content: q, createdAt: Date.now() },
+                          { role: 'assistant', content: '__loading__', createdAt: Date.now() }
+                        ]);
+                        setChatInput('');
+                        setIsAsking(true);
+                        const history = chatMessages.filter(m => m.content !== '__loading__').slice(-6).map(m => ({ role: m.role, content: m.content }));
+                        splitAskMutation.mutate({ bookId, question: q, sessionId: chatSessionId, history, chapterId: selectedChapterId, currentPage });
+                      }, 100);
+                    }
+                  }}
+                />
+              </div>
+            )}
+
+            {/* AI 問答模式 */}
+            {rightPanelMode === 'chat' && (
+            <>
             {/* 訊息區 */}
             <div className="flex-1 overflow-y-auto p-3 space-y-3" style={{ fontSize: `${localFontSize}px` }}>
               {chatMessages.length === 0 && (
@@ -3432,6 +3475,8 @@ ${base}`;
                 </button>
               </div>
             </div>
+            </>
+            )}
           </div>
         </>
       )}

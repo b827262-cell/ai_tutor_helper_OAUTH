@@ -690,8 +690,8 @@ export default function AdminFeatureToggles() {
                 </div>
                 <p className="text-sm text-muted-foreground">
                   {aiChatPanelEnabled
-                    ? '學生在智能書本頁面可以看到右側「問 AI」按鈕和 AI 問答面板。'
-                    : '已關閉 AI 問答面板，學生看不到「問 AI」按鈕，PDF 頁面將自動置中顯示。'}
+                    ? '學生在智能書本右側面板可以使用「🤖 AI 問答」tab，輸入問題與 AI 對話。'
+                    : '已關閉 AI 問答對話框，學生只能查看知識點，無法輸入問題與 AI 對話。'}
                 </p>
               </div>
             </div>
