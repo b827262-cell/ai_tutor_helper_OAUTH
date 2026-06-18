@@ -1186,7 +1186,22 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
         )}
           </>
         )}
-        {/* ④ 備課設計 */}
+        {/* 🧠 重新生成知識點 */}
+        <Button
+          variant="outline"
+          size="sm"
+          className="text-amber-700 border-amber-300 bg-amber-50 hover:bg-amber-100 hover:text-amber-800 font-semibold"
+          onClick={() => setShowRegenLessonDialog(true)}
+          disabled={batchRegenLessonPoints.isPending}
+          title="清除舊知識點，重新用改良後的 prompt 生成概念理解型知識點"
+        >
+          {batchRegenLessonPoints.isPending ? (
+            <><Loader2 className="w-4 h-4 mr-1 animate-spin" />生成中...</>
+          ) : (
+            <><Sparkles className="w-4 h-4 mr-1" />🧠 重新生成知識點</>
+          )}
+        </Button>
+        {/* ⑤ 備課設計 */}
         <a
           href={`/admin/smart-book-unit-qa/${bookId}?from=bookEditor`}
           className="inline-flex items-center gap-1 px-3 py-1.5 text-sm border border-green-200 text-green-700 rounded-md hover:bg-green-50 transition-colors font-medium"
@@ -1194,6 +1209,67 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
           <span className="mr-1 font-bold text-green-500">④</span><BookOpenCheck className="w-4 h-4" />備課設計
         </a>
       </div>
+      {/* 🧠 重新生成知識點 Dialog */}
+      {showRegenLessonDialog && (
+        <Dialog open onOpenChange={(open) => { if (!open && !batchRegenLessonPoints.isPending) setShowRegenLessonDialog(false); }}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-amber-600" />
+                重新生成全書知識點
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-2">
+              <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-sm text-amber-800">
+                ⚠️ 此操作會清除全書所有舊知識點，重新用「概念理解型」 prompt 生成，不再出計算題。
+              </div>
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="regenAutoCount"
+                    checked={regenLessonAutoCount}
+                    onChange={(e) => setRegenLessonAutoCount(e.target.checked)}
+                    className="rounded"
+                  />
+                  <label htmlFor="regenAutoCount" className="text-sm">自動依頁數決定題數（每頁約 2~3 題）</label>
+                </div>
+                {!regenLessonAutoCount && (
+                  <div className="flex items-center gap-2">
+                    <label className="text-sm w-28">每章生成題數：</label>
+                    <input
+                      type="number"
+                      min={3}
+                      max={20}
+                      value={regenLessonCount}
+                      onChange={(e) => setRegenLessonCount(Number(e.target.value))}
+                      className="w-20 border rounded px-2 py-1 text-sm"
+                    />
+                    <span className="text-sm text-gray-500">題（建議 5~10）</span>
+                  </div>
+                )}
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" size="sm" onClick={() => setShowRegenLessonDialog(false)} disabled={batchRegenLessonPoints.isPending}>取消</Button>
+              <Button
+                size="sm"
+                className="bg-amber-600 hover:bg-amber-700 text-white"
+                disabled={batchRegenLessonPoints.isPending}
+                onClick={() => batchRegenLessonPoints.mutate({
+                  bookId,
+                  count: regenLessonCount,
+                  autoCount: regenLessonAutoCount,
+                  replaceExisting: true,
+                  skipExisting: false,
+                })}
+              >
+                {batchRegenLessonPoints.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />生成中...</> : '確認重新生成'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
       {/* 一鍵全書流程 Dialog */}
       {showPipelineDialog && (
         <Dialog open onOpenChange={(open) => {
