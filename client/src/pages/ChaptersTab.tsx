@@ -2508,13 +2508,57 @@ ${base}`;
                 const img = new Image();
                 img.src = fullDataUrl;
                 await new Promise(resolve => { img.onload = resolve; });
+
+                // 找到 PDF canvas 在螢幕上的實際位置
+                const container = pdfAreaRef.current;
+                const pdfCanvas = container?.querySelector('canvas:not([style*="position: absolute"])') as HTMLCanvasElement | null
+                  ?? container?.querySelectorAll('canvas')[0] as HTMLCanvasElement | null;
+
+                let cropX: number, cropY: number, cropW: number, cropH: number;
+
+                if (pdfCanvas && container) {
+                  // 用 PDF canvas 的螢幕位置和容器位置來換算座標
+                  const canvasRect = pdfCanvas.getBoundingClientRect();
+                  const containerRect = container.getBoundingClientRect();
+
+                  // selRect 是相對於容器的百分比，轉成螢幕像素座標
+                  const selScreenX = containerRect.left + (selRect.x / 100) * containerRect.width;
+                  const selScreenY = containerRect.top + (selRect.y / 100) * containerRect.height;
+                  const selScreenW = (selRect.width / 100) * containerRect.width;
+                  const selScreenH = (selRect.height / 100) * containerRect.height;
+
+                  // 轉成相對於 PDF canvas 螢幕位置的百分比
+                  const relX = (selScreenX - canvasRect.left) / canvasRect.width;
+                  const relY = (selScreenY - canvasRect.top) / canvasRect.height;
+                  const relW = selScreenW / canvasRect.width;
+                  const relH = selScreenH / canvasRect.height;
+
+                  // 映射到 canvas 實際像素座標
+                  cropX = Math.round(relX * img.width);
+                  cropY = Math.round(relY * img.height);
+                  cropW = Math.round(relW * img.width);
+                  cropH = Math.round(relH * img.height);
+                } else {
+                  // fallback：直接用容器百分比
+                  cropX = Math.round(img.width * selRect.x / 100);
+                  cropY = Math.round(img.height * selRect.y / 100);
+                  cropW = Math.round(img.width * selRect.width / 100);
+                  cropH = Math.round(img.height * selRect.height / 100);
+                }
+
+                // 防止超出圖片範圍
+                cropX = Math.max(0, Math.min(cropX, img.width - 1));
+                cropY = Math.max(0, Math.min(cropY, img.height - 1));
+                cropW = Math.max(1, Math.min(cropW, img.width - cropX));
+                cropH = Math.max(1, Math.min(cropH, img.height - cropY));
+
                 const cropCanvas = document.createElement('canvas');
-                const cw = Math.round(img.width * selRect.width / 100);
-                const ch = Math.round(img.height * selRect.height / 100);
-                cropCanvas.width = Math.max(1, cw);
-                cropCanvas.height = Math.max(1, ch);
+                cropCanvas.width = cropW;
+                cropCanvas.height = cropH;
                 const ctx = cropCanvas.getContext('2d')!;
-                ctx.drawImage(img, Math.round(img.width * selRect.x / 100), Math.round(img.height * selRect.y / 100), cw, ch, 0, 0, cw, ch);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, cropW, cropH);
+                ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
                 const croppedDataUrl = cropCanvas.toDataURL('image/png');
                 ocrImageMutation.mutate({ imageBase64: croppedDataUrl }, {
                   onSuccess: (data) => { setEditedPageText(data.text); setIsOcrLoading(false); },
