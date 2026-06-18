@@ -1345,6 +1345,8 @@ export const tutorPublicRouter = router({
           .replace(/&nbsp;/g, ' ')
           .replace(/&quot;/g, '"')
           .replace(/&#39;/g, "'");
+        // 移除 # Page N 標記（MD 分頁標記，不需要顯示給學生）
+        cleaned = cleaned.replace(/^#\s*Page\s*\d+\s*$/gim, '');
         // 清理多餘空白行（超過 2 行空白改成 2 行）
         cleaned = cleaned.replace(/\n{3,}/g, '\n\n');
         // 清理行尾多餘 tab
