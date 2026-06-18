@@ -1347,6 +1347,41 @@ export const tutorPublicRouter = router({
           .replace(/&#39;/g, "'");
         // 移除 # Page N 標記（MD 分頁標記，不需要顯示給學生）
         cleaned = cleaned.replace(/^#\s*Page\s*\d+\s*$/gim, '');
+        // 清洗 LaTeX 數學公式：移除 $$ ... $$ 區塊中的 LaTeX 指令，保留可讀數字和文字
+        // 移除 \begin{...} ... \end{...} 環境
+        cleaned = cleaned.replace(/\\begin\{[^}]*\}[\s\S]*?\\end\{[^}]*\}/g, (match) => {
+          // 保留數字、中文、基本運算符號和空格
+          return match
+            .replace(/\\text\{([^}]*)\}/g, '$1')
+            .replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '($1)/($2)')
+            .replace(/\\times/g, '×')
+            .replace(/\\div/g, '÷')
+            .replace(/\\pm/g, '±')
+            .replace(/\\approx/g, '≈')
+            .replace(/\\leq/g, '≤')
+            .replace(/\\geq/g, '≥')
+            .replace(/\\neq/g, '≠')
+            .replace(/\\[a-zA-Z]+/g, '')
+            .replace(/[{}\\&]/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        });
+        // 移除 $$ ... $$ 區塊
+        cleaned = cleaned.replace(/\$\$[\s\S]*?\$\$/g, (match) => {
+          return match
+            .replace(/\$\$/g, '')
+            .replace(/\\text\{([^}]*)\}/g, '$1')
+            .replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '($1)/($2)')
+            .replace(/\\times/g, '×')
+            .replace(/\\div/g, '÷')
+            .replace(/\\pm/g, '±')
+            .replace(/\\[a-zA-Z]+/g, '')
+            .replace(/[{}\\&]/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        });
+        // 移除行內 $ ... $ 公式（保留內容）
+        cleaned = cleaned.replace(/\$([^$\n]+)\$/g, '$1');
         // 清理多餘空白行（超過 2 行空白改成 2 行）
         cleaned = cleaned.replace(/\n{3,}/g, '\n\n');
         // 清理行尾多餘 tab

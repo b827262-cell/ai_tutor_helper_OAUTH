@@ -33,6 +33,7 @@ import { ExternalAIButtons } from "@/components/ExternalAIButtons";
 import { EXTERNAL_AIS } from "@/lib/externalAIs";
 import type { Source, Message } from "./TutorChatTypes";
 import { ExpandableSourceCard, QuizCardGroup, QuizCard, SourceBadge, MessageBubble, OcrConfirmDialog, LessonPointsTab, PasteNoteTabPanel } from "./TutorChatHelpers";
+import OcrSelectionBox from "@/components/OcrSelectionBox";
 
 export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutChapter, fontSize = 14, externalMessages, onMessagesChange, externalSessionId, onSessionIdChange, subjectId, externalJumpPage, onJumpConsumed, onSwitchToSolveTab }: {
   bookId: number;
@@ -176,6 +177,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [isOcrMode, setIsOcrMode] = useState(false); // 是否進入 OCR 框選截圖模式
   const [isOcrLoading, setIsOcrLoading] = useState(false); // OCR 辨識中
   const pdfViewportCaptureFnRef = React.useRef<(() => string | null) | null>(null); // PdfViewer 暴露的整頁截圖函數
+  const [ocrBoxSize, setOcrBoxSize] = useState({ width: 0, height: 0 }); // OcrSelectionBox 容器尺寸
   const [pageMasks, setPageMasks] = useState<Record<number, Array<{id: string; x: number; y: number; width: number; height: number}>>>({}); // 每頁的遮罩列表
   const [revealedMasks, setRevealedMasks] = useState<Set<string>>(new Set()); // 暫時揭開的遮罩 id
   // maskDrawingRef 和 pdfContainerRef 已移至 PdfViewer 內部的 MaskOverlayLayer 處理
@@ -1149,6 +1151,19 @@ ${base}`;
   const [chatOcrLoading, setChatOcrLoading] = useState(false); // OCR 辨識中
   const chatTextareaRef = useRef<HTMLTextAreaElement>(null);
   const pdfAreaRef = useRef<HTMLDivElement>(null);
+  // 用 ResizeObserver 追蹤 pdfAreaRef 容器尺寸，確保 OcrSelectionBox 拿到正確寬高
+  React.useEffect(() => {
+    const el = pdfAreaRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        setOcrBoxSize({ width: entry.contentRect.width, height: entry.contentRect.height });
+      }
+    });
+    ro.observe(el);
+    setOcrBoxSize({ width: el.clientWidth, height: el.clientHeight });
+    return () => ro.disconnect();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // PDF 框選文字→問 AI popup
   const [pdfSelectionPopup, setPdfSelectionPopup] = useState<{ x: number; y: number; text: string } | null>(null);
   // 貼回筆記：展開輸入框
@@ -2336,7 +2351,7 @@ ${base}`;
             onCaptureReady={(fn) => { pdfCanvasCaptureFnRef.current = fn; }}
             onViewportCaptureReady={(fn) => { pdfViewportCaptureFnRef.current = fn; }}
             onDrawingCaptureReady={(fn) => { drawingCaptureFnRef.current = fn; }}
-            isMaskMode={(isMaskMode && isTabVisible('enable_answer_mask')) || isOcrMode}
+            isMaskMode={isMaskMode && isTabVisible('enable_answer_mask')}
             onMaskDrawn={async (rect) => {
               // OCR 框選截圖模式
               if (isOcrMode) {
@@ -2476,13 +2491,39 @@ ${base}`;
 
           {/* 底部浮動「查看筆記」按鈕已移除，改由頂部工具列統一處理 */}
 
-          {/* OCR 框選模式提示橫幅 */}
-          {isOcrMode && (
-            <div className="absolute inset-x-0 top-0 z-[25] flex items-center justify-center gap-2 bg-orange-500/90 text-white text-xs py-1.5 pointer-events-none">
-              <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5" /></svg>
-              <span>請拖拉框選要辨識的區域，放開後自動 OCR 辨識文字</span>
-            </div>
-          )}
+          {/* OCR 四角拖拉選取框 */}
+          <OcrSelectionBox
+            visible={isOcrMode}
+            containerWidth={ocrBoxSize.width}
+            containerHeight={ocrBoxSize.height}
+            onConfirm={async (selRect) => {
+              setIsOcrMode(false);
+              setIsOcrLoading(true);
+              setShowPageTextDialog(true);
+              setPageTextNextPageAdded(false);
+              setEditedPageText('');
+              const fullDataUrl = pdfViewportCaptureFnRef.current?.();
+              if (!fullDataUrl) { setIsOcrLoading(false); toast.error('截圖失敗，請重試'); return; }
+              try {
+                const img = new Image();
+                img.src = fullDataUrl;
+                await new Promise(resolve => { img.onload = resolve; });
+                const cropCanvas = document.createElement('canvas');
+                const cw = Math.round(img.width * selRect.width / 100);
+                const ch = Math.round(img.height * selRect.height / 100);
+                cropCanvas.width = Math.max(1, cw);
+                cropCanvas.height = Math.max(1, ch);
+                const ctx = cropCanvas.getContext('2d')!;
+                ctx.drawImage(img, Math.round(img.width * selRect.x / 100), Math.round(img.height * selRect.y / 100), cw, ch, 0, 0, cw, ch);
+                const croppedDataUrl = cropCanvas.toDataURL('image/png');
+                ocrImageMutation.mutate({ imageBase64: croppedDataUrl }, {
+                  onSuccess: (data) => { setEditedPageText(data.text); setIsOcrLoading(false); },
+                  onError: () => { setIsOcrLoading(false); toast.error('OCR 辨識失敗，請重試'); },
+                });
+              } catch { setIsOcrLoading(false); toast.error('截圖處理失敗'); }
+            }}
+            onCancel={() => setIsOcrMode(false)}
+          />
         </div>
       </div>
 
