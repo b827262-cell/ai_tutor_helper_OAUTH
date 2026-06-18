@@ -2424,11 +2424,11 @@ ${base}`;
                         backgroundColor: revealedMasks.has(mask.id) ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.95)',
                         border: revealedMasks.has(mask.id) ? '2px dashed rgba(200,0,0,0.4)' : '2px solid rgba(220,0,0,0.7)',
                         borderRadius: '2px',
-                        cursor: revealedMasks.has(mask.id) ? 'default' : 'pointer',
+                        cursor: 'pointer',
                         transition: 'background-color 0.2s',
                         boxSizing: 'border-box',
-                        // 揭開後設為 none，讓文字選取可以穿透遮罩；未揭開時設為 auto 讓點擊生效
-                        pointerEvents: revealedMasks.has(mask.id) ? 'none' : 'auto',
+                        // 永遠 auto：點擊切換揭開/收回
+                        pointerEvents: 'auto',
                       }}
                       onClick={() => {
                         setRevealedMasks(prev => {
@@ -2438,7 +2438,7 @@ ${base}`;
                           return next;
                         });
                       }}
-                      title={revealedMasks.has(mask.id) ? '點擊恢復遮住' : '點擊暫時揭開答案'}
+                      title={revealedMasks.has(mask.id) ? '點擊收回遮住' : '點擊暫時揭開答案'}
                     >
                       {revealedMasks.has(mask.id) && (
                         // 揭開後顯示小按鈕，自身 pointerEvents: auto 讓點擊可收回
@@ -2599,8 +2599,40 @@ ${base}`;
             onConfirm={(selRect) => {
               setIsMaskBoxMode(false);
               if (!isTabVisible('enable_answer_mask')) return;
-              // 將選取框座標轉成遮罩，直接用容器百分比（遮罩就是覆蓋在容器上）
-              const newMask = { id: `mask_${Date.now()}_${Math.random().toString(36).slice(2)}`, ...selRect };
+
+              // 需要將 OcrSelectionBox 的座標（相對於 pdfAreaRef 容器百分比）
+              // 換算成相對於 PDF canvas 的百分比（MaskOverlayLayer 的座標系）
+              const container = pdfAreaRef.current;
+              const pdfCanvas = container?.querySelector('canvas:not([style*="position: absolute"])') as HTMLCanvasElement | null
+                ?? container?.querySelectorAll('canvas')[0] as HTMLCanvasElement | null;
+
+              let maskRect = selRect;
+
+              if (pdfCanvas && container) {
+                const canvasRect = pdfCanvas.getBoundingClientRect();
+                const containerRect = container.getBoundingClientRect();
+
+                // selRect 是相對於容器的百分比，轉成螢幕像素座標
+                const selScreenX = containerRect.left + (selRect.x / 100) * containerRect.width;
+                const selScreenY = containerRect.top + (selRect.y / 100) * containerRect.height;
+                const selScreenW = (selRect.width / 100) * containerRect.width;
+                const selScreenH = (selRect.height / 100) * containerRect.height;
+
+                // 轉成相對於 PDF canvas 螢幕位置的百分比
+                const relX = (selScreenX - canvasRect.left) / canvasRect.width * 100;
+                const relY = (selScreenY - canvasRect.top) / canvasRect.height * 100;
+                const relW = selScreenW / canvasRect.width * 100;
+                const relH = selScreenH / canvasRect.height * 100;
+
+                maskRect = {
+                  x: Math.max(0, relX),
+                  y: Math.max(0, relY),
+                  width: Math.min(relW, 100 - Math.max(0, relX)),
+                  height: Math.min(relH, 100 - Math.max(0, relY)),
+                };
+              }
+
+              const newMask = { id: `mask_${Date.now()}_${Math.random().toString(36).slice(2)}`, ...maskRect };
               const bookIdNum = parseInt(bookId ?? '0');
               const newMasks = [...(pageMasks[currentPage] ?? []), newMask];
               setPageMasks(prev => ({ ...prev, [currentPage]: newMasks }));

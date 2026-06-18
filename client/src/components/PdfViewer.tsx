@@ -109,7 +109,9 @@ function MaskOverlayLayer({
         transition: isScaling ? 'none' : 'opacity 0.15s ease',
       }}
     >
-      {/* 遮罩內容：外層永遠 none，讓各遮罩方塊自己設 auto，避免空白區域攔截 pointer 事件影響文字選取 */}
+      {/* 遮罩內容：外層設 none，各遮罩方塊自己設 auto。
+           注意：CSS 中 pointer-events:none 的父層不會阻擋子層的 auto，這是正確行為。
+           參考：https://developer.mozilla.org/en-US/docs/Web/CSS/pointer-events */}
       <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
         {maskOverlay}
       </div>
