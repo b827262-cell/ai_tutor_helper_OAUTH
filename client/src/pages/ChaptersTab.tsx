@@ -1793,9 +1793,9 @@ ${base}`;
               </div>
             )}
 
-            {/* 擷取本頁文字按鈕 */}
+            {/* 擷取本頁文字按鈕（已由截圖問 AI 取代，暫時隱藏） */}
             <button
-              className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-950/20 border-violet-400"
+              className="hidden flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-950/20 border-violet-400"
               onClick={() => {
                 setShowPageTextDialog(true);
                 setPageTextNextPageAdded(false);
