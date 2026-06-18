@@ -2973,6 +2973,9 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
   const [pageFullText, setPageFullText] = useState<string | null>(null);
   const [isFetchingPageText, setIsFetchingPageText] = useState(false);
   const [showPageTextDialog, setShowPageTextDialog] = useState(false);
+  const pageTextLayerRef = useRef<HTMLDivElement>(null);
+  const [pageTextSelection, setPageTextSelection] = useState("");
+  const { data: externalSearchButtons } = trpc.externalSearch.getButtons.useQuery();
   const [pdfScale, setPdfScale] = useState<number>(1.0);
   // 螢光筆
   const [highlightMode, setHighlightMode] = useState(false);
@@ -3950,9 +3953,64 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
 
   const handleFetchPageFullText = () => {
     if (!bookId || !currentPage) return;
+    setPageTextSelection("");
     setIsFetchingPageText(true);
     setPageFullText(null);
     getPageFullTextMutation.mutate({ bookId, page: currentPage });
+  };
+
+  useEffect(() => {
+    if (!showPageTextDialog) return;
+
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const readSelection = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        const selection = window.getSelection();
+        const text = selection?.toString().trim() ?? "";
+        const anchorNode = selection?.anchorNode;
+        const focusNode = selection?.focusNode;
+        const panel = pageTextLayerRef.current;
+        const isInsidePanel = !!panel && !!anchorNode && !!focusNode
+          && panel.contains(anchorNode)
+          && panel.contains(focusNode);
+        setPageTextSelection(isInsidePanel && text.length > 0 ? text : "");
+      }, 120);
+    };
+
+    document.addEventListener("selectionchange", readSelection);
+    return () => {
+      if (timer) clearTimeout(timer);
+      document.removeEventListener("selectionchange", readSelection);
+    };
+  }, [showPageTextDialog]);
+
+  const encodeExternalKeyword = (text: string, encoding?: string) => {
+    if (encoding === "big5") {
+      // Match the existing ExternalSearchButtons behavior for legacy endpoints.
+      // @ts-ignore
+      return escape(text);
+    }
+    return encodeURIComponent(text);
+  };
+
+  const copyPageTextSelection = async () => {
+    const selected = pageTextSelection.trim();
+    if (!selected) return;
+    await navigator.clipboard.writeText(selected);
+    toast.success("已複製選取文字");
+  };
+
+  const openPageTextExternalSearch = async (button: { name: string; urlTemplate: string; encoding?: string }) => {
+    const selected = pageTextSelection.trim();
+    if (!selected) return;
+    await navigator.clipboard.writeText(selected);
+    const encoded = encodeExternalKeyword(selected, button.encoding);
+    const url = button.urlTemplate.includes("{query}")
+      ? button.urlTemplate.replace("{query}", encoded)
+      : button.urlTemplate;
+    window.open(url, "_blank", "noopener,noreferrer");
+    toast.success(`已複製文字並開啟 ${button.name}`);
   };
 
   const splitAskMutation = trpc.tutorChat.ask.useMutation({
@@ -4349,6 +4407,23 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               ><ChevronRight className="w-3.5 h-3.5" /></button>
             </div>
             {/* 縮放按鈕 */}
+            <button
+              onClick={() => {
+                const next = !showPageTextDialog;
+                setShowPageTextDialog(next);
+                if (next) handleFetchPageFullText();
+              }}
+              disabled={!bookId || !currentPage}
+              className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
+                showPageTextDialog
+                  ? 'border-primary bg-primary/10 text-primary'
+                  : 'border-border text-muted-foreground hover:text-foreground hover:bg-muted'
+              } disabled:opacity-40`}
+              title="顯示本頁雲端文字層，可選取文字後開啟外部 AI"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>文字層</span>
+            </button>
             <div className="flex items-center gap-0.5 border border-border rounded-lg overflow-hidden flex-shrink-0">
               <button
                 onClick={() => setPdfScale(s => Math.max(0.5, Math.round((s - 0.1) * 10) / 10))}
@@ -5016,6 +5091,58 @@ function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutC
               ) : undefined
             }
           />
+
+          {showPageTextDialog && (
+            <div className="absolute top-0 right-0 bottom-0 z-30 w-full max-w-[420px] border-l border-border bg-background shadow-xl flex flex-col">
+              <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-muted/50">
+                <FileText className="w-4 h-4 text-primary" />
+                <span className="text-sm font-semibold text-foreground">本頁文字層</span>
+                <span className="text-xs text-muted-foreground">第 {currentPage} 頁</span>
+                <div className="flex-1" />
+                <button onClick={handleFetchPageFullText} className="text-xs px-2 py-1 rounded border border-border hover:bg-muted text-muted-foreground hover:text-foreground">
+                  重新讀取
+                </button>
+                <button
+                  onClick={() => { setShowPageTextDialog(false); setPageTextSelection(""); }}
+                  className="w-7 h-7 flex items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                  title="關閉文字層"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              {pageTextSelection && (
+                <div className="border-b border-border bg-primary/5 px-3 py-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs text-muted-foreground">已選 {pageTextSelection.length} 字</span>
+                    <button onMouseDown={(e) => e.preventDefault()} onClick={copyPageTextSelection} className="text-xs px-2 py-1 rounded border border-border bg-background hover:bg-muted text-foreground">
+                      複製
+                    </button>
+                    {externalSearchButtons?.map((button: any) => (
+                      <button
+                        key={button.id}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => openPageTextExternalSearch(button)}
+                        className="text-xs px-2 py-1 rounded border border-primary/30 bg-background text-primary hover:bg-primary/10"
+                        title="會先複製選取文字，再依此按鈕設定開啟外部 AI/搜尋"
+                      >
+                        {button.icon ? `${button.icon} ` : ""}{button.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div ref={pageTextLayerRef} className="flex-1 overflow-y-auto p-4 text-sm leading-7 text-foreground select-text whitespace-pre-wrap">
+                {isFetchingPageText ? (
+                  <div className="flex items-center gap-2 text-muted-foreground">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>讀取文字中...</span>
+                  </div>
+                ) : (
+                  pageFullText || "這一頁目前沒有可用文字。"
+                )}
+              </div>
+            </div>
+          )}
 
           {/* 底部浮動「查看筆記」按鈕已移除，改由頂部工具列統一處理 */}
         </div>
@@ -6590,6 +6717,13 @@ export default function TutorChat() {
     setTimeout(() => textareaRef.current?.focus(), 50);
   };
 
+  const openGoogleAiMode = () => {
+    const query = input.trim();
+    if (!query) return;
+    const url = `https://www.google.com/search?udm=50&q=${encodeURIComponent(query)}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
   const sessionKey = typeof window !== 'undefined' ? `shown_q_${activeTutorBookId}` : '';
   const getShownQuestions = React.useCallback(() => { try { return JSON.parse(sessionStorage.getItem(sessionKey) ?? '[]'); } catch { return []; } }, [sessionKey]);
   const addShownQuestions = React.useCallback((qs: string[]) => { try { sessionStorage.setItem(sessionKey, JSON.stringify([...getShownQuestions(), ...qs].slice(-20))); } catch {} }, [sessionKey, getShownQuestions]);
@@ -7143,6 +7277,16 @@ export default function TutorChat() {
               onKeyDown={handleKeyDown}
               rows={1}
             />
+            <Button
+              variant="outline"
+              size="icon"
+              className="flex-shrink-0 h-11 w-11 rounded-xl"
+              disabled={!input.trim() || isAsking}
+              onClick={openGoogleAiMode}
+              title="用 Google AI 模式搜尋"
+            >
+              <Sparkles className="w-4 h-4" />
+            </Button>
             <Button
               size="icon" className="flex-shrink-0 h-11 w-11 rounded-xl"
               disabled={(!input.trim() && pendingImages.length === 0) || isAsking}

@@ -170,6 +170,27 @@ type PreparedChapterAidImport = {
   generatedAt?: number;
 };
 
+type PreparedLessonPointImport = {
+  question: string;
+  explanation: string;
+  options?: string[];
+  correctIndex?: number;
+  hint?: string;
+  needsImage?: boolean;
+  sourcePage?: number;
+};
+
+type PreparedLessonPointsImport = {
+  chapterNumber?: number;
+  title?: string;
+  startPage?: number;
+  endPage?: number;
+  points?: PreparedLessonPointImport[];
+  source?: string;
+  model?: string;
+  generatedAt?: number;
+};
+
 function readPageValue(item: LocalChapterImport, start: boolean) {
   const value = start
     ? item.startPage ?? item.start_page ?? item.pageStart ?? item.page_start
@@ -199,6 +220,13 @@ function extractPreparedChapterAids(payload: unknown): PreparedChapterAidImport[
   const source = payload as Record<string, unknown>;
   const found = source.preparedChapterAids ?? source.prepared_chapter_aids ?? source.chapterAids;
   return Array.isArray(found) ? found as PreparedChapterAidImport[] : [];
+}
+
+function extractPreparedLessonPoints(payload: unknown): PreparedLessonPointsImport[] {
+  if (!payload || typeof payload !== "object") return [];
+  const source = payload as Record<string, unknown>;
+  const found = source.preparedLessonPoints ?? source.prepared_lesson_points ?? source.lessonPoints;
+  return Array.isArray(found) ? found as PreparedLessonPointsImport[] : [];
 }
 
 function normalizeLocalChapters(chapters: LocalChapterImport[]): NormalizedChapterImport[] {
@@ -290,11 +318,12 @@ function ChapterJsonImportDialog({
   open: boolean;
   isPending: boolean;
   onClose: () => void;
-  onImport: (chapters: NormalizedChapterImport[], pages: NormalizedPageImport[], preparedChapterAids: PreparedChapterAidImport[], replaceExisting: boolean) => void | Promise<void>;
+  onImport: (chapters: NormalizedChapterImport[], pages: NormalizedPageImport[], preparedChapterAids: PreparedChapterAidImport[], preparedLessonPoints: PreparedLessonPointsImport[], replaceExisting: boolean) => void | Promise<void>;
 }) {
   const [chapters, setChapters] = useState<NormalizedChapterImport[]>([]);
   const [pages, setPages] = useState<NormalizedPageImport[]>([]);
   const [preparedChapterAids, setPreparedChapterAids] = useState<PreparedChapterAidImport[]>([]);
+  const [preparedLessonPoints, setPreparedLessonPoints] = useState<PreparedLessonPointsImport[]>([]);
   const [replaceExisting, setReplaceExisting] = useState(true);
   const [fileName, setFileName] = useState("");
 
@@ -305,16 +334,19 @@ function ChapterJsonImportDialog({
       const normalized = normalizeLocalChaptersDeep(extractLocalChapters(payload));
       const normalizedPages = normalizeLocalPages(extractLocalPages(payload));
       const prepared = extractPreparedChapterAids(payload);
-      if (normalized.length === 0 && normalizedPages.length === 0 && prepared.length === 0) throw new Error("JSON 裡沒有 chapters、pages 或 preparedChapterAids 陣列");
+      const lessonPrepared = extractPreparedLessonPoints(payload);
+      if (normalized.length === 0 && normalizedPages.length === 0 && prepared.length === 0 && lessonPrepared.length === 0) throw new Error("JSON 裡沒有 chapters、pages、preparedChapterAids 或 preparedLessonPoints 陣列");
       setChapters(normalized);
       setPages(normalizedPages);
       setPreparedChapterAids(prepared);
+      setPreparedLessonPoints(lessonPrepared);
       setFileName(file.name);
-      toast.success(`已讀取 ${normalized.length} 個主章節、${normalizedPages.length} 頁內容、${prepared.length} 章預生成內容`);
+      toast.success(`已讀取 ${normalized.length} 個主章節、${normalizedPages.length} 頁內容、${prepared.length} 章預生成內容、${lessonPrepared.reduce((sum, item) => sum + (item.points?.length || 0), 0)} 個知識點`);
     } catch (error) {
       setChapters([]);
       setPages([]);
       setPreparedChapterAids([]);
+      setPreparedLessonPoints([]);
       toast.error(error instanceof Error ? error.message : "JSON 格式無法解析");
     }
   };
@@ -322,6 +354,7 @@ function ChapterJsonImportDialog({
   const totalItems = chapters.reduce((sum, chapter) => sum + 1 + (chapter.sections?.length || 0), 0);
   const mdPages = pages.filter(page => page.markdown).length;
   const textPages = pages.filter(page => page.text).length;
+  const preparedLessonPointCount = preparedLessonPoints.reduce((sum, item) => sum + (item.points?.length || 0), 0);
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
@@ -341,7 +374,7 @@ function ChapterJsonImportDialog({
             <div className="rounded-md border bg-slate-50 p-3 text-sm text-slate-700">
               <div className="font-medium">{fileName}</div>
               <div className="mt-1 text-xs text-slate-500">
-                {chapters.length} 個主章節，合計 {totalItems} 個章節/小節；{pages.length} 頁內容（TXT {textPages} / MD {mdPages}）；{preparedChapterAids.length} 章預生成內容
+                {chapters.length} 個主章節，合計 {totalItems} 個章節/小節；{pages.length} 頁內容（TXT {textPages} / MD {mdPages}）；{preparedChapterAids.length} 章預生成內容；{preparedLessonPointCount} 個知識點
               </div>
             </div>
           )}
@@ -376,7 +409,7 @@ function ChapterJsonImportDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={isPending}>取消</Button>
-          <Button onClick={() => void onImport(chapters, pages, preparedChapterAids, replaceExisting)} disabled={(chapters.length === 0 && pages.length === 0 && preparedChapterAids.length === 0) || isPending}>
+          <Button onClick={() => void onImport(chapters, pages, preparedChapterAids, preparedLessonPoints, replaceExisting)} disabled={(chapters.length === 0 && pages.length === 0 && preparedChapterAids.length === 0 && preparedLessonPointCount === 0) || isPending}>
             {isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
             匯入
           </Button>
@@ -1231,6 +1264,7 @@ function ChapterEditor({
     chaptersToImport: NormalizedChapterImport[],
     pagesToImport: NormalizedPageImport[],
     preparedChapterAids: PreparedChapterAidImport[],
+    preparedLessonPoints: PreparedLessonPointsImport[],
     replaceExisting: boolean
   ) => {
     if (pagesToImport.length <= LOCAL_IMPORT_PAGE_CHUNK_SIZE) {
@@ -1239,6 +1273,7 @@ function ChapterEditor({
         chapters: chaptersToImport,
         pages: pagesToImport,
         preparedChapterAids,
+        preparedLessonPoints,
         replaceExistingChapters: replaceExisting,
         replacePageCache: true,
       });
@@ -1249,12 +1284,14 @@ function ChapterEditor({
       let importedChapters = 0;
       let importedPages = 0;
       let importedPreparedAids = 0;
-      if (chaptersToImport.length > 0 || preparedChapterAids.length > 0) {
+      let importedLessonPoints = 0;
+      if (chaptersToImport.length > 0 || preparedChapterAids.length > 0 || preparedLessonPoints.length > 0) {
         const result = await importLocalPackage.mutateAsync({
           bookId,
           chapters: chaptersToImport,
           pages: [],
           preparedChapterAids,
+          preparedLessonPoints,
           replaceExistingChapters: replaceExisting,
           replacePageCache: true,
           suppressImportToast: true,
@@ -1262,6 +1299,7 @@ function ChapterEditor({
         importedChapters += result.importedChapters;
         importedPages += result.importedPages;
         importedPreparedAids += result.importedPreparedAids ?? 0;
+        importedLessonPoints += result.importedLessonPoints ?? 0;
       }
 
       for (let index = 0; index < pagesToImport.length; index += LOCAL_IMPORT_PAGE_CHUNK_SIZE) {
@@ -1271,6 +1309,7 @@ function ChapterEditor({
           chapters: [],
           pages: chunk,
           preparedChapterAids: [],
+          preparedLessonPoints: [],
           replaceExistingChapters: false,
           replacePageCache: index === 0,
           suppressImportToast: true,
@@ -1280,7 +1319,7 @@ function ChapterEditor({
 
       utils.smartBookAdmin.getById.invalidate({ id: bookId });
       setShowChapterImportDialog(false);
-      toast.success(`匯入完成：${importedChapters} 個章節/小節、${importedPages} 頁原文、${importedPreparedAids} 章預生成內容`);
+      toast.success(`匯入完成：${importedChapters} 個章節/小節、${importedPages} 頁原文、${importedPreparedAids} 章預生成內容、${importedLessonPoints} 個知識點`);
     } catch (error) {
       console.error(error);
     }
@@ -7565,6 +7604,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
     chaptersToImport: NormalizedChapterImport[],
     pagesToImport: NormalizedPageImport[],
     preparedChapterAids: PreparedChapterAidImport[],
+    preparedLessonPoints: PreparedLessonPointsImport[],
     replaceExisting: boolean
   ) => {
     if (pagesToImport.length <= LOCAL_IMPORT_PAGE_CHUNK_SIZE) {
@@ -7573,6 +7613,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
         chapters: chaptersToImport,
         pages: pagesToImport,
         preparedChapterAids,
+        preparedLessonPoints,
         replaceExistingChapters: replaceExisting,
         replacePageCache: true,
       });
@@ -7583,12 +7624,14 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
       let importedChapters = 0;
       let importedPages = 0;
       let importedPreparedAids = 0;
-      if (chaptersToImport.length > 0 || preparedChapterAids.length > 0) {
+      let importedLessonPoints = 0;
+      if (chaptersToImport.length > 0 || preparedChapterAids.length > 0 || preparedLessonPoints.length > 0) {
         const result = await importLocalPackage.mutateAsync({
           bookId,
           chapters: chaptersToImport,
           pages: [],
           preparedChapterAids,
+          preparedLessonPoints,
           replaceExistingChapters: replaceExisting,
           replacePageCache: true,
           suppressImportToast: true,
@@ -7596,6 +7639,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
         importedChapters += result.importedChapters;
         importedPages += result.importedPages;
         importedPreparedAids += result.importedPreparedAids ?? 0;
+        importedLessonPoints += result.importedLessonPoints ?? 0;
       }
 
       for (let index = 0; index < pagesToImport.length; index += LOCAL_IMPORT_PAGE_CHUNK_SIZE) {
@@ -7605,6 +7649,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
           chapters: [],
           pages: chunk,
           preparedChapterAids: [],
+          preparedLessonPoints: [],
           replaceExistingChapters: false,
           replacePageCache: index === 0,
           suppressImportToast: true,
@@ -7616,7 +7661,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
       utils.smartBookAdmin.list.invalidate();
       refetch();
       setShowChapterImportDialog(false);
-      toast.success(`匯入完成：${importedChapters} 個章節/小節、${importedPages} 頁原文、${importedPreparedAids} 章預生成內容`);
+      toast.success(`匯入完成：${importedChapters} 個章節/小節、${importedPages} 頁原文、${importedPreparedAids} 章預生成內容、${importedLessonPoints} 個知識點`);
     } catch (error) {
       console.error(error);
     }

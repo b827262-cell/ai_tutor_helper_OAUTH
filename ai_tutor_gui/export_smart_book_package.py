@@ -27,6 +27,16 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("run_dir", nargs="?", help="Path to full_pdf_analysis_outputs/... run directory.")
     parser.add_argument("--title", default=None, help="Book title to store in the package metadata.")
     parser.add_argument("--output-dir", default=None, help="Output directory. Defaults to <run_dir>/smart_book_package.")
+    parser.add_argument(
+        "--no-text-files",
+        action="store_true",
+        help="Export only chapter/page ranges; skip page/chapter TXT/MD files and page text payloads.",
+    )
+    parser.add_argument(
+        "--md-only",
+        action="store_true",
+        help="Export Markdown files and markdown payloads only; skip TXT files and raw text payloads.",
+    )
     return parser.parse_args()
 
 
@@ -49,47 +59,60 @@ def main() -> int:
     analysis = read_json(analysis_path)
     manifest = read_json(manifest_path) if manifest_path.exists() else {}
     output_dir = Path(args.output_dir) if args.output_dir else run_dir / "smart_book_package"
-    pages_txt_dir = output_dir / "pages_txt"
-    pages_md_dir = output_dir / "pages_md"
-    chapters_txt_dir = output_dir / "chapters_txt"
-    chapters_md_dir = output_dir / "chapters_md"
-    for directory in [pages_txt_dir, pages_md_dir, chapters_txt_dir, chapters_md_dir]:
-        directory.mkdir(parents=True, exist_ok=True)
+    include_text_files = not args.no_text_files
+    include_txt_files = include_text_files and not args.md_only
+    if include_text_files:
+        pages_md_dir = output_dir / "pages_md"
+        chapters_md_dir = output_dir / "chapters_md"
+        directories = [pages_md_dir, chapters_md_dir]
+        if include_txt_files:
+            pages_txt_dir = output_dir / "pages_txt"
+            chapters_txt_dir = output_dir / "chapters_txt"
+            directories.extend([pages_txt_dir, chapters_txt_dir])
+        for directory in directories:
+            directory.mkdir(parents=True, exist_ok=True)
+    else:
+        output_dir.mkdir(parents=True, exist_ok=True)
 
     pages = load_pages(run_dir)
     toc_sections = analysis.get("toc_sections") or infer_toc_sections_from_pages(pages)
     repair_toc_pdf_pages(toc_sections, pages)
     chapters = build_chapters(toc_sections, pages)
     prepared_chapter_aids = load_prepared_chapter_aids(run_dir)
+    prepared_lesson_points = load_prepared_lesson_points(run_dir)
     page_items = []
-    for page in pages:
-        page_number = int(page["page"])
-        text = page["text"].strip()
-        markdown = page_to_markdown(page_number, text)
-        txt_path = pages_txt_dir / f"page_{page_number:04d}.txt"
-        md_path = pages_md_dir / f"page_{page_number:04d}.md"
-        txt_path.write_text(text, encoding="utf-8")
-        md_path.write_text(markdown, encoding="utf-8")
-        page_items.append({
-            "page": page_number,
-            "text": text,
-            "markdown": markdown,
-            "txt_file": str(txt_path.relative_to(output_dir)).replace("\\", "/"),
-            "md_file": str(md_path.relative_to(output_dir)).replace("\\", "/"),
-        })
+    if include_text_files:
+        for page in pages:
+            page_number = int(page["page"])
+            text = page["text"].strip()
+            markdown = page_to_markdown(page_number, text)
+            md_path = pages_md_dir / f"page_{page_number:04d}.md"
+            md_path.write_text(markdown, encoding="utf-8")
+            page_item = {
+                "page": page_number,
+                "text": text if include_txt_files else "",
+                "markdown": markdown,
+                "md_file": str(md_path.relative_to(output_dir)).replace("\\", "/"),
+            }
+            if include_txt_files:
+                txt_path = pages_txt_dir / f"page_{page_number:04d}.txt"
+                txt_path.write_text(text, encoding="utf-8")
+                page_item["txt_file"] = str(txt_path.relative_to(output_dir)).replace("\\", "/")
+            page_items.append(page_item)
 
-    for index, chapter in enumerate(chapters, 1):
-        chapter_pages = [page for page in pages if int(chapter["startPage"]) <= int(page["page"]) <= int(chapter["endPage"])]
-        chapter_text = "\n\n".join(page["text"].strip() for page in chapter_pages if page["text"].strip())
-        chapter_md = f"# {chapter['title']}\n\n" + "\n\n".join(
-            page_to_markdown(int(page["page"]), page["text"].strip()) for page in chapter_pages if page["text"].strip()
-        )
-        txt_path = chapters_txt_dir / f"chapter_{index:03d}.txt"
-        md_path = chapters_md_dir / f"chapter_{index:03d}.md"
-        txt_path.write_text(chapter_text, encoding="utf-8")
-        md_path.write_text(chapter_md.strip() + "\n", encoding="utf-8")
-        chapter["txt_file"] = str(txt_path.relative_to(output_dir)).replace("\\", "/")
-        chapter["md_file"] = str(md_path.relative_to(output_dir)).replace("\\", "/")
+        for index, chapter in enumerate(chapters, 1):
+            chapter_pages = [page for page in pages if int(chapter["startPage"]) <= int(page["page"]) <= int(chapter["endPage"])]
+            chapter_text = "\n\n".join(page["text"].strip() for page in chapter_pages if page["text"].strip())
+            chapter_md = f"# {chapter['title']}\n\n" + "\n\n".join(
+                page_to_markdown(int(page["page"]), page["text"].strip()) for page in chapter_pages if page["text"].strip()
+            )
+            md_path = chapters_md_dir / f"chapter_{index:03d}.md"
+            md_path.write_text(chapter_md.strip() + "\n", encoding="utf-8")
+            chapter["md_file"] = str(md_path.relative_to(output_dir)).replace("\\", "/")
+            if include_txt_files:
+                txt_path = chapters_txt_dir / f"chapter_{index:03d}.txt"
+                txt_path.write_text(chapter_text, encoding="utf-8")
+                chapter["txt_file"] = str(txt_path.relative_to(output_dir)).replace("\\", "/")
 
     package = {
         "schema": "ibrain.smart_book.local_package.v1",
@@ -99,10 +122,13 @@ def main() -> int:
             "total_pdf_pages": manifest.get("total_pdf_pages"),
             "page_selection": manifest.get("page_selection"),
             "exported_from": str(run_dir),
+            "text_files_included": include_text_files,
+            "txt_files_included": include_txt_files,
         },
         "chapters": chapters,
         "pages": page_items,
         "preparedChapterAids": prepared_chapter_aids,
+        "preparedLessonPoints": prepared_lesson_points,
     }
     write_json(output_dir / "smart_book_package.json", package)
 
@@ -110,6 +136,7 @@ def main() -> int:
     print(f"Pages: {len(page_items)}")
     print(f"Chapters: {len(chapters)}")
     print(f"Prepared chapter aids: {len(prepared_chapter_aids)}")
+    print(f"Prepared lesson point groups: {len(prepared_lesson_points)}")
     print(f"Upload this file in Manus: {output_dir / 'smart_book_package.json'}")
     return 0
 
@@ -169,6 +196,25 @@ def load_prepared_chapter_aids(run_dir: Path) -> List[Dict[str, object]]:
             return [item for item in data if isinstance(item, dict) and not item.get("error")]
         if isinstance(data, dict) and isinstance(data.get("preparedChapterAids"), list):
             return [item for item in data["preparedChapterAids"] if isinstance(item, dict) and not item.get("error")]
+    return []
+
+
+def load_prepared_lesson_points(run_dir: Path) -> List[Dict[str, object]]:
+    candidates = [
+        run_dir / "smart_book_package" / "prepared_lesson_points.json",
+        run_dir / "prepared_lesson_points.json",
+    ]
+    for path in candidates:
+        if not path.exists():
+            continue
+        try:
+            data = read_json(path)
+        except Exception:
+            continue
+        if isinstance(data, list):
+            return [item for item in data if isinstance(item, dict) and not item.get("error")]
+        if isinstance(data, dict) and isinstance(data.get("preparedLessonPoints"), list):
+            return [item for item in data["preparedLessonPoints"] if isinstance(item, dict) and not item.get("error")]
     return []
 
 

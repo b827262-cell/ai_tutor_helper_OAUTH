@@ -11,11 +11,16 @@ import { router, protectedProcedure, publicProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
 import { invokeLLM } from "../_core/llm-providers";
+import { normalizePdfOptionSymbols } from "../textCleaner";
 
 /** 清理 LLM 回傳文字中的非法 JSON 控制字元 */
 function sanitizeLLMText(text: string): string {
   // eslint-disable-next-line no-control-regex
   return text.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
+}
+
+function cleanIncomingQuestion(text: string): string {
+  return normalizePdfOptionSymbols(text).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
 }
 import {
   tutorSubjects,
@@ -76,6 +81,7 @@ export const tutorSubjectsAdminRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const now = Date.now();
+
       await db.insert(tutorSubjects).values({
         name: input.name,
         description: input.description ?? null,
@@ -1162,6 +1168,25 @@ export const tutorPublicRouter = router({
       const now = Date.now();
 
       // 1. 查快取
+      const markdownRows = await db
+        .select({ response: pageAiResponseCache.response })
+        .from(pageAiResponseCache)
+        .where(and(
+          eq(pageAiResponseCache.bookId, input.bookId),
+          eq(pageAiResponseCache.page, input.page),
+          eq(pageAiResponseCache.questionType, "page_markdown")
+        ))
+        .limit(1);
+
+      if (markdownRows[0]?.response?.trim()) {
+        return {
+          text: cleanIncomingQuestion(markdownRows[0].response.trim()),
+          fromCache: true,
+          fetchCount: 0,
+          source: "page_markdown",
+        };
+      }
+
       const cached = await db
         .select()
         .from(pageTextCache)
@@ -1174,7 +1199,12 @@ export const tutorPublicRouter = router({
           .update(pageTextCache)
           .set({ fetchCount: cached[0].fetchCount + 1, updatedAt: now })
           .where(eq(pageTextCache.id, cached[0].id));
-        return { text: cached[0].text, fromCache: true, fetchCount: cached[0].fetchCount + 1 };
+        return {
+          text: cleanIncomingQuestion(cached[0].text),
+          fromCache: true,
+          fetchCount: cached[0].fetchCount + 1,
+          source: "page_text_cache",
+        };
       }
 
       // 2. 無快取：從 extractedText + pageIndex 擷取
@@ -1217,6 +1247,7 @@ export const tutorPublicRouter = router({
       }
 
       if (!pageText) pageText = "（此頁無法擷取文字）";
+      pageText = cleanIncomingQuestion(pageText);
 
       // 3. 存入快取
       await db.insert(pageTextCache).values({
@@ -1228,7 +1259,7 @@ export const tutorPublicRouter = router({
         updatedAt: now,
       });
 
-      return { text: pageText, fromCache: false, fetchCount: 1 };
+      return { text: pageText, fromCache: false, fetchCount: 1, source: "generated" };
     }),
 
   // 取得所有公開書名的助教及其書本（Chat.tsx 首頁顯示）
@@ -1443,6 +1474,7 @@ export const tutorChatRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      input.question = cleanIncomingQuestion(input.question);
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const { smartBooks, examSetQuestions, examSets, pageAiResponseCache } = await import("../../drizzle/schema");
@@ -4181,6 +4213,7 @@ export const savedNotesRouter = router({
       question: z.string().max(500),
     }))
     .mutation(async ({ ctx, input }) => {
+      input.question = cleanIncomingQuestion(input.question);
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       // 取得筆記內容（含 bookId 用於搜尋書本）
@@ -4786,6 +4819,7 @@ export const aiClassroomRouter = router({
       })),
     }))
     .mutation(async ({ ctx, input }) => {
+      input.question = cleanIncomingQuestion(input.question);
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const { smartBooks } = await import("../../drizzle/schema");
