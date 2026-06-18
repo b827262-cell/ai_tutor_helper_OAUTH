@@ -2944,7 +2944,7 @@ export function PasteNoteTabPanel({
   const [compareLoading, setCompareLoading] = useState(false);
   const [compareResult, setCompareResult] = useState<string | null>(null);
   const [showCompare, setShowCompare] = useState(false);
-  const compareAiMutation = trpc.tutor.compareAiAnswers.useMutation();
+  const compareAiMutation = trpc.tutorChat.compareAiAnswers.useMutation();
 
   // 當卡片列表變動時，確保 activeCardId 有效
   React.useEffect(() => {
