@@ -172,6 +172,10 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
 
   // PDF 遮答案功能
   const [isMaskMode, setIsMaskMode] = useState(false); // 是否進入遮罩框選模式
+  // OCR 截圖框選模式
+  const [isOcrMode, setIsOcrMode] = useState(false); // 是否進入 OCR 框選截圖模式
+  const [isOcrLoading, setIsOcrLoading] = useState(false); // OCR 辨識中
+  const pdfViewportCaptureFnRef = React.useRef<(() => string | null) | null>(null); // PdfViewer 暴露的整頁截圖函數
   const [pageMasks, setPageMasks] = useState<Record<number, Array<{id: string; x: number; y: number; width: number; height: number}>>>({}); // 每頁的遮罩列表
   const [revealedMasks, setRevealedMasks] = useState<Set<string>>(new Set()); // 暫時揭開的遮罩 id
   // maskDrawingRef 和 pdfContainerRef 已移至 PdfViewer 內部的 MaskOverlayLayer 處理
@@ -1790,6 +1794,20 @@ ${base}`;
               <span>擷取本頁文字</span>
             </button>
 
+            {/* 截圖辨識文字按鈕 */}
+            <button
+              className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
+                isOcrMode
+                  ? 'bg-orange-500 text-white border-orange-500'
+                  : 'text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-950/20 border-orange-400'
+              }`}
+              onClick={() => setIsOcrMode(v => !v)}
+              title="框選截圖區域，自動 OCR 辨識文字後問 AI"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+              <span>{isOcrMode ? '取消截圖' : '截圖問 AI'}</span>
+            </button>
+
             {/* 分割比例按鈕（只在開啟問答時顯示） */}
             {showChat && isQuickBtnVisible('showLessonPoints', true) && (
               <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5 flex-shrink-0">
@@ -2316,9 +2334,38 @@ ${base}`;
             stickyNoteColor={stickyNoteColor}
             onScaleChange={setPdfScale}
             onCaptureReady={(fn) => { pdfCanvasCaptureFnRef.current = fn; }}
+            onViewportCaptureReady={(fn) => { pdfViewportCaptureFnRef.current = fn; }}
             onDrawingCaptureReady={(fn) => { drawingCaptureFnRef.current = fn; }}
-            isMaskMode={isMaskMode && isTabVisible('enable_answer_mask')}
-            onMaskDrawn={(rect) => {
+            isMaskMode={(isMaskMode && isTabVisible('enable_answer_mask')) || isOcrMode}
+            onMaskDrawn={async (rect) => {
+              // OCR 框選截圖模式
+              if (isOcrMode) {
+                setIsOcrMode(false);
+                setIsOcrLoading(true);
+                setShowPageTextDialog(true);
+                setPageTextNextPageAdded(false);
+                setEditedPageText('');
+                const fullDataUrl = pdfViewportCaptureFnRef.current?.();
+                if (!fullDataUrl) { setIsOcrLoading(false); toast.error('截圖失敗，請重試'); return; }
+                try {
+                  const img = new Image();
+                  img.src = fullDataUrl;
+                  await new Promise(resolve => { img.onload = resolve; });
+                  const cropCanvas = document.createElement('canvas');
+                  const cw = Math.round(img.width * rect.width / 100);
+                  const ch = Math.round(img.height * rect.height / 100);
+                  cropCanvas.width = Math.max(1, cw);
+                  cropCanvas.height = Math.max(1, ch);
+                  const ctx = cropCanvas.getContext('2d')!;
+                  ctx.drawImage(img, Math.round(img.width * rect.x / 100), Math.round(img.height * rect.y / 100), cw, ch, 0, 0, cw, ch);
+                  const croppedDataUrl = cropCanvas.toDataURL('image/png');
+                  ocrImageMutation.mutate({ imageBase64: croppedDataUrl }, {
+                    onSuccess: (data) => { setEditedPageText(data.text); setIsOcrLoading(false); },
+                    onError: () => { setIsOcrLoading(false); toast.error('OCR 辨識失敗，請重試'); },
+                  });
+                } catch { setIsOcrLoading(false); toast.error('截圖處理失敗'); }
+                return;
+              }
               if (!isTabVisible('enable_answer_mask')) return;
               const newMask = { id: `mask_${Date.now()}_${Math.random().toString(36).slice(2)}`, ...rect };
               const bookIdNum = parseInt(bookId ?? '0');
@@ -2428,6 +2475,14 @@ ${base}`;
           </React.Suspense>
 
           {/* 底部浮動「查看筆記」按鈕已移除，改由頂部工具列統一處理 */}
+
+          {/* OCR 框選模式提示橫幅 */}
+          {isOcrMode && (
+            <div className="absolute inset-x-0 top-0 z-[25] flex items-center justify-center gap-2 bg-orange-500/90 text-white text-xs py-1.5 pointer-events-none">
+              <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5" /></svg>
+              <span>請拖拉框選要辨識的區域，放開後自動 OCR 辨識文字</span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -3931,8 +3986,8 @@ ${base}`;
             <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">
               <div className="flex items-center gap-2">
                 <svg className="w-4 h-4 text-violet-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-                <span className="font-medium text-sm">第 {currentPage} 頁文字擷取</span>
-                {isFetchingPageText && <span className="text-xs text-muted-foreground animate-pulse">擷取中...</span>}
+                <span className="font-medium text-sm">{isOcrLoading ? '截圖 OCR 辨識' : `第 ${currentPage} 頁文字擷取`}</span>
+                {(isFetchingPageText || isOcrLoading) && <span className="text-xs text-muted-foreground animate-pulse">{isOcrLoading ? 'AI 辨識中...' : '擷取中...'}</span>}
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -3966,10 +4021,10 @@ ${base}`;
 
             {/* 可編輯文字區 */}
             <div className="flex-1 overflow-hidden p-4">
-              {isFetchingPageText ? (
+              {(isFetchingPageText || isOcrLoading) ? (
                 <div className="flex items-center justify-center h-40 text-muted-foreground text-sm">
                   <svg className="w-5 h-5 animate-spin mr-2" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
-                  正在擷取文字...
+                  {isOcrLoading ? 'AI 正在辨識截圖文字...' : '正在擷取文字...'}
                 </div>
               ) : !editedPageText ? (
                 <div className="flex flex-col items-center justify-center h-40 text-muted-foreground text-sm gap-3">
