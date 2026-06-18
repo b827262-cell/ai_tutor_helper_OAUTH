@@ -1191,8 +1191,16 @@ export const tutorPublicRouter = router({
       const { smartBooks } = await import("../../drizzle/schema");
       const now = Date.now();
 
-      // 1. 查快取（force=true 時跳過快取，強制重新擷取）
-      if (!input.force) {
+      // 1. 先查書本的 useMdText 設定，決定是否使用快取
+      const bookMeta = await db
+        .select({ useMdText: smartBooks.useMdText })
+        .from(smartBooks)
+        .where(eq(smartBooks.id, input.bookId))
+        .limit(1);
+      const useMdTextFlag = (bookMeta[0]?.useMdText ?? 1) === 1;
+
+      // 查快取（force=true 或 useMdText=0 時跳過快取）
+      if (!input.force && useMdTextFlag) {
         const cached = await db
           .select()
           .from(pageTextCache)
