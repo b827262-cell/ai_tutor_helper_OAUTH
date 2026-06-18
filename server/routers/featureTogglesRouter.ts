@@ -153,6 +153,9 @@ async function setToggleValue(key: string, value: boolean): Promise<void> {
 // AI 變化題開關 key
 const AI_VARIATION_KEY = "feature_ai_variation_enabled";
 
+// AI 問答面板開關 key（智能書本右側 AI 問答面板）
+const AI_CHAT_PANEL_KEY = "feature_ai_chat_panel_enabled";
+
 const VALID_FEATURE_KEYS = [
   "student_portal",
   "practice_system",
@@ -627,6 +630,38 @@ export const featureTogglesRouter = router({
         return { required: rows.length > 0 && rows[0].value !== '' };
       } catch {
         return { required: false };
+      }
+    }),
+
+  // 查詢 AI 問答面板開關（學生端需要）
+  getAiChatPanel: publicProcedure.query(async () => {
+    try {
+      const database = await getDb();
+      if (!database) return { enabled: true }; // 預設開啟
+      const rows = await database
+        .select()
+        .from(systemSettings)
+        .where(eq(systemSettings.key, AI_CHAT_PANEL_KEY));
+      if (rows.length === 0) return { enabled: true }; // 預設開啟
+      return { enabled: rows[0].value === 'true' };
+    } catch {
+      return { enabled: true };
+    }
+  }),
+
+  // 管理員設定 AI 問答面板開關
+  setAiChatPanel: adminProcedure
+    .input(z.object({ enabled: z.boolean() }))
+    .mutation(async ({ input }) => {
+      try {
+        await setToggleValue(AI_CHAT_PANEL_KEY, input.enabled);
+        return { success: true };
+      } catch (error) {
+        console.error('[featureToggles.setAiChatPanel] 錯誤:', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: '更新 AI 問答面板開關失敗',
+        });
       }
     }),
 

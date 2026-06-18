@@ -210,6 +210,28 @@ export default function AdminFeatureToggles() {
     setExportWordMutation.mutate({ enabled });
   };
 
+  // AI 問答面板開關
+  const { data: aiChatPanelData, isLoading: aiChatPanelLoading, refetch: refetchAiChatPanel } = trpc.featureToggles.getAiChatPanel.useQuery();
+  const [aiChatPanelPending, setAiChatPanelPending] = useState(false);
+  const setAiChatPanelMutation = trpc.featureToggles.setAiChatPanel.useMutation({
+    onSuccess: (_, variables) => {
+      toast.success(variables.enabled ? '✅ 已開啟 AI 問答面板' : '🔒 已關閉 AI 問答面板');
+      refetchAiChatPanel();
+      setAiChatPanelPending(false);
+    },
+    onError: (error) => {
+      toast.error(`更新失敗：${error.message}`);
+      setAiChatPanelPending(false);
+    },
+  });
+  const aiChatPanelEnabled = aiChatPanelPending
+    ? setAiChatPanelMutation.variables?.enabled ?? (aiChatPanelData?.enabled ?? true)
+    : (aiChatPanelData?.enabled ?? true);
+  const handleAiChatPanelToggle = (enabled: boolean) => {
+    setAiChatPanelPending(true);
+    setAiChatPanelMutation.mutate({ enabled });
+  };
+
   // AI 變化題開關
   const { data: aiVariationData, isLoading: aiVariationLoading, refetch: refetchAiVariation } = trpc.featureToggles.getAiVariation.useQuery();
   const [aiVariationPending, setAiVariationPending] = useState(false);
@@ -647,6 +669,37 @@ export default function AdminFeatureToggles() {
                 前往類科管理
               </Button>
             </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* AI 問答面板開關 */}
+      <Card className={`border-2 ${aiChatPanelEnabled ? 'border-sky-300 bg-sky-50/30' : 'border-gray-200'}`}>
+        <CardContent className="pt-6">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <div className={`p-3 rounded-xl ${aiChatPanelEnabled ? 'bg-sky-100' : 'bg-gray-100'}`}>
+                <MessageCircle className={`w-6 h-6 ${aiChatPanelEnabled ? 'text-sky-600' : 'text-gray-400'}`} />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <h2 className="text-base font-bold">AI 問答面板（智能書本）</h2>
+                  <Badge className={aiChatPanelEnabled ? 'bg-sky-100 text-sky-700 border-sky-300' : 'bg-gray-100 text-gray-500 border-gray-300'} variant="outline">
+                    {aiChatPanelEnabled ? '✅ 已開啟' : '🔒 已關閉'}
+                  </Badge>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {aiChatPanelEnabled
+                    ? '學生在智能書本頁面可以看到右側「問 AI」按鈕和 AI 問答面板。'
+                    : '已關閉 AI 問答面板，學生看不到「問 AI」按鈕，PDF 頁面將自動置中顯示。'}
+                </p>
+              </div>
+            </div>
+            <Switch
+              checked={aiChatPanelEnabled}
+              onCheckedChange={handleAiChatPanelToggle}
+              disabled={aiChatPanelLoading || aiChatPanelPending}
+            />
           </div>
         </CardContent>
       </Card>

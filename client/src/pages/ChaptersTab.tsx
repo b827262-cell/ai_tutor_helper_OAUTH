@@ -121,6 +121,13 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   );
   const isTabVisible = (key: string): boolean => chaptersTabToggles?.toggles?.[key] ?? true;
 
+  // AI 問答面板開關（後台可設定）
+  const { data: aiChatPanelData } = trpc.featureToggles.getAiChatPanel.useQuery(
+    undefined,
+    { staleTime: 30000 }
+  );
+  const aiChatPanelEnabled = aiChatPanelData?.enabled ?? true;
+
   // PDF 遮答案功能
   const [isMaskMode, setIsMaskMode] = useState(false); // 是否進入遮罩框選模式
   const [pageMasks, setPageMasks] = useState<Record<number, Array<{id: string; x: number; y: number; width: number; height: number}>>>({}); // 每頁的遮罩列表
@@ -1515,7 +1522,13 @@ ${base}`;
       )}
 
       {/* 中間 PDF 區 */}
-      <div className="flex flex-col overflow-hidden" style={{ flex: pdfFlex, minWidth: 0, minHeight: 0 }}>
+      <div className="flex flex-col overflow-hidden" style={{
+        flex: (!aiChatPanelEnabled || !showChat) ? 1 : pdfFlex,
+        minWidth: 0,
+        minHeight: 0,
+        maxWidth: (!aiChatPanelEnabled || !showChat) ? '960px' : undefined,
+        margin: (!aiChatPanelEnabled || !showChat) ? '0 auto' : undefined,
+      }}>
         {/* 工具列：兩排設計，PAD 友善 */}
         <div className="flex flex-col border-b border-border bg-background flex-shrink-0 select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}>
           {/* 第一排：目錄 + 書本選擇 + 頁碼 + 縮放 + 截圖 + AI問答開關 */}
@@ -1816,15 +1829,17 @@ ${base}`;
                 )}
               </>
             )}
-            <button
-              className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg transition-colors flex-shrink-0 ml-auto ${
-                showChat ? 'bg-primary text-white' : 'text-primary hover:bg-primary/10 border border-primary/30'
-              }`}
-              onClick={() => setShowChat(!showChat)}
-              title={showChat ? '關閉 AI 問答' : '開啟 AI 問答'}
-            >
-              <span className="font-medium">問 AI</span>
-            </button>
+            {aiChatPanelEnabled && (
+              <button
+                className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg transition-colors flex-shrink-0 ml-auto ${
+                  showChat ? 'bg-primary text-white' : 'text-primary hover:bg-primary/10 border border-primary/30'
+                }`}
+                onClick={() => setShowChat(!showChat)}
+                title={showChat ? '關閉 AI 問答' : '開啟 AI 問答'}
+              >
+                <span className="font-medium">問 AI</span>
+              </button>
+            )}
           </div>
           {/* 第二排：筆記工具列 */}
           <div className="flex flex-col gap-0 px-3 pb-2 select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none' }}>
@@ -2591,7 +2606,7 @@ ${base}`;
       )}
 
       {/* 右側 AI 問答面板 */}
-      {showChat && (
+      {aiChatPanelEnabled && showChat && (
         <>
           <div className="border-l border-border flex flex-col bg-background" style={{ flex: chatFlex, minWidth: 0, minHeight: 0 }}>
             {/* 問答標頭 */}
