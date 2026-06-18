@@ -1745,17 +1745,21 @@ ${base}`;
                       : 'text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 border-emerald-400'
                   }`}
                   onClick={() => {
-                    if (rightPanelMode === 'pasteNote') {
+                    if (rightPanelMode === 'pasteNote' && pasteNoteSplitView !== 'pdf') {
+                      // 已在筆記模式且有顯示：這時按鈕表示關閉
                       setRightPanelMode('knowledge');
                     } else {
+                      // 不在 pasteNote，或目前是 pdf 模式（面板隱藏中）：展開筆記
                       setRightPanelMode('pasteNote');
                       setShowChat(true);
                       localStorage.setItem('ibrain_show_chat_panel', 'true');
-                      // 進入分割模式時，若卡片為空則自動新增一張
+                      // 若目前是 pdf 視圖，切回 split/notes
+                      if (pasteNoteSplitView === 'pdf') {
+                        setPasteNoteSplitView(isTouchDevice ? 'notes' : 'split');
+                      }
                       if (pasteNoteCards.length === 0) {
                         setPasteNoteCards([{ id: Date.now().toString(), title: '', aiKey: 'chatgpt', content: '', saving: false, saved: false }]);
                       }
-                      setPasteNoteSplitView(isTouchDevice ? 'notes' : 'split');
                     }
                   }}
                   title="將外部 AI 回答貼回儲存為筆記"
