@@ -8747,12 +8747,33 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
     const text = `${note.title ?? ''} ${note.question ?? ''} ${note.content ?? ''}`;
     return /比較分析|分析比較/.test(text);
   }, []);
+  const getAiNoteDateKey = useCallback((createdAt: string) => {
+    const date = new Date(`${createdAt}${createdAt.includes('Z') ? '' : 'Z'}`);
+    if (Number.isNaN(date.getTime())) return createdAt.slice(0, 10).replace(/-/g, '/');
+    return date.toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' });
+  }, []);
+  const getAiNoteLabel = useCallback((note: { title?: string | null; question?: string | null; content?: string | null }) => {
+    if (isAiComparisonNote(note)) return '比較分析';
+    const text = `${note.title ?? ''} ${note.question ?? ''} ${note.content ?? ''}`;
+    const providerMatch = text.match(/AI\s*筆記\s*[（(]\s*([^）)]+)\s*[）)]/i);
+    return providerMatch ? `AI 筆記 (${providerMatch[1].trim()})` : (note.title || 'AI 筆記');
+  }, [isAiComparisonNote]);
   const displayedNotes = useMemo(() => {
     if (activeFolder !== 'AI 筆記') return notes;
     if (activeAiNoteKind === 'comparison') return notes.filter(n => isAiComparisonNote(n));
     if (activeAiNoteKind === 'answer') return notes.filter(n => !isAiComparisonNote(n));
     return notes;
   }, [notes, activeFolder, activeAiNoteKind, isAiComparisonNote]);
+  const aiNoteGroups = useMemo(() => {
+    const groups = new Map<string, typeof displayedNotes>();
+    displayedNotes.forEach((note) => {
+      const key = getAiNoteDateKey(note.createdAt);
+      const current = groups.get(key) ?? [];
+      current.push(note);
+      groups.set(key, current);
+    });
+    return Array.from(groups.entries()).map(([date, items]) => ({ date, items }));
+  }, [displayedNotes, getAiNoteDateKey]);
   const { data: selectedNote, isLoading: noteLoading } = trpc.savedNotes.get.useQuery(
     { id: selectedId! }, { enabled: !!selectedId }
   );
@@ -9381,6 +9402,31 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
             <div className="p-6 text-center">
               <Bookmark className="w-8 h-8 text-muted-foreground/30 mx-auto mb-2" />
               <p className="text-xs text-muted-foreground">{keyword ? "找不到符合的筆記" : "還沒有收藏的筆記"}</p>
+            </div>
+          ) : activeFolder === 'AI 筆記' ? (
+            <div className="py-1">
+              {aiNoteGroups.map(({ date, items }) => (
+                <details key={date} open>
+                  <summary className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-foreground cursor-pointer hover:bg-muted/50 list-none">
+                    <Folder className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
+                    <span className="truncate">{date}</span>
+                    <span className="ml-auto text-muted-foreground">{items.length}</span>
+                    <ChevronDown className="w-3 h-3 text-muted-foreground" />
+                  </summary>
+                  <div className="ml-3 border-l border-border">
+                    {items.map((note) => (
+                      <div key={note.id} className={`flex items-start gap-1.5 px-2 py-1.5 hover:bg-muted/50 transition-colors cursor-pointer ${selectedId === note.id && !selectMode ? "bg-primary/5 border-l-2 border-l-primary" : ""} ${selectedIds.has(note.id) ? "bg-blue-500/10" : ""}`} onClick={() => { if (selectMode) toggleSelect(note.id); else handleSelectNote(note.id); }}>
+                        {selectMode && <div className="mt-0.5 flex-shrink-0">{selectedIds.has(note.id) ? <CheckSquare className="w-3.5 h-3.5 text-primary" /> : <Square className="w-3.5 h-3.5 text-muted-foreground" />}</div>}
+                        {isAiComparisonNote(note) ? <Sparkles className="w-3.5 h-3.5 mt-0.5 text-orange-500 flex-shrink-0" /> : <Bot className="w-3.5 h-3.5 mt-0.5 text-blue-500 flex-shrink-0" />}
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-medium truncate">{getAiNoteLabel(note)}</p>
+                          <p className="text-[10px] text-muted-foreground truncate">{note.title || note.question || ''}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              ))}
             </div>
           ) : displayedNotes.map((note) => (
             <div key={note.id} className={`flex items-start gap-2 px-2.5 py-2.5 border-b border-border hover:bg-muted/50 transition-colors cursor-pointer ${selectedId === note.id && !selectMode ? "bg-primary/5 border-l-2 border-l-primary" : ""} ${selectedIds.has(note.id) ? "bg-blue-500/10" : ""}`} onClick={() => { if (selectMode) toggleSelect(note.id); else handleSelectNote(note.id); }}>

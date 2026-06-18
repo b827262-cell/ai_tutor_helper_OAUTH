@@ -3917,6 +3917,7 @@ export const savedNotesRouter = router({
           chapterId: smartBookSavedMessages.chapterId,
           title: smartBookSavedMessages.title,
           question: smartBookSavedMessages.question,
+          content: smartBookSavedMessages.content,
           note: smartBookSavedMessages.note,
           subjectName: smartBookSavedMessages.subjectName,
           folderName: sql<string | null>`folder_name`,
