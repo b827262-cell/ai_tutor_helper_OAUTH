@@ -488,7 +488,11 @@ export default function TutorChat() {
   const getShownQuestions = React.useCallback(() => { try { return JSON.parse(sessionStorage.getItem(sessionKey) ?? '[]'); } catch { return []; } }, [sessionKey]);
   const addShownQuestions = React.useCallback((qs: string[]) => { try { sessionStorage.setItem(sessionKey, JSON.stringify([...getShownQuestions(), ...qs].slice(-20))); } catch {} }, [sessionKey, getShownQuestions]);
   // useMemo 穩定陣列參考，避免每次 render 產生新陣列導致 tRPC query 重新 fetch
-  const excludeQuestions = React.useMemo(() => getShownQuestions(), [activeTutorBookId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 限制最多 5 個問題、每個問題前 20 字，避免 URL 過長（414 錯誤）
+  const excludeQuestions = React.useMemo(() => {
+    const all: string[] = getShownQuestions();
+    return all.slice(-5).map((q: string) => q.slice(0, 20));
+  }, [activeTutorBookId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const {
     data: dynamicSuggestions,
