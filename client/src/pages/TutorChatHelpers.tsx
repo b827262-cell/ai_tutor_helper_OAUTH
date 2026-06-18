@@ -3161,10 +3161,19 @@ export function PasteNoteTabPanel({
             {/* 內容輸入（大文字框） */}
             <textarea
               value={activeCard.content}
-              onChange={e => setPasteNoteCards(prev => prev.map(c => c.id === activeCard.id ? { ...c, content: e.target.value, saved: false } : c))}
+              onChange={e => {
+                // 清洗 LaTeX 跳脫符號：\$ → $、\( → (、\) → )、\[ → [、\] → ]
+                const cleaned = e.target.value
+                  .replace(/\\\$/g, '$')
+                  .replace(/\\\(/g, '(')
+                  .replace(/\\\)/g, ')')
+                  .replace(/\\\[/g, '[')
+                  .replace(/\\\]/g, ']');
+                setPasteNoteCards(prev => prev.map(c => c.id === activeCard.id ? { ...c, content: cleaned, saved: false } : c));
+              }}
               placeholder="將 AI 回答貼入這裡..."
-              className="w-full text-xs p-3 rounded-lg border border-border bg-background resize-none focus:outline-none focus:ring-1 focus:ring-emerald-400/50"
-              style={{ minHeight: '160px' }}
+              className="w-full text-xs p-3 rounded-lg border border-border bg-background resize-y focus:outline-none focus:ring-1 focus:ring-emerald-400/50"
+              style={{ minHeight: '200px' }}
             />
 
             {/* 大預覽區 */}
