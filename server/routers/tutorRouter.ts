@@ -1219,23 +1219,12 @@ export const tutorPublicRouter = router({
 
       let pageText = "";
 
-      // 先嘗試從 pageIndex 擷取（force=true 時跳過，直接用 AI 視覺辨識）
+      // 直接用 AI 視覺辨識 PDF（確保頁碼正確、符號辨識準確）
       // pageIndex.page 是實體 PDF 頁碼（從1開始），input.page 是印刷頁碼
       // 實體頁碼 = 印刷頁碼 + pageOffset
       const pageOffset = book[0].pageOffset ?? 0;
       const physicalPage = input.page + pageOffset;
-      if (!input.force && book[0].extractedText && book[0].pageIndex) {
-        const pageIndex = book[0].pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
-        // 優先用實體頁碼查找，若找不到再嘗試直接用印刷頁碼（相容舊資料）
-        const pageInfo = pageIndex.find(p => p.page === physicalPage) ?? pageIndex.find(p => p.page === input.page);
-        if (pageInfo) {
-          pageText = book[0].extractedText.slice(pageInfo.startChar, pageInfo.endChar).trim();
-        }
-      }
-
-      // force=true 時直接用 AI 視覺辨識（確保頁碼正確、符號辨識準確）
-      // 若文字太短也用 AI 視覺辨識
-      if ((input.force || pageText.length < 50) && book[0].pdfUrl) {
+      if (book[0].pdfUrl) {
         try {
           const pdfPageUrl = `${book[0].pdfUrl}#page=${physicalPage}`;
           const aiResp = await invokeLLM({

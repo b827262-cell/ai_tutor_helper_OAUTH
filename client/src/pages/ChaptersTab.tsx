@@ -102,6 +102,8 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [isFetchingPageText, setIsFetchingPageText] = useState(false);
   const [showPageTextDialog, setShowPageTextDialog] = useState(false);
   const [editedPageText, setEditedPageText] = useState<string>(''); // 擷取本頁文字彈出視窗的可編輯內容
+  const [pageTextNextPageAdded, setPageTextNextPageAdded] = useState(false); // 是否已加入下一頁
+  const [isFetchingNextPage, setIsFetchingNextPage] = useState(false); // 是否正在擷取下一頁
   const [pdfScale, setPdfScale] = useState<number>(1.0);
   // 螢光筆
   const [highlightMode, setHighlightMode] = useState(false);
@@ -1777,6 +1779,8 @@ ${base}`;
               className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-950/20 border-violet-400"
               onClick={() => {
                 setShowPageTextDialog(true);
+                setPageTextNextPageAdded(false);
+                setIsFetchingNextPage(false);
                 if (pageFullText) {
                   setEditedPageText(pageFullText);
                 } else {
@@ -4106,11 +4110,49 @@ ${base}`;
               )}
             </div>
 
+            {/* 加入下一頁按鈕 */}
+            <div className="px-4 pb-2 flex-shrink-0">
+              <button
+                className={`text-xs px-3 py-1.5 rounded-lg font-medium flex items-center gap-1 transition-colors ${
+                  pageTextNextPageAdded || isFetchingNextPage
+                    ? 'bg-muted text-muted-foreground cursor-not-allowed'
+                    : 'bg-blue-500 text-white hover:bg-blue-600'
+                }`}
+                disabled={pageTextNextPageAdded || isFetchingNextPage || isFetchingPageText}
+                onClick={() => {
+                  if (pageTextNextPageAdded) return;
+                  setIsFetchingNextPage(true);
+                  getPageFullTextMutation.mutate(
+                    { bookId, page: currentPage + 1 },
+                    {
+                      onSuccess: (data) => {
+                        setEditedPageText(prev => prev + '\n\n--- 第 ' + (currentPage + 1) + ' 頁 ---\n\n' + data.text);
+                        setPageTextNextPageAdded(true);
+                        setIsFetchingNextPage(false);
+                      },
+                      onError: () => {
+                        toast.error('下一頁擷取失敗');
+                        setIsFetchingNextPage(false);
+                      },
+                    }
+                  );
+                }}
+              >
+                {isFetchingNextPage ? (
+                  <><svg className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>擷取中...</>
+                ) : pageTextNextPageAdded ? (
+                  <><svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>已加入第 {currentPage + 1} 頁（最多兩頁）</>
+                ) : (
+                  <><svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>加入下一頁（第 {currentPage + 1} 頁）</>
+                )}
+              </button>
+            </div>
+
             {/* AI 按鈕列 */}
             <div className="px-4 pb-4 flex-shrink-0">
               <div className="text-[10px] text-muted-foreground mb-2">點任一 AI 按鈕，自動複製文字並開啟該 AI</div>
               <div className="flex flex-wrap gap-2">
-                {EXTERNAL_AIS.filter(ai => ai.key !== 'google_search').map(ai => (
+                {EXTERNAL_AIS.map(ai => (
                   <button
                     key={ai.key}
                     className={`flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium text-white ${ai.color} ${ai.hoverColor} transition-colors`}
@@ -4124,7 +4166,7 @@ ${base}`;
                         toast.error('複製失敗，請手動選取文字');
                       }
                       setTimeout(() => {
-                        window.open(ai.url(''), '_blank');
+                        window.open(ai.url(text), '_blank');
                       }, 300);
                     }}
                   >
@@ -4135,7 +4177,7 @@ ${base}`;
                   </button>
                 ))}
               </div>
-              <p className="text-[10px] text-muted-foreground mt-2">ℹ️ 文字已複製到剪貼簿，在 AI 話迳框直接貼上（Ctrl+V / 長按貼上）即可。</p>
+              <p className="text-[10px] text-muted-foreground mt-2">ℹ️ 文字已複製到剪貼簿，在 AI 話框直接貼上（Ctrl+V / 長按貼上）即可。</p>
             </div>
           </div>
         </div>
