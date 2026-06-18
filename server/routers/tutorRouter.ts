@@ -1219,14 +1219,41 @@ export const tutorPublicRouter = router({
 
       let pageText = "";
 
-      // 直接用 AI 視覺辨識 PDF（確保頁碼正確、符號辨識準確）
-      // pageIndex.page 是實體 PDF 頁碼（從1開始），input.page 是印刷頁碼
-      // 實體頁碼 = 印刷頁碼 + pageOffset
+      // 優先策略：
+      // 1. 先嘗試從 extractedText + pageIndex 切割（免費、即時）
+      // 2. 若 extractedText 為空，才 fallback 到 AI 視覺辨識 PDF
       const pageOffset = book[0].pageOffset ?? 0;
       const physicalPage = input.page + pageOffset;
-      if (book[0].pdfUrl) {
+
+      // 嘗試從 MD 全文切割
+      if (book[0].extractedText) {
+        const fullText = book[0].extractedText as string;
+        const pageIndexArr = book[0].pageIndex as Array<{ page: number; startChar: number; endChar: number }> | null;
+        if (pageIndexArr && pageIndexArr.length > 0) {
+          // 用 pageIndex 切割（印刷頁碼對映）
+          const pageEntry = pageIndexArr.find(p => p.page === input.page)
+            ?? pageIndexArr.find(p => p.page === physicalPage); // fallback 到實體頁碼
+          if (pageEntry) {
+            pageText = fullText.slice(pageEntry.startChar, pageEntry.endChar).trim();
+          }
+        }
+        if (!pageText) {
+          // 沒有 pageIndex 或找不到對應頁：嘗試按 # Page N 標記切割
+          const pageMarker = new RegExp(`^#\\s*Page\\s+${input.page}\\s*$`, 'm');
+          const match = pageMarker.exec(fullText);
+          if (match) {
+            const start = match.index;
+            const nextMarker = new RegExp(`^#\\s*Page\\s+\\d+\\s*$`, 'm');
+            const rest = fullText.slice(start + match[0].length);
+            const nextMatch = nextMarker.exec(rest);
+            pageText = (nextMatch ? rest.slice(0, nextMatch.index) : rest).trim();
+          }
+        }
+      }
+
+      // 若 MD 沒有內容，fallback 到 AI 視覺辨識 PDF
+      if (!pageText && book[0].pdfUrl) {
         try {
-          const pdfPageUrl = `${book[0].pdfUrl}#page=${physicalPage}`;
           const aiResp = await invokeLLM({
             messages: [
               { role: "system", content: "你是一個 OCR 助手，請完整擷取圖片或 PDF 頁面中的所有文字，保留原始格式（包含標題、段落、表格），不要添加任何解說或摘要，只輸出原文。" },
@@ -1238,8 +1265,7 @@ export const tutorPublicRouter = router({
           });
           pageText = aiResp.choices?.[0]?.message?.content ?? "";
         } catch (e) {
-          // AI 辨識失敗，回傳空字串
-          pageText = pageText || "（此頁無法擷取文字，請嘗試截圖後提問）";
+          pageText = "（此頁無法擷取文字，請嘗試截圖後提問）";
         }
       }
 

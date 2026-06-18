@@ -374,6 +374,56 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
     onError: (err) => toast.error('刪除失敗：' + err.message),
   });
 
+  // ===== 上傳 MD 全文 =====
+  const [showUploadMdDialog, setShowUploadMdDialog] = useState(false);
+  const [uploadMdFiles, setUploadMdFiles] = useState<File[]>([]);
+  const [uploadMdPreview, setUploadMdPreview] = useState('');
+  const [uploadMdLoading, setUploadMdLoading] = useState(false);
+  const uploadMdMutation = trpc.smartBookAdmin.uploadMdText.useMutation({
+    onSuccess: (data) => {
+      setShowUploadMdDialog(false);
+      setUploadMdFiles([]);
+      setUploadMdPreview('');
+      refetch();
+      toast.success(`MD 全文已更新！共 ${data.charCount.toLocaleString()} 字，${data.pageCount} 頁索引，舊快取已清除`);
+    },
+    onError: (err) => toast.error('上傳失敗：' + err.message),
+  });
+
+  // 讀取 MD 檔案並合併
+  async function handleMdFilesChange(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    const fileArr = Array.from(files).filter(f => f.name.endsWith('.md') || f.name.endsWith('.txt'));
+    if (fileArr.length === 0) { toast.error('請選擇 .md 或 .txt 檔案'); return; }
+    // 依檔名排序（page_0001.md, page_0002.md...）
+    fileArr.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    setUploadMdFiles(fileArr);
+    setUploadMdLoading(true);
+    try {
+      const texts = await Promise.all(fileArr.map(f => f.text()));
+      const combined = texts.join('\n\n');
+      setUploadMdPreview(combined.slice(0, 2000) + (combined.length > 2000 ? '\n\n...(預覽截斷)' : ''));
+    } catch {
+      toast.error('讀取檔案失敗');
+    } finally {
+      setUploadMdLoading(false);
+    }
+  }
+
+  async function handleUploadMdSubmit() {
+    if (uploadMdFiles.length === 0) { toast.error('請先選擇 MD 檔案'); return; }
+    setUploadMdLoading(true);
+    try {
+      const texts = await Promise.all(uploadMdFiles.map(f => f.text()));
+      const combined = texts.join('\n\n');
+      uploadMdMutation.mutate({ id: bookId, mdText: combined });
+    } catch {
+      toast.error('讀取檔案失敗');
+    } finally {
+      setUploadMdLoading(false);
+    }
+  }
+
   // ===== 重新生成知識點 =====
   const [showRegenLessonDialog, setShowRegenLessonDialog] = useState(false);
   const [regenLessonCount, setRegenLessonCount] = useState(8);
@@ -1198,6 +1248,16 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
         )}
           </>
         )}
+        {/* 📄 上傳 MD 全文 */}
+        <Button
+          variant="outline"
+          size="sm"
+          className="text-purple-700 border-purple-300 bg-purple-50 hover:bg-purple-100 hover:text-purple-800 font-semibold"
+          onClick={() => setShowUploadMdDialog(true)}
+          title="上傳新的 MD 全文取代舊的 extractedText，自動重建頁面索引並清除舊快取"
+        >
+          <FileText className="w-4 h-4 mr-1" />📄 上傳 MD
+        </Button>
         {/* 🧠 重新生成知識點 */}
         <Button
           variant="outline"
@@ -1213,6 +1273,64 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
             <><Sparkles className="w-4 h-4 mr-1" />🧠 重新生成知識點</>
           )}
         </Button>
+        {/* 📄 上傳 MD 全文 Dialog */}
+        {showUploadMdDialog && (
+          <Dialog open onOpenChange={(open) => { if (!open && !uploadMdMutation.isPending && !uploadMdLoading) setShowUploadMdDialog(false); }}>
+            <DialogContent className="max-w-lg">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <FileText className="w-5 h-5 text-purple-600" />
+                  上傳 MD 全文
+                </DialogTitle>
+                <DialogDescription>
+                  上傳新的 MD 檔案取代書本的全文內容（extractedText），系統會自動解析 <code># Page N</code> 標記重建頁面索引，並清除舊的快取。
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4 py-2">
+                {/* 檔案選擇 */}
+                <div>
+                  <Label className="text-sm font-medium mb-1.5 block">選擇 MD 檔案（可多選，依檔名排序合併）</Label>
+                  <input
+                    type="file"
+                    accept=".md,.txt"
+                    multiple
+                    className="block w-full text-sm text-gray-600 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-sm file:font-medium file:bg-purple-50 file:text-purple-700 hover:file:bg-purple-100 cursor-pointer border border-gray-200 rounded-md p-1"
+                    onChange={(e) => handleMdFilesChange(e.target.files)}
+                  />
+                  {uploadMdFiles.length > 0 && (
+                    <div className="mt-1.5 text-xs text-gray-500">
+                      已選 {uploadMdFiles.length} 個檔案：{uploadMdFiles.map(f => f.name).join('、')}
+                    </div>
+                  )}
+                </div>
+                {/* 預覽 */}
+                {uploadMdPreview && (
+                  <div>
+                    <Label className="text-sm font-medium mb-1.5 block">內容預覽（前 2000 字）</Label>
+                    <pre className="bg-gray-50 border border-gray-200 rounded-md p-3 text-xs text-gray-700 max-h-48 overflow-y-auto whitespace-pre-wrap font-mono">{uploadMdPreview}</pre>
+                  </div>
+                )}
+                {/* 說明 */}
+                <div className="bg-blue-50 border border-blue-200 rounded-md p-3 text-xs text-blue-700 space-y-1">
+                  <div className="font-semibold">📌 格式說明</div>
+                  <div>• 支援多個分頁 MD 檔（如 page_0001.md、page_0002.md...）</div>
+                  <div>• 每頁開頭需有 <code className="bg-blue-100 px-1 rounded"># Page 3</code> 標記，系統自動建立頁面索引</div>
+                  <div>• 上傳後舊的快取會自動清除，下次「擷取本頁文字」會從新 MD 讀取</div>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => { setShowUploadMdDialog(false); setUploadMdFiles([]); setUploadMdPreview(''); }} disabled={uploadMdMutation.isPending || uploadMdLoading}>取消</Button>
+                <Button
+                  className="bg-purple-600 hover:bg-purple-700 text-white"
+                  onClick={handleUploadMdSubmit}
+                  disabled={uploadMdFiles.length === 0 || uploadMdMutation.isPending || uploadMdLoading}
+                >
+                  {uploadMdMutation.isPending || uploadMdLoading ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />上傳中...</> : <><Upload className="w-4 h-4 mr-1" />確認上傳</>}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        )}
         {/* ⑤ 備課設計 */}
         <a
           href={`/admin/smart-book-unit-qa/${bookId}?from=bookEditor`}

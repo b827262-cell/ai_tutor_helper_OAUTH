@@ -12543,6 +12543,82 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
     return { success: true, total: items.length, inserted };
   }),
 
+  /**
+   * 上傳 MD 全文取代 extractedText，並自動重建 pageIndex
+   * 支援兩種格式：
+   * 1. 單一 MD 全文（整本書合併）
+   * 2. 多個分頁 MD 檔（格式：# Page N 開頭）
+   */
+  uploadMdText: adminProcedure.input(z.object({
+    id: z.number(),
+    mdText: z.string(),  // MD 全文（可含多頁 # Page N 標記）
+    totalPages: z.number().optional(), // 若提供，用來計算平均分頁
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.id));
+    if (!book) throw new TRPCError({ code: 'NOT_FOUND', message: '書本不存在' });
+
+    const mdText = input.mdText.trim();
+    if (!mdText) throw new TRPCError({ code: 'BAD_REQUEST', message: 'MD 全文不能為空' });
+
+    // 解析 pageIndex：掃描 # Page N 標記
+    // 支援格式：# Page 3、# Page 3\n 等
+    const pageMarkerRegex = /^#\s*Page\s+(\d+)\s*$/im;
+    const pageLines = mdText.split('\n');
+    const pageIndex: Array<{ page: number; startChar: number; endChar: number }> = [];
+
+    let charOffset = 0;
+    let currentPage: number | null = null;
+    let currentPageStart = 0;
+
+    for (let i = 0; i < pageLines.length; i++) {
+      const line = pageLines[i];
+      const match = line.match(/^#\s*Page\s+(\d+)\s*$/);
+      if (match) {
+        // 結束上一頁
+        if (currentPage !== null) {
+          pageIndex.push({ page: currentPage, startChar: currentPageStart, endChar: charOffset });
+        }
+        // 開始新頁
+        currentPage = parseInt(match[1], 10);
+        currentPageStart = charOffset;
+      }
+      charOffset += line.length + 1; // +1 for '\n'
+    }
+    // 最後一頁
+    if (currentPage !== null) {
+      pageIndex.push({ page: currentPage, startChar: currentPageStart, endChar: mdText.length });
+    }
+
+    // 若沒有任何 # Page N 標記，嘗試平均分頁
+    const detectedTotalPages = pageIndex.length > 0
+      ? Math.max(...pageIndex.map(p => p.page))
+      : (input.totalPages ?? book.totalPages ?? 0);
+
+    // 清除舊的 page_text_cache（MD 更新後舊快取失效）
+    const { pageTextCache } = await import('../../drizzle/schema');
+    await db2.delete(pageTextCache).where(eq(pageTextCache.bookId, input.id));
+
+    // 更新書本
+    await db2.update(smartBooks).set({
+      extractedText: mdText,
+      pageIndex: pageIndex.length > 0 ? pageIndex as any : book.pageIndex,
+      totalPages: detectedTotalPages > 0 ? detectedTotalPages : (book.totalPages ?? 0),
+      processingStatus: 'ready',
+      processingStep: `MD 全文已更新（${pageIndex.length} 頁索引）`,
+    }).where(eq(smartBooks.id, input.id));
+
+    return {
+      success: true,
+      charCount: mdText.length,
+      pageCount: pageIndex.length,
+      totalPages: detectedTotalPages,
+      cacheCleared: true,
+    };
+  }),
+
   /** 取得章節申論題（學生和管理員都可用） */
   getChapterEssayQuestions: protectedProcedure.input(z.object({
     bookId: z.number(),
