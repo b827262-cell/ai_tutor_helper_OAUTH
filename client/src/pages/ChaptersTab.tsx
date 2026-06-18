@@ -1724,7 +1724,7 @@ ${base}`;
             )}
 
             {/* 貼回筆記按鈕（工具列，只在桑面顯示） */}
-            {!isTouchDevice && (
+            {true && (
               <div className="relative flex-shrink-0">
                 <button
                   className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors ${
