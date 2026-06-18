@@ -1262,19 +1262,59 @@ export const tutorPublicRouter = router({
 
       // 若 MD 沒有內容（或 useMdText=0 關閉 MD 模式），fallback 到 AI 視覺辨識 PDF
       if (!pageText && book[0].pdfUrl) {
+        let tmpPdfPath: string | null = null;
         try {
-          const aiResp = await invokeLLM({
-            messages: [
-              { role: "system", content: "你是一個 OCR 助手，請完整擷取圖片或 PDF 頁面中的所有文字，保留原始格式（包含標題、段落、表格），不要添加任何解說或摘要，只輸出原文。" },
-              { role: "user", content: [
-                { type: "text", text: `請完整擷取第 ${physicalPage} 頁（印刷頁碼第 ${input.page} 頁）的所有文字內容，保留原始格式。` },
-                { type: "file_url", file_url: { url: book[0].pdfUrl, mime_type: "application/pdf" } },
-              ]},
-            ],
+          // 下載 PDF 到暫存檔
+          const https = await import('https');
+          const http = await import('http');
+          const fs = await import('fs');
+          const os = await import('os');
+          const pathMod = await import('path');
+          tmpPdfPath = pathMod.join(os.tmpdir(), `page_ocr_${Date.now()}_${Math.random().toString(36).slice(2)}.pdf`);
+          await new Promise<void>((resolve, reject) => {
+            const protocol = book[0].pdfUrl!.startsWith('https') ? https.default : http.default;
+            const file = fs.default.createWriteStream(tmpPdfPath!);
+            protocol.get(book[0].pdfUrl!, (res: any) => {
+              if (res.statusCode === 301 || res.statusCode === 302) {
+                fs.default.unlink(tmpPdfPath!, () => {});
+                const redir = book[0].pdfUrl!.startsWith('https') ? https.default : http.default;
+                const file2 = fs.default.createWriteStream(tmpPdfPath!);
+                redir.get(res.headers.location, (res2: any) => {
+                  res2.pipe(file2);
+                  file2.on('finish', () => { file2.close(); resolve(); });
+                }).on('error', reject);
+                return;
+              }
+              res.pipe(file);
+              file.on('finish', () => { file.close(); resolve(); });
+            }).on('error', reject);
           });
-          pageText = aiResp.choices?.[0]?.message?.content ?? "";
+
+          // 用 pdf-to-img 把指定頁面轉為圖片
+          const { pdf: pdfToImg } = await import('pdf-to-img');
+          const pdfDoc = await pdfToImg(tmpPdfPath, { scale: 2 });
+          const pageBuffer = await pdfDoc.getPage(physicalPage);
+          if (pageBuffer) {
+            const base64 = Buffer.from(pageBuffer).toString('base64');
+            const aiResp = await invokeLLM({
+              messages: [
+                { role: 'system', content: '你是一個 OCR 助手，請完整擷取圖片中的所有文字，保留原始格式（包含標題、段落、表格、數字、符號），不要添加任何解說或摘要，只輸出原文。' },
+                { role: 'user', content: [
+                  { type: 'text', text: `請完整擷取這一頁（印刷頁碼第 ${input.page} 頁）的所有文字內容，保留原始格式。` },
+                  { type: 'image_url', image_url: { url: `data:image/png;base64,${base64}`, detail: 'high' } },
+                ]},
+              ],
+            });
+            pageText = aiResp?.choices?.[0]?.message?.content ?? '';
+          }
         } catch (e) {
-          pageText = "（此頁無法擷取文字，請嘗試截圖後提問）";
+          console.error('[getPageFullText] AI 視覺辨識失敗:', e);
+          pageText = '';
+        } finally {
+          if (tmpPdfPath) {
+            const fs2 = await import('fs');
+            fs2.default.unlink(tmpPdfPath, () => {});
+          }
         }
       }
 
