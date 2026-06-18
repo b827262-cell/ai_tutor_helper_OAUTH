@@ -4085,6 +4085,12 @@ export const savedNotesRouter = router({
       folderName: z.string().max(100).optional(),
       aiSource: z.enum(['chatgpt', 'google_ai', 'gemini', 'claude', 'perplexity', 'grok', 'deepseek', 'kimi', 'doubao', 'meta', 'google_search', 'other']).nullable().optional(),
       pdfPage: z.number().optional(),
+      groupId: z.string().max(64).optional(),
+      groupName: z.string().max(200).optional(),
+      noteType: z.enum(['ai_answer', 'compare']).optional(),
+      questionText: z.string().optional(),
+      standardAnswer: z.string().max(50).optional(),
+      compareResult: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -4113,7 +4119,7 @@ export const savedNotesRouter = router({
           } as any);
         }
       }
-      await db.insert(smartBookSavedMessages).values({
+      const [insertResult] = await db.insert(smartBookSavedMessages).values({
         userId: ctx.user.id,
         bookId: input.bookId,
         chapterId: input.chapterId ?? null,
@@ -4124,8 +4130,14 @@ export const savedNotesRouter = router({
         folderName: input.folderName ?? null,
         aiSource: input.aiSource ?? null,
         pdfPage: input.pdfPage ?? null,
+        groupId: input.groupId ?? null,
+        groupName: input.groupName ?? null,
+        noteType: input.noteType ?? null,
+        questionText: input.questionText ?? null,
+        standardAnswer: input.standardAnswer ?? null,
+        compareResult: input.compareResult ?? null,
       } as any);
-      return { success: true };
+      return { success: true, insertId: (insertResult as any)?.insertId };
     }),
 
   // 取得筆記列表（可按書本/關鍵字篩選）
@@ -4175,6 +4187,12 @@ export const savedNotesRouter = router({
           folderName: sql<string | null>`folder_name`,
           aiSource: sql<string | null>`ai_source`,
           pdfPage: sql<number | null>`pdf_page`,
+          groupId: sql<string | null>`group_id`,
+          groupName: sql<string | null>`group_name`,
+          noteType: sql<string | null>`note_type`,
+          questionText: sql<string | null>`question_text`,
+          standardAnswer: sql<string | null>`standard_answer`,
+          compareResult: sql<string | null>`compare_result`,
           createdAt: smartBookSavedMessages.createdAt,
           updatedAt: smartBookSavedMessages.updatedAt,
         })

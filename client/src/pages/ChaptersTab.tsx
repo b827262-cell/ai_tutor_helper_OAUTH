@@ -2405,14 +2405,6 @@ ${base}`;
                   </button>
 
                 </div>
-                  {/* 外部 AI 按鈕（最愛 + 展開） */}
-                  <div className="px-2 pb-1 pt-1 w-64" onMouseDown={e => e.preventDefault()}>
-                    <ExternalAIButtons
-                      prompt={`請解釋：${pdfSelectionPopup.text}`}
-                      layout="row"
-                      size="xs"
-                    />
-                  </div>
                 <div className="w-2 h-2 bg-white dark:bg-gray-900 border-b border-r border-border rotate-45 -mt-1" />
               </div>
            )}

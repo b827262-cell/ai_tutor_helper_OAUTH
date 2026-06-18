@@ -3066,16 +3066,51 @@ export function PasteNoteTabPanel({
 }) {
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
   const [compareLoading, setCompareLoading] = useState(false);
-  const [compareResult, setCompareResult] = useState<string | null>(null);
-  const [showCompare, setShowCompare] = useState(false);
   const [showRecall, setShowRecall] = useState(false);
-  // 標準答案相關 state
-  const [standardAnswer, setStandardAnswer] = useState<string>(''); // 標準答案文字
-  const [questionType, setQuestionType] = useState<'choice' | 'essay' | null>(null); // AI 判斷的題型
-  const [selectedChoice, setSelectedChoice] = useState<string>(''); // 選擇題選項 A/B/C/D/E
-  const [questionText, setQuestionText] = useState<string>(lastOcrText ?? ''); // 題目文字
   const [compareSaved, setCompareSaved] = useState(false); // 比較分析是否已儲存
   const [compareSaving, setCompareSaving] = useState(false); // 比較分析儲存中
+
+  // localStorage key（依書本區分）
+  const COMPARE_KEY = `ibrain_compare_${bookId}`;
+
+  // 比較分析相關 state（持久化到 localStorage）
+  const [compareResult, setCompareResultRaw] = useState<string | null>(() => {
+    try { const s = localStorage.getItem(COMPARE_KEY); if (s) return JSON.parse(s).compareResult ?? null; } catch {} return null;
+  });
+  const [showCompare, setShowCompareRaw] = useState<boolean>(() => {
+    try { const s = localStorage.getItem(COMPARE_KEY); if (s) return JSON.parse(s).showCompare ?? false; } catch {} return false;
+  });
+  const [standardAnswer, setStandardAnswerRaw] = useState<string>(() => {
+    try { const s = localStorage.getItem(COMPARE_KEY); if (s) return JSON.parse(s).standardAnswer ?? ''; } catch {} return '';
+  });
+  const [questionType, setQuestionType] = useState<'choice' | 'essay' | null>(null);
+  const [selectedChoice, setSelectedChoiceRaw] = useState<string>(() => {
+    try { const s = localStorage.getItem(COMPARE_KEY); if (s) return JSON.parse(s).selectedChoice ?? ''; } catch {} return '';
+  });
+  const [questionText, setQuestionTextRaw] = useState<string>(() => {
+    try { const s = localStorage.getItem(COMPARE_KEY); if (s) return JSON.parse(s).questionText ?? (lastOcrText ?? ''); } catch {} return lastOcrText ?? '';
+  });
+
+  // 封裝儲存到 localStorage 的輔助函數
+  const saveCompareState = React.useCallback((patch: Record<string, unknown>) => {
+    try {
+      const prev = JSON.parse(localStorage.getItem(COMPARE_KEY) ?? '{}');
+      localStorage.setItem(COMPARE_KEY, JSON.stringify({ ...prev, ...patch }));
+    } catch {}
+  }, [COMPARE_KEY]);
+
+  const setCompareResult = (v: string | null) => { setCompareResultRaw(v); saveCompareState({ compareResult: v }); };
+  const setShowCompare = (v: boolean) => { setShowCompareRaw(v); saveCompareState({ showCompare: v }); };
+  const setStandardAnswer = (v: string) => { setStandardAnswerRaw(v); saveCompareState({ standardAnswer: v }); };
+  const setSelectedChoice = (v: string | ((p: string) => string)) => {
+    setSelectedChoiceRaw(prev => {
+      const next = typeof v === 'function' ? v(prev) : v;
+      saveCompareState({ selectedChoice: next });
+      return next;
+    });
+  };
+  const setQuestionText = (v: string) => { setQuestionTextRaw(v); saveCompareState({ questionText: v }); };
+
   const compareAiMutation = trpc.tutorChat.compareAiAnswers.useMutation();
 
   // 當 lastOcrText 更新時，同步到 questionText（僅在 questionText 為空時）
@@ -3137,11 +3172,32 @@ export function PasteNoteTabPanel({
     setShowCompare(false);
   };
 
+  // 群組 ID（同一次貼回操作的所有卡片共用）
+  const sessionGroupIdRef = React.useRef<string>((() => {
+    try { const s = localStorage.getItem(COMPARE_KEY); if (s) return JSON.parse(s).sessionGroupId ?? ''; } catch {} return '';
+  })());
+  // 確保每次貼回操作有一個持久的 groupId
+  const getOrCreateGroupId = React.useCallback(() => {
+    if (!sessionGroupIdRef.current) {
+      const newId = `grp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      sessionGroupIdRef.current = newId;
+      saveCompareState({ sessionGroupId: newId });
+    }
+    return sessionGroupIdRef.current;
+  }, [saveCompareState]);
+  // 群組名稱：第N頁 YYYY/M/D
+  const getGroupName = React.useCallback(() => {
+    const dateStr = new Date().toLocaleDateString('zh-TW');
+    return `第${currentPage}頁 ${dateStr}`;
+  }, [currentPage]);
+
   const handleSaveCard = (card: PasteNoteCard) => {
     if (!card.content.trim() || !bookId) return;
     setPasteNoteCards(prev => prev.map(c => c.id === card.id ? { ...c, saving: true } : c));
     const aiLabel = EXTERNAL_AIS.find(a => a.key === card.aiKey)?.label ?? (card.aiKey === 'other' ? '其他 AI' : card.aiKey);
     const title = card.title.trim() || `AI 筆記（${aiLabel}）：${new Date().toLocaleDateString('zh-TW')}`;
+    const groupId = getOrCreateGroupId();
+    const groupName = getGroupName();
     pasteNoteMutation.mutate({
       bookId: parseInt(String(bookId)),
       chapterId: selectedChapterId,
@@ -3150,6 +3206,9 @@ export function PasteNoteTabPanel({
       aiSource: card.aiKey as any,
       folderName: 'AI 筆記',
       pdfPage: currentPage,
+      groupId,
+      groupName,
+      noteType: 'ai_answer',
     }, {
       onSuccess: () => {
         setPasteNoteCards(prev => prev.map(c => c.id === card.id ? { ...c, saving: false, saved: true } : c));
@@ -3201,6 +3260,9 @@ export function PasteNoteTabPanel({
     if (!compareResult || !bookId) return;
     setCompareSaving(true);
     const title = `比較分析：${new Date().toLocaleDateString('zh-TW')}`;
+    const groupId = getOrCreateGroupId();
+    const groupName = getGroupName();
+    const finalStandardAnswer = questionType === 'choice' ? selectedChoice : standardAnswer;
     pasteNoteMutation.mutate({
       bookId: parseInt(String(bookId)),
       chapterId: selectedChapterId,
@@ -3209,6 +3271,12 @@ export function PasteNoteTabPanel({
       aiSource: null,
       folderName: 'AI 筆記',
       pdfPage: currentPage,
+      groupId,
+      groupName,
+      noteType: 'compare',
+      questionText: questionText || undefined,
+      standardAnswer: finalStandardAnswer || undefined,
+      compareResult: compareResult || undefined,
     }, {
       onSuccess: () => {
         setCompareSaving(false);
@@ -3351,8 +3419,8 @@ export function PasteNoteTabPanel({
                 value={questionText}
                 onChange={e => setQuestionText(e.target.value)}
                 placeholder="請輸入或貼上題目文字（如有截圖辨識結果會自動帶入）"
-                className="w-full text-xs p-2 rounded-lg border border-border bg-background resize-none focus:outline-none focus:ring-1 focus:ring-purple-400/50"
-                rows={3}
+                className="w-full text-xs p-2 rounded-lg border border-border bg-background resize-y focus:outline-none focus:ring-1 focus:ring-purple-400/50"
+                style={{ minHeight: '120px' }}
               />
             </div>
 

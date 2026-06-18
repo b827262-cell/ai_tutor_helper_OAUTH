@@ -2767,6 +2767,12 @@ export const smartBookSavedMessages = mysqlTable("smart_book_saved_messages", {
   folderName: varchar("folder_name", { length: 100 }),   // 自訂資料夾名稱
   aiSource: varchar("ai_source", { length: 50 }),        // 貼回筆記的 AI 來源：chatgpt | google_ai | perplexity | other | null
   pdfPage: int("pdf_page"),                               // 儲存筆記時的 PDF 頁碼
+  groupId: varchar("group_id", { length: 64 }),            // 群組 ID（同一次貼回操作的所有筆記共用）
+  groupName: varchar("group_name", { length: 200 }),       // 群組顯示名稱（如「第13頁 2026/6/19」）
+  noteType: varchar("note_type", { length: 20 }),          // 筆記類型：ai_answer | compare（比較分析）
+  questionText: text("question_text"),                    // 比較分析的題目文字
+  standardAnswer: varchar("standard_answer", { length: 50 }), // 比較分析的標準答案（選擇題選項或申論題）
+  compareResult: text("compare_result"),                  // 比較分析結果（Markdown）
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 },

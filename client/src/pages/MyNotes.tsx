@@ -385,7 +385,7 @@ export default function MyNotes() {
   })();
 
   // Tab 切換
-  const [activeTab, setActiveTab] = useState<'notes' | 'drawing'>('notes');
+  const [activeTab, setActiveTab] = useState<'notes' | 'drawing' | 'ai_notes'>('notes');
 
   // 畫板筆記查詢
   const { data: drawingNotes = [], isLoading: drawingLoading } = trpc.pdfImageNotes.listAll.useQuery(
@@ -455,6 +455,55 @@ export default function MyNotes() {
       pageSize: 50,
     },
     { enabled: !!user }
+  );
+
+  // AI 筆記：取得所有 AI 筆記（folderName='AI 筆記'）
+  const { data: aiNotes = [], isLoading: aiNotesLoading } = trpc.savedNotes.list.useQuery(
+    { folderName: 'AI 筆記', pageSize: 200 },
+    { enabled: !!user && activeTab === 'ai_notes' }
+  );
+  // 選中的群組 ID
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  // 選中的群組內筆記 ID（展開群組內選中的具體筆記）
+  const [selectedAiNoteId, setSelectedAiNoteId] = useState<number | null>(null);
+  // 群組展開狀態
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
+
+  // 將 aiNotes 按 groupId 分組
+  const aiNoteGroups = React.useMemo(() => {
+    const groups: Record<string, {
+      groupId: string;
+      groupName: string;
+      notes: typeof aiNotes;
+    }> = {};
+    const ungrouped: typeof aiNotes = [];
+    for (const note of aiNotes) {
+      if (note.groupId) {
+        if (!groups[note.groupId]) {
+          groups[note.groupId] = {
+            groupId: note.groupId,
+            groupName: note.groupName || note.groupId,
+            notes: [],
+          };
+        }
+        groups[note.groupId].notes.push(note);
+      } else {
+        ungrouped.push(note);
+      }
+    }
+    // 將群組按最新筆記排序
+    const sortedGroups = Object.values(groups).sort((a, b) => {
+      const aTime = Math.max(...a.notes.map(n => new Date(n.createdAt).getTime()));
+      const bTime = Math.max(...b.notes.map(n => new Date(n.createdAt).getTime()));
+      return bTime - aTime;
+    });
+    return { sortedGroups, ungrouped };
+  }, [aiNotes]);
+
+  // 選中的 AI 筆記詳情
+  const { data: selectedAiNote } = trpc.savedNotes.get.useQuery(
+    { id: selectedAiNoteId! },
+    { enabled: !!selectedAiNoteId }
   );
 
   const { data: selectedNote, isLoading: noteLoading } = trpc.savedNotes.get.useQuery(
@@ -785,6 +834,18 @@ export default function MyNotes() {
           <PenLine className="w-4 h-4" />
           畫板筆記
           <Badge variant="secondary" className="text-xs px-1.5 py-0">{drawingNotes.length}</Badge>
+        </button>
+        <button
+          onClick={() => setActiveTab('ai_notes')}
+          className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === 'ai_notes'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <Layers className="w-4 h-4" />
+          AI 筆記
+          <Badge variant="secondary" className="text-xs px-1.5 py-0">{aiNotes.length}</Badge>
         </button>
       </div>
 
@@ -1431,6 +1492,171 @@ export default function MyNotes() {
             </div>
           ) : null}
         </div>
+        </React.Fragment>
+        )}
+
+        {/* ── AI 筆記 Tab 內容 ── */}
+        {activeTab === 'ai_notes' && (
+        <React.Fragment>
+          {/* 左側群組列表 */}
+          <div className="w-full md:w-72 border-r border-border flex flex-col bg-card overflow-y-auto">
+            {aiNotesLoading ? (
+              <div className="text-center text-muted-foreground text-sm py-12">載入中...</div>
+            ) : aiNotes.length === 0 ? (
+              <div className="text-center py-16 px-4">
+                <Layers className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
+                <p className="text-muted-foreground text-sm">還沒有 AI 筆記</p>
+                <p className="text-muted-foreground/60 text-xs mt-1">在智能書本頁面點「貼回筆記」儲存即可</p>
+              </div>
+            ) : (
+              <div className="flex-1 overflow-y-auto">
+                {/* 已分組的群組 */}
+                {aiNoteGroups.sortedGroups.map(group => (
+                  <div key={group.groupId} className="border-b border-border/50">
+                    {/* 群組標題列 */}
+                    <button
+                      className={`w-full flex items-center gap-2 px-3 py-2.5 text-left hover:bg-muted/50 transition-colors ${
+                        selectedGroupId === group.groupId ? 'bg-muted/60' : ''
+                      }`}
+                      onClick={() => {
+                        const isExpanded = expandedGroups.has(group.groupId);
+                        setExpandedGroups(prev => {
+                          const next = new Set(prev);
+                          if (isExpanded) next.delete(group.groupId);
+                          else next.add(group.groupId);
+                          return next;
+                        });
+                        setSelectedGroupId(group.groupId);
+                        setSelectedAiNoteId(null);
+                      }}
+                    >
+                      <Folder className="w-4 h-4 text-amber-500 flex-shrink-0" />
+                      <span className="flex-1 text-sm font-medium truncate">{group.groupName}</span>
+                      <span className="text-xs text-muted-foreground">{group.notes.length}</span>
+                      <span className="text-xs text-muted-foreground ml-1">{expandedGroups.has(group.groupId) ? '▲' : '▼'}</span>
+                    </button>
+                    {/* 群組內筆記列表 */}
+                    {expandedGroups.has(group.groupId) && (
+                      <div className="pl-4 bg-muted/20">
+                        {group.notes
+                          .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+                          .map(note => {
+                            const isCompare = note.noteType === 'compare';
+                            return (
+                              <button
+                                key={note.id}
+                                className={`w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-muted/50 transition-colors border-b border-border/30 last:border-0 ${
+                                  selectedAiNoteId === note.id ? 'bg-primary/10 text-primary' : ''
+                                }`}
+                                onClick={() => {
+                                  setSelectedAiNoteId(note.id);
+                                  setSelectedGroupId(group.groupId);
+                                }}
+                              >
+                                {isCompare ? (
+                                  <span className="text-purple-500 text-xs">✨</span>
+                                ) : (
+                                  <span className="text-blue-400 text-xs">🤖</span>
+                                )}
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-xs font-medium truncate">{note.title}</p>
+                                  {note.aiSource && (
+                                    <span className="text-xs text-muted-foreground">{note.aiSource}</span>
+                                  )}
+                                </div>
+                              </button>
+                            );
+                          })}
+                      </div>
+                    )}
+                  </div>
+                ))}
+                {/* 未分組筆記 */}
+                {aiNoteGroups.ungrouped.length > 0 && (
+                  <div>
+                    <div className="px-3 py-2 text-xs text-muted-foreground font-medium border-b border-border/50">其他筆記</div>
+                    {aiNoteGroups.ungrouped.map(note => (
+                      <button
+                        key={note.id}
+                        className={`w-full flex items-center gap-2 px-3 py-2.5 text-left hover:bg-muted/50 transition-colors border-b border-border/30 last:border-0 ${
+                          selectedAiNoteId === note.id ? 'bg-primary/10 text-primary' : ''
+                        }`}
+                        onClick={() => { setSelectedAiNoteId(note.id); setSelectedGroupId(null); }}
+                      >
+                        <Bookmark className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-medium truncate">{note.title}</p>
+                          <p className="text-xs text-muted-foreground">{new Date(note.createdAt).toLocaleDateString('zh-TW')}</p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* 右側內容區 */}
+          <div className="flex-1 flex flex-col overflow-hidden">
+            {!selectedAiNoteId ? (
+              <div className="flex-1 flex items-center justify-center">
+                <div className="text-center">
+                  <Layers className="w-16 h-16 text-muted-foreground/20 mx-auto mb-4" />
+                  <p className="text-muted-foreground text-sm">點擊左側群組內的筆記查看內容</p>
+                </div>
+              </div>
+            ) : selectedAiNote ? (
+              <div className="flex-1 overflow-y-auto p-4">
+                {/* 比較分析筆記：顯示題目、標準答案、比較結果 */}
+                {(selectedAiNote as any).noteType === 'compare' ? (
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-2 mb-2">
+                      <span className="text-purple-500">✨</span>
+                      <h2 className="text-base font-semibold">{selectedAiNote.title}</h2>
+                    </div>
+                    <p className="text-xs text-muted-foreground">{new Date(selectedAiNote.createdAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}</p>
+                    {(selectedAiNote as any).questionText && (
+                      <div className="bg-muted/40 rounded-lg p-3">
+                        <p className="text-xs text-muted-foreground font-medium mb-1">題目</p>
+                        <p className="text-sm whitespace-pre-wrap">{(selectedAiNote as any).questionText}</p>
+                      </div>
+                    )}
+                    {(selectedAiNote as any).standardAnswer && (
+                      <div className="bg-green-50 dark:bg-green-950/30 rounded-lg p-3">
+                        <p className="text-xs text-green-700 dark:text-green-400 font-medium mb-1">標準答案</p>
+                        <p className="text-sm font-semibold text-green-800 dark:text-green-300">{(selectedAiNote as any).standardAnswer}</p>
+                      </div>
+                    )}
+                    <div className="border-t border-border pt-3">
+                      <p className="text-xs text-muted-foreground font-medium mb-2">比較分析結果</p>
+                      <div className="prose prose-sm max-w-none">
+                        <MarkdownRenderer>{selectedAiNote.content}</MarkdownRenderer>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  /* 一般 AI 回答筆記 */
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2">
+                      <span className="text-blue-400">🤖</span>
+                      <h2 className="text-base font-semibold">{selectedAiNote.title}</h2>
+                    </div>
+                    <p className="text-xs text-muted-foreground">{new Date(selectedAiNote.createdAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}</p>
+                    {selectedAiNote.aiSource && (
+                      <Badge variant="secondary" className="text-xs">{selectedAiNote.aiSource}</Badge>
+                    )}
+                    <div className="border-t border-border pt-3">
+                      <MarkdownRenderer>{selectedAiNote.content}</MarkdownRenderer>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex-1 flex items-center justify-center">
+                <div className="text-sm text-muted-foreground">載入中...</div>
+              </div>
+            )}
+          </div>
         </React.Fragment>
         )}
       </div>
