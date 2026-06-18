@@ -162,7 +162,7 @@ export function BookSettingsDialog({
     const rb = (book as any)?.relatedBooks;
     try { return typeof rb === 'string' ? (JSON.parse(rb) || []) : (Array.isArray(rb) ? rb : []); } catch { return []; }
   });
-  const [quickButtonConfig, setQuickButtonConfig] = useState<{showSummary?: boolean; showExample?: boolean; showChapterQuiz?: boolean; showKeywordSearch?: boolean; showSolveQuestion?: boolean}>(() => {
+  const [quickButtonConfig, setQuickButtonConfig] = useState<{showSummary?: boolean; showExample?: boolean; showChapterQuiz?: boolean; showKeywordSearch?: boolean; showSolveQuestion?: boolean; showSuggestedQuestions?: boolean}>(() => {
     const qbc = (book as any)?.quickButtonConfig;
     try { return typeof qbc === 'string' ? (JSON.parse(qbc) || {}) : (qbc && typeof qbc === 'object' ? qbc : {}); } catch { return {}; }
   });
@@ -695,6 +695,7 @@ export function BookSettingsDialog({
             <Label className="text-sm font-medium text-purple-900">⚡ 快捷按鈕設定</Label>
             <p className="text-xs text-purple-600">選擇要顯示給學生看到的快捷按鈕</p>
             {[
+              { key: 'showSuggestedQuestions', label: '✨ 智能推薦問題（AI 問答面板）', defaultOn: true },
               { key: 'showSummary', label: '📝 整理這頁重點', defaultOn: true },
               { key: 'showExample', label: '💡 用例子解釋', defaultOn: true },
               { key: 'showChapterQuiz', label: '📚 本章有考題？', defaultOn: true },

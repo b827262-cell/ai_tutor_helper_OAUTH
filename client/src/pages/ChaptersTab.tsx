@@ -137,7 +137,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
     return all.slice(-5).map((q: string) => q.slice(0, 20));
   }, [bookId]); // eslint-disable-line react-hooks/exhaustive-deps
   const { data: suggestedQuestions, refetch: refetchSuggestions } = trpc.tutorPublic.getDynamicSuggestions.useQuery(
-    { bookIds: bookId ? [bookId] : [], excludeQuestions: excludeQs },
+    { bookIds: bookId ? [bookId] : [], excludeQuestions: excludeQs, chapterId: selectedChapterId ?? undefined },
     { enabled: !!bookId, staleTime: 0, gcTime: 0, retry: 1 }
   );
   React.useEffect(() => {
@@ -145,6 +145,14 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
       addShownQs(suggestedQuestions.map((s: any) => (typeof s === 'string' ? s : s.question ?? '')));
     }
   }, [suggestedQuestions]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 章節切換時自動重新取推薦問題
+  const prevChapterIdRef = React.useRef<number | undefined>(undefined);
+  React.useEffect(() => {
+    if (selectedChapterId !== prevChapterIdRef.current) {
+      prevChapterIdRef.current = selectedChapterId;
+      if (selectedChapterId) refetchSuggestions();
+    }
+  }, [selectedChapterId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // PDF 遮答案功能
   const [isMaskMode, setIsMaskMode] = useState(false); // 是否進入遮罩框選模式
@@ -2669,8 +2677,8 @@ ${base}`;
                     <p className="text-xs">邊看 PDF 邊問 AI</p>
                     <p className="text-[10px] mt-1 text-muted-foreground/70">可複製文字、貼上圖片後提問</p>
                   </div>
-                  {/* 智能問答：預生推薦問題 */}
-                  {suggestedQuestions && suggestedQuestions.length > 0 && (
+                  {/* 智能問答：預生推薦問題（受書本設定開關控制） */}
+                  {isQuickBtnVisible('showSuggestedQuestions', true) && suggestedQuestions && suggestedQuestions.length > 0 && (
                     <div className="px-1">
                       <p className="text-[10px] text-muted-foreground/60 mb-2 text-center">✨ 智能推薦問題</p>
                       <div className="flex flex-col gap-2">

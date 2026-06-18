@@ -784,6 +784,7 @@ export const tutorPublicRouter = router({
     .input(z.object({
       bookIds: z.array(z.number()),
       excludeQuestions: z.array(z.string()).optional(), // 本次 session 已顯示過的問題
+      chapterId: z.number().optional(), // 當前章節 ID，優先取此章節的 QA
     }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
@@ -911,14 +912,14 @@ export const tutorPublicRouter = router({
       const unitQs: string[] = [];         // 精選考題（知識點）
 
       for (const bookId of input.bookIds.slice(0, 3)) {
-        // 1.【最優先】老師標記為推薦的章節 QA
+        // 1.【最優先】老師標記為推薦的章節 QA（優先當前章節）
+        const recQAWhere = input.chapterId
+          ? and(eq(smartBookChapterQA.bookId, bookId), eq(smartBookChapterQA.chapterId, input.chapterId), eq(smartBookChapterQA.isRecommended, 1))
+          : and(eq(smartBookChapterQA.bookId, bookId), eq(smartBookChapterQA.isRecommended, 1));
         const recQAs = await db
           .select({ question: smartBookChapterQA.question })
           .from(smartBookChapterQA)
-          .where(and(
-            eq(smartBookChapterQA.bookId, bookId),
-            eq(smartBookChapterQA.isRecommended, 1),
-          ))
+          .where(recQAWhere)
           .orderBy(sql`RAND()`)
           .limit(8);
         for (const q of recQAs) {
@@ -926,30 +927,42 @@ export const tutorPublicRouter = router({
           if (c && !excludeSet.has(c)) recommendedQs.push(c);
         }
 
-        // 2.【首選】章節 QA
+        // 2.【首選】章節 QA（優先當前章節，不足再補全書）
+        const chapterQAWhere = input.chapterId
+          ? and(eq(smartBookChapterQA.bookId, bookId), eq(smartBookChapterQA.chapterId, input.chapterId), eq(smartBookChapterQA.isRecommended, 0))
+          : and(eq(smartBookChapterQA.bookId, bookId), eq(smartBookChapterQA.isRecommended, 0));
         const chapterQAs = await db
           .select({ question: smartBookChapterQA.question })
           .from(smartBookChapterQA)
-          .where(and(
-            eq(smartBookChapterQA.bookId, bookId),
-            eq(smartBookChapterQA.isRecommended, 0),
-          ))
+          .where(chapterQAWhere)
           .orderBy(sql`RAND()`)
           .limit(8);
         for (const q of chapterQAs) {
           const c = cleanQ(q.question);
           if (c && !excludeSet.has(c)) chapterQs.push(c);
         }
+        // 若當前章節不足 4 題，補全書其他章節
+        if (input.chapterId && (recommendedQs.length + chapterQs.length) < 4) {
+          const fallbackQAs = await db
+            .select({ question: smartBookChapterQA.question })
+            .from(smartBookChapterQA)
+            .where(and(eq(smartBookChapterQA.bookId, bookId), ne(smartBookChapterQA.chapterId, input.chapterId)))
+            .orderBy(sql`RAND()`)
+            .limit(8);
+          for (const q of fallbackQAs) {
+            const c = cleanQ(q.question);
+            if (c && !excludeSet.has(c)) chapterQs.push(c);
+          }
+        }
 
-        // 3.【首選】精選考題
+        // 3.【首選】精選考題（優先當前章節）
+        const unitQAWhere = input.chapterId
+          ? and(eq(smartBookUnitQA.bookId, bookId), eq(smartBookUnitQA.chapterId, input.chapterId), eq(smartBookUnitQA.qaType, 'question'), eq(smartBookUnitQA.isActive, 1))
+          : and(eq(smartBookUnitQA.bookId, bookId), eq(smartBookUnitQA.qaType, 'question'), eq(smartBookUnitQA.isActive, 1));
         const unitQAs = await db
           .select({ questionText: smartBookUnitQA.questionText })
           .from(smartBookUnitQA)
-          .where(and(
-            eq(smartBookUnitQA.bookId, bookId),
-            eq(smartBookUnitQA.qaType, 'question'),
-            eq(smartBookUnitQA.isActive, 1),
-          ))
+          .where(unitQAWhere)
           .orderBy(sql`RAND()`)
           .limit(8);
         for (const q of unitQAs) {
@@ -991,14 +1004,20 @@ export const tutorPublicRouter = router({
           }
         }
 
-        // 【AI 根據書本名稱和講義章節生成建議問題】
+        // 【AI 根據書本名稱和章節生成建議問題】
         try {
-          // 取書本名稱
+          // 取書本名稱和章節標題
           let bookTitle = '';
           let chapterTitles: string[] = [];
+          let currentChapterTitle = '';
           if (bookId0) {
             const bookRow = await db.select({ title: smartBooks.title }).from(smartBooks).where(eq(smartBooks.id, bookId0)).limit(1);
             bookTitle = bookRow[0]?.title ?? '';
+            // 若有當前章節，取當前章節標題
+            if (input.chapterId) {
+              const curChapter = await db.select({ title: smartBookChapters.title }).from(smartBookChapters).where(eq(smartBookChapters.id, input.chapterId)).limit(1);
+              currentChapterTitle = curChapter[0]?.title ?? '';
+            }
             // 取前 10 個章節標題作為上下文
             const chapters = await db
               .select({ title: smartBookChapters.title })
@@ -1008,13 +1027,23 @@ export const tutorPublicRouter = router({
               .limit(10);
             chapterTitles = chapters.map(c => c.title).filter(Boolean);
           }
-          const contextHint = chapterTitles.length > 0
-            ? `書本章節：${chapterTitles.join('、')}`
-            : '';
+          const contextHint = currentChapterTitle
+            ? `當前章節：${currentChapterTitle}`
+            : chapterTitles.length > 0
+              ? `書本章節：${chapterTitles.join('、')}`
+              : '';
           const aiRes = await invokeLLM({
             messages: [
-              { role: 'system', content: '你是一個專業的考試輔導老師。請根據書本名稱和章節資訊，生成 8 個學生最常問、最有學習價值的問題。問題要具體、有針對性，長度 10-25 字，結尾加「？」。回傳純 JSON 物件。' },
-              { role: 'user', content: `書本：${bookTitle}\n${contextHint}\n\n請生成 8 個建議問題。` },
+              { role: 'system', content: `你是一個專業的考試輔導老師。請根據書本名稱和章節資訊，生成 8 個幫助學生理解概念的引導式問題。
+
+問題風格要求：
+- 知識點引導型：「什麼是 XX？」「 XX 和 YY 有何差異？」「如何判斷 XX？」
+- 應用思考型：「為什麼 XX 會導致 YY？」「 XX 在實務上如何應用？」
+- 禁止：計算題、判斷選項題、具體數字題、情境題
+- 長度：10-25 字，結尾加「？」
+
+回傳純 JSON 物件。` },
+              { role: 'user', content: `書本：${bookTitle}\n${contextHint}\n\n請生成 8 個引導學生思考的知識點問題。` },
             ],
             response_format: {
               type: 'json_schema',
