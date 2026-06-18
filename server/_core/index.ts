@@ -277,6 +277,109 @@ async function startServer() {
     });
   });
 
+  // MD ZIP 上傳 API（支援多個分頁 MD 打包成 ZIP 上傳）
+  const mdZipUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 200 * 1024 * 1024 }, // 200MB
+    fileFilter: (_req, file, cb) => {
+      const name = file.originalname.toLowerCase();
+      if (name.endsWith('.zip') || name.endsWith('.md') || name.endsWith('.txt')) {
+        cb(null, true);
+      } else {
+        cb(new Error('只支援 ZIP、MD 或 TXT 檔案'));
+      }
+    }
+  });
+  app.post('/api/upload-md-zip', async (req, res) => {
+    const ctx = await createContext({ req, res, info: {} as any });
+    if (!ctx.user || ctx.user.role !== 'admin') {
+      res.status(401).json({ error: '未授權' });
+      return;
+    }
+    mdZipUpload.single('file')(req, res, async (err) => {
+      if (err) { res.status(400).json({ error: err.message }); return; }
+      if (!req.file) { res.status(400).json({ error: '未收到檔案' }); return; }
+      const bookId = parseInt(req.body.bookId as string);
+      if (!bookId) { res.status(400).json({ error: '缺少 bookId' }); return; }
+      try {
+        const { getDb } = await import('../db');
+        const { smartBooks, pageTextCache } = await import('../../drizzle/schema');
+        const { eq } = await import('drizzle-orm');
+        const db2 = await getDb();
+        if (!db2) { res.status(500).json({ error: '資料庫連線失敗' }); return; }
+        const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, bookId));
+        if (!book) { res.status(404).json({ error: '書本不存在' }); return; }
+
+        let pages: Array<{ page: number; content: string }> = [];
+        const filename = fixMulterFilename(req.file.originalname).toLowerCase();
+
+        if (filename.endsWith('.zip')) {
+          // 解壓縮 ZIP，讀取所有 .md / .txt 檔案
+          const AdmZip = (await import('adm-zip')).default;
+          const zip = new AdmZip(req.file.buffer);
+          const entries = zip.getEntries();
+          for (const entry of entries) {
+            if (entry.isDirectory) continue;
+            const entryName = entry.entryName.replace(/\\/g, '/');
+            const baseName = entryName.split('/').pop() ?? '';
+            const lower = baseName.toLowerCase();
+            if (!lower.endsWith('.md') && !lower.endsWith('.txt')) continue;
+            // 從檔名解析頁碼：page_0003.md → 3
+            const pageMatch = baseName.match(/(\d+)/);
+            const pageNum = pageMatch ? parseInt(pageMatch[1], 10) : null;
+            if (pageNum === null) continue;
+            const content = entry.getData().toString('utf8').trim();
+            if (content) pages.push({ page: pageNum, content });
+          }
+        } else {
+          // 單一 MD/TXT 檔案，嘗試從檔名解析頁碼
+          const pageMatch = filename.match(/(\d+)/);
+          const pageNum = pageMatch ? parseInt(pageMatch[1], 10) : 1;
+          const content = req.file.buffer.toString('utf8').trim();
+          if (content) pages.push({ page: pageNum, content });
+        }
+
+        if (pages.length === 0) {
+          res.status(400).json({ error: '未找到有效的 MD 內容' });
+          return;
+        }
+
+        // 依頁碼排序
+        pages.sort((a, b) => a.page - b.page);
+
+        // 合併成完整 extractedText，並建立 pageIndex
+        let fullText = '';
+        const pageIndex: Array<{ page: number; startChar: number; endChar: number }> = [];
+        for (const p of pages) {
+          const marker = `# Page ${p.page}\n`;
+          const startChar = fullText.length;
+          fullText += marker + p.content + '\n\n';
+          const endChar = fullText.length;
+          pageIndex.push({ page: p.page, startChar, endChar });
+        }
+
+        const totalPages = Math.max(...pages.map(p => p.page));
+
+        // 清除舊快取
+        await db2.delete(pageTextCache).where(eq(pageTextCache.bookId, bookId));
+
+        // 更新書本
+        await db2.update(smartBooks).set({
+          extractedText: fullText,
+          pageIndex: pageIndex as any,
+          totalPages: totalPages > 0 ? totalPages : (book.totalPages ?? 0),
+          processingStatus: 'ready',
+          processingStep: `MD 全文已更新（${pages.length} 頁）`,
+        }).where(eq(smartBooks.id, bookId));
+
+        res.json({ success: true, pageCount: pages.length, totalPages, charCount: fullText.length });
+      } catch (e: any) {
+        console.error('[upload-md-zip] 錯誤:', e);
+        res.status(500).json({ error: e.message });
+      }
+    });
+  });
+
   // 解題書封面圖上傳 API
   const coverImageUpload = multer({
     storage: multer.memoryStorage(),

@@ -379,46 +379,59 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
   const [uploadMdFiles, setUploadMdFiles] = useState<File[]>([]);
   const [uploadMdPreview, setUploadMdPreview] = useState('');
   const [uploadMdLoading, setUploadMdLoading] = useState(false);
-  const uploadMdMutation = trpc.smartBookAdmin.uploadMdText.useMutation({
-    onSuccess: (data) => {
-      setShowUploadMdDialog(false);
-      setUploadMdFiles([]);
-      setUploadMdPreview('');
-      refetch();
-      toast.success(`MD 全文已更新！共 ${data.charCount.toLocaleString()} 字，${data.pageCount} 頁索引，舊快取已清除`);
-    },
-    onError: (err) => toast.error('上傳失敗：' + err.message),
-  });
 
-  // 讀取 MD 檔案並合併
-  async function handleMdFilesChange(files: FileList | null) {
+  function handleMdFilesChange(files: FileList | null) {
     if (!files || files.length === 0) return;
-    const fileArr = Array.from(files).filter(f => f.name.endsWith('.md') || f.name.endsWith('.txt'));
-    if (fileArr.length === 0) { toast.error('請選擇 .md 或 .txt 檔案'); return; }
-    // 依檔名排序（page_0001.md, page_0002.md...）
-    fileArr.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const fileArr = Array.from(files).filter(f =>
+      f.name.toLowerCase().endsWith('.zip') ||
+      f.name.toLowerCase().endsWith('.md') ||
+      f.name.toLowerCase().endsWith('.txt')
+    );
+    if (fileArr.length === 0) { toast.error('請選擇 .zip、.md 或 .txt 檔案'); return; }
     setUploadMdFiles(fileArr);
-    setUploadMdLoading(true);
-    try {
-      const texts = await Promise.all(fileArr.map(f => f.text()));
-      const combined = texts.join('\n\n');
-      setUploadMdPreview(combined.slice(0, 2000) + (combined.length > 2000 ? '\n\n...(預覽截斷)' : ''));
-    } catch {
-      toast.error('讀取檔案失敗');
-    } finally {
-      setUploadMdLoading(false);
+    // 預覽：ZIP 不預覽，MD/TXT 顯示前 2000 字
+    if (fileArr.length === 1 && !fileArr[0].name.toLowerCase().endsWith('.zip')) {
+      fileArr[0].text().then(t => {
+        setUploadMdPreview(t.slice(0, 2000) + (t.length > 2000 ? '\n\n...(預覽截斷)' : ''));
+      }).catch(() => setUploadMdPreview(''));
+    } else if (fileArr.length === 1 && fileArr[0].name.toLowerCase().endsWith('.zip')) {
+      setUploadMdPreview(`已選擇 ZIP 檔案：${fileArr[0].name}`);
+    } else {
+      setUploadMdPreview(`已選擇 ${fileArr.length} 個檔案`);
     }
   }
 
   async function handleUploadMdSubmit() {
-    if (uploadMdFiles.length === 0) { toast.error('請先選擇 MD 檔案'); return; }
+    if (uploadMdFiles.length === 0) { toast.error('請先選擇檔案'); return; }
     setUploadMdLoading(true);
     try {
-      const texts = await Promise.all(uploadMdFiles.map(f => f.text()));
-      const combined = texts.join('\n\n');
-      uploadMdMutation.mutate({ id: bookId, mdText: combined });
-    } catch {
-      toast.error('讀取檔案失敗');
+      // 如果是單一 ZIP，直接上傳；如果是多個 MD/TXT，在前端用 JSZip 打包再上傳
+      let fileToUpload: File;
+      if (uploadMdFiles.length === 1 && uploadMdFiles[0].name.toLowerCase().endsWith('.zip')) {
+        fileToUpload = uploadMdFiles[0];
+      } else {
+        // 用原生 API 打包成 ZIP
+        const JSZip = (await import('jszip')).default;
+        const zip = new JSZip();
+        for (const f of uploadMdFiles) {
+          zip.file(f.name, await f.arrayBuffer());
+        }
+        const zipBlob = await zip.generateAsync({ type: 'blob' });
+        fileToUpload = new File([zipBlob], 'md_pages.zip', { type: 'application/zip' });
+      }
+      const formData = new FormData();
+      formData.append('file', fileToUpload);
+      formData.append('bookId', String(bookId));
+      const resp = await fetch('/api/upload-md-zip', { method: 'POST', body: formData });
+      const result = await resp.json();
+      if (!resp.ok) throw new Error(result.error ?? '上傳失敗');
+      setShowUploadMdDialog(false);
+      setUploadMdFiles([]);
+      setUploadMdPreview('');
+      refetch();
+      toast.success(`MD 全文已更新！共 ${result.charCount?.toLocaleString()} 字，${result.pageCount} 頁索引，舊快取已清除`);
+    } catch (e: any) {
+      toast.error('上傳失敗：' + e.message);
     } finally {
       setUploadMdLoading(false);
     }
@@ -1275,7 +1288,7 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
         </Button>
         {/* 📄 上傳 MD 全文 Dialog */}
         {showUploadMdDialog && (
-          <Dialog open onOpenChange={(open) => { if (!open && !uploadMdMutation.isPending && !uploadMdLoading) setShowUploadMdDialog(false); }}>
+          <Dialog open onOpenChange={(open) => { if (!open && !uploadMdLoading) setShowUploadMdDialog(false); }}>
             <DialogContent className="max-w-lg">
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2">
@@ -1289,43 +1302,47 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
               <div className="space-y-4 py-2">
                 {/* 檔案選擇 */}
                 <div>
-                  <Label className="text-sm font-medium mb-1.5 block">選擇 MD 檔案（可多選，依檔名排序合併）</Label>
+                  <Label className="text-sm font-medium mb-1.5 block">選擇檔案（ZIP 或多個 MD/TXT）</Label>
                   <input
                     type="file"
-                    accept=".md,.txt"
+                    accept=".zip,.md,.txt"
                     multiple
                     className="block w-full text-sm text-gray-600 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-sm file:font-medium file:bg-purple-50 file:text-purple-700 hover:file:bg-purple-100 cursor-pointer border border-gray-200 rounded-md p-1"
                     onChange={(e) => handleMdFilesChange(e.target.files)}
                   />
                   {uploadMdFiles.length > 0 && (
                     <div className="mt-1.5 text-xs text-gray-500">
-                      已選 {uploadMdFiles.length} 個檔案：{uploadMdFiles.map(f => f.name).join('、')}
+                      {uploadMdFiles.length === 1
+                        ? `已選擇：${uploadMdFiles[0].name}`
+                        : `已選 ${uploadMdFiles.length} 個 MD 檔案，上傳時會自動打包成 ZIP`
+                      }
                     </div>
                   )}
                 </div>
                 {/* 預覽 */}
                 {uploadMdPreview && (
                   <div>
-                    <Label className="text-sm font-medium mb-1.5 block">內容預覽（前 2000 字）</Label>
+                    <Label className="text-sm font-medium mb-1.5 block">預覽</Label>
                     <pre className="bg-gray-50 border border-gray-200 rounded-md p-3 text-xs text-gray-700 max-h-48 overflow-y-auto whitespace-pre-wrap font-mono">{uploadMdPreview}</pre>
                   </div>
                 )}
                 {/* 說明 */}
                 <div className="bg-blue-50 border border-blue-200 rounded-md p-3 text-xs text-blue-700 space-y-1">
-                  <div className="font-semibold">📌 格式說明</div>
-                  <div>• 支援多個分頁 MD 檔（如 page_0001.md、page_0002.md...）</div>
-                  <div>• 每頁開頭需有 <code className="bg-blue-100 px-1 rounded"># Page 3</code> 標記，系統自動建立頁面索引</div>
-                  <div>• 上傳後舊的快取會自動清除，下次「擷取本頁文字」會從新 MD 讀取</div>
+                  <div className="font-semibold">📌 上傳方式</div>
+                  <div>• <strong>推薦：</strong>將所有 page_xxxx.md 檔案打包成 <strong>ZIP</strong> 再上傳（支援幾百頁）</div>
+                  <div>• 也可以直接選擇多個 MD 檔，系統會自動打包</div>
+                  <div>• 檔名格式：<code className="bg-blue-100 px-1 rounded">page_0001.md</code>，系統依檔名數字自動對應頁碼</div>
+                  <div>• 上傳後舊快取自動清除，下次擷取會從新 MD 讀取</div>
                 </div>
               </div>
               <DialogFooter>
-                <Button variant="outline" onClick={() => { setShowUploadMdDialog(false); setUploadMdFiles([]); setUploadMdPreview(''); }} disabled={uploadMdMutation.isPending || uploadMdLoading}>取消</Button>
+                <Button variant="outline" onClick={() => { setShowUploadMdDialog(false); setUploadMdFiles([]); setUploadMdPreview(''); }} disabled={uploadMdLoading}>取消</Button>
                 <Button
                   className="bg-purple-600 hover:bg-purple-700 text-white"
                   onClick={handleUploadMdSubmit}
-                  disabled={uploadMdFiles.length === 0 || uploadMdMutation.isPending || uploadMdLoading}
+                  disabled={uploadMdFiles.length === 0 || uploadMdLoading}
                 >
-                  {uploadMdMutation.isPending || uploadMdLoading ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />上傳中...</> : <><Upload className="w-4 h-4 mr-1" />確認上傳</>}
+                  {uploadMdLoading ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />上傳中...</> : <><Upload className="w-4 h-4 mr-1" />確認上傳</>}
                 </Button>
               </DialogFooter>
             </DialogContent>
