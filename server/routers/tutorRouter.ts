@@ -45,7 +45,7 @@ import {
   examSourceQuestionExcludes,
   smartBookSavedMessages,
 } from "../../drizzle/schema";
-import { eq, desc, asc, and, like, or, sql, count, notInArray, inArray as inArrayDrizzle, type SQL } from "drizzle-orm";
+import { eq, desc, asc, and, like, or, sql, count, notInArray, inArray as inArrayDrizzle, ne, type SQL } from "drizzle-orm";
 import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
 
 // ==================== 類科管理（後台）====================
@@ -1300,6 +1300,8 @@ export const tutorPublicRouter = router({
           // 用 pdf-to-img 把指定頁面轉為圖片
           const { pdf: pdfToImg } = await import('pdf-to-img');
           const pdfDoc = await pdfToImg(tmpPdfPath, { scale: 2 });
+          // physicalPage = PDF 實際頁碼（1-based），pdf-to-img 的 getPage 也是 1-based
+          const physicalPage = input.page;
           const pageBuffer = await pdfDoc.getPage(physicalPage);
           if (pageBuffer) {
             const base64 = Buffer.from(pageBuffer).toString('base64');
