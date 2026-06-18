@@ -1186,15 +1186,13 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
         )}
           </>
         )}
-        {/* ④ 備課設計（已隱藏） */}
-        {false && (
+        {/* ④ 備課設計 */}
         <a
           href={`/admin/smart-book-unit-qa/${bookId}?from=bookEditor`}
           className="inline-flex items-center gap-1 px-3 py-1.5 text-sm border border-green-200 text-green-700 rounded-md hover:bg-green-50 transition-colors font-medium"
         >
           <span className="mr-1 font-bold text-green-500">④</span><BookOpenCheck className="w-4 h-4" />備課設計
         </a>
-        )}
       </div>
       {/* 一鍵全書流程 Dialog */}
       {showPipelineDialog && (
