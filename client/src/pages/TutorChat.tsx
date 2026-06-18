@@ -8636,7 +8636,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   });
   const videoQAInput = useMemo(() => subjectId ? { subjectId } : (bookId ? { bookId } : undefined), [subjectId, bookId]);
   const { data: videoSavedQAList = [], isLoading: videoQALoading, refetch: refetchVideoQA } = trpc.videoCourseStudent.listSavedQA.useQuery(
-    videoQAInput ?? {} as { subjectId?: number; bookId?: number },
+    { ...(videoQAInput ?? {}), pageSize: 200 } as { subjectId?: number; bookId?: number; pageSize?: number },
     { enabled: !!subjectId || !!bookId }
   );
   const deleteVideoQAMutation = trpc.videoCourseStudent.deleteSavedQA.useMutation({
@@ -8740,7 +8740,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   );
   // 有 folderName 時不傳 subjectName，因為智能課堂等資料夾的筆記 subjectName 是章節名稱而非科目名稱
   const { data: notes = [], isLoading } = trpc.savedNotes.list.useQuery(
-    { keyword: keyword || undefined, subjectName: (activeFolder === undefined || activeFolder === null) ? (activeCategory || undefined) : undefined, folderName: activeFolder, pageSize: 50, bookId: bookId > 0 ? bookId : undefined }
+    { keyword: keyword || undefined, subjectName: (activeFolder === undefined || activeFolder === null) ? (activeCategory || undefined) : undefined, folderName: activeFolder, pageSize: 200, bookId: bookId > 0 ? bookId : undefined }
   );
   const { data: selectedNote, isLoading: noteLoading } = trpc.savedNotes.get.useQuery(
     { id: selectedId! }, { enabled: !!selectedId }

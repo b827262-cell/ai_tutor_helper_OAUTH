@@ -3884,7 +3884,7 @@ export const savedNotesRouter = router({
       subjectName: z.string().optional(),
       folderName: z.string().nullable().optional(), // null = 未分類，不傳 = 全部
       page: z.number().min(1).default(1),
-      pageSize: z.number().min(1).max(50).default(20),
+      pageSize: z.number().min(1).max(200).default(20),
     }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();

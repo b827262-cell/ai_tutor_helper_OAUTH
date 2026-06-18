@@ -1531,12 +1531,12 @@ export const videoCourseStudentRouter = router({
 
   listSavedQA: protectedProcedure
     .input((input: unknown) => {
-      const i = input as { unitId?: number; subjectId?: number; bookId?: number } | undefined;
-      return i ?? {};
+      const i = input as { unitId?: number; subjectId?: number; bookId?: number; pageSize?: number } | undefined;
+      return { ...(i ?? {}), pageSize: Math.min(Math.max(i?.pageSize ?? 200, 1), 200) };
     })
     .query(async ({ ctx, input }) => {
       const db = await getDb();
-      const typedInput = input as { unitId?: number; subjectId?: number; bookId?: number };
+      const typedInput = input as { unitId?: number; subjectId?: number; bookId?: number; pageSize: number };
       const { videoUnits, tutorSubjectVideoCourses, tutorSubjectBooks } = await import('../../drizzle/schema');
       // 若有 bookId，先查出對應的 subjectId
       let resolvedSubjectId = typedInput.subjectId;
@@ -1558,14 +1558,15 @@ export const videoCourseStudentRouter = router({
             eq(tutorSubjectVideoCourses.subjectId, resolvedSubjectId)
           ))
           .where(eq(savedQa.userId, ctx.user.id))
-          .orderBy(desc(savedQa.createdAt));
+          .orderBy(desc(savedQa.createdAt))
+          .limit(typedInput.pageSize);
         return rows.map(r => r.savedQa);
       }
       const conditions = [eq(savedQa.userId, ctx.user.id)];
       if (typedInput.unitId) {
         conditions.push(eq(savedQa.unitId, typedInput.unitId));
       }
-      const rows = await db.select().from(savedQa).where(and(...conditions)).orderBy(desc(savedQa.createdAt));
+      const rows = await db.select().from(savedQa).where(and(...conditions)).orderBy(desc(savedQa.createdAt)).limit(typedInput.pageSize);
       return rows;
     }),
 
