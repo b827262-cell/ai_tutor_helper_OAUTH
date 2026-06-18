@@ -22,7 +22,8 @@ function FloatingNotepadInner() {
 
   const [winPos, setWinPos] = useState<{ x: number; y: number }>(() => {
     if (typeof window === "undefined") return { x: 80, y: 60 };
-    if ("ontouchstart" in window) return { x: 8, y: 8 };
+    // iPad 安全區域：加上 status bar + Safari chrome 的高度（約 60-80px）
+    if ("ontouchstart" in window) return { x: 8, y: 60 };
     return { x: Math.max(20, Math.min(window.innerWidth - 640, 80)), y: Math.max(20, Math.min(window.innerHeight - 500, 60)) };
   });
   const [winSize, setWinSize] = useState<{ w: number; h: number }>(() => {
@@ -66,8 +67,8 @@ function FloatingNotepadInner() {
 
   useEffect(() => {
     if (isOpen && ("ontouchstart" in window || navigator.maxTouchPoints > 1)) {
-      setWinPos({ x: 8, y: 8 });
-      setWinSize({ w: window.innerWidth - 16, h: window.innerHeight - 80 });
+      setWinPos({ x: 8, y: 60 });
+      setWinSize({ w: window.innerWidth - 16, h: window.innerHeight - 140 });
     }
   }, [isOpen]);
 
@@ -76,8 +77,8 @@ function FloatingNotepadInner() {
     const handleResize = () => {
       if ("ontouchstart" in window || navigator.maxTouchPoints > 1) {
         setTimeout(() => {
-          setWinPos({ x: 8, y: 8 });
-          setWinSize({ w: window.innerWidth - 16, h: window.innerHeight - 80 });
+          setWinPos({ x: 8, y: 60 });
+          setWinSize({ w: window.innerWidth - 16, h: window.innerHeight - 140 });
         }, 300);
       }
     };
@@ -244,9 +245,10 @@ function FloatingNotepadInner() {
         </div>
 
         {/* 右下角調整大小把手 */}
+        {/* 右下角調整大小把手（鼠標 + 觸控支援） */}
         <div
-          className="absolute bottom-0 right-0 w-4 h-4 cursor-se-resize z-10"
-          style={{ background: "transparent" }}
+          className="absolute bottom-0 right-0 cursor-se-resize z-10 flex items-end justify-end"
+          style={{ width: 36, height: 36, background: "transparent", touchAction: "none" }}
           onMouseDown={(e) => {
             e.stopPropagation();
             winResizeRef.current = { startX: e.clientX, startY: e.clientY, origW: winSize.w, origH: winSize.h };
@@ -254,8 +256,8 @@ function FloatingNotepadInner() {
               if (!winResizeRef.current) return;
               const dw = ev.clientX - winResizeRef.current.startX;
               const dh = ev.clientY - winResizeRef.current.startY;
-              const newW = Math.max(400, winResizeRef.current.origW + dw);
-              const newH = Math.max(400, Math.min(window.innerHeight - winPos.y - 10, winResizeRef.current.origH + dh));
+              const newW = Math.max(300, winResizeRef.current.origW + dw);
+              const newH = Math.max(300, Math.min(window.innerHeight - winPos.y - 10, winResizeRef.current.origH + dh));
               setWinSize({ w: newW, h: newH });
             };
             const onUp = () => {
@@ -268,7 +270,34 @@ function FloatingNotepadInner() {
             document.addEventListener("mousemove", onMove);
             document.addEventListener("mouseup", onUp);
           }}
-        />
+          onTouchStart={(e) => {
+            e.stopPropagation();
+            const touch = e.touches[0];
+            winResizeRef.current = { startX: touch.clientX, startY: touch.clientY, origW: winSize.w, origH: winSize.h };
+            const onTouchMove = (ev: TouchEvent) => {
+              ev.preventDefault();
+              if (!winResizeRef.current) return;
+              const t = ev.touches[0];
+              const dw = t.clientX - winResizeRef.current.startX;
+              const dh = t.clientY - winResizeRef.current.startY;
+              const newW = Math.max(300, winResizeRef.current.origW + dw);
+              const newH = Math.max(300, Math.min(window.innerHeight - winPos.y - 10, winResizeRef.current.origH + dh));
+              setWinSize({ w: newW, h: newH });
+            };
+            const onTouchEnd = () => {
+              winResizeRef.current = null;
+              document.removeEventListener("touchmove", onTouchMove);
+              document.removeEventListener("touchend", onTouchEnd);
+            };
+            document.addEventListener("touchmove", onTouchMove, { passive: false });
+            document.addEventListener("touchend", onTouchEnd);
+          }}
+        >
+          {/* 視覚提示角標 */}
+          <svg width="16" height="16" viewBox="0 0 16 16" style={{ opacity: 0.4, margin: 4 }}>
+            <path d="M14 2L2 14M14 8L8 14M14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+          </svg>
+        </div>
 
         <div className="flex-1 flex flex-col" style={{ minHeight: 0, overflow: "hidden" }}>
           <DrawingCanvas

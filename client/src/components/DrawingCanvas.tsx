@@ -78,6 +78,7 @@ type DrawItem = Stroke | EraserStroke | HighlighterStroke | ShapeItem | TextItem
 interface StickyNoteItem {
   id: string;
   x: number; y: number;
+  w?: number; h?: number; // 自訂大小（未設定則用預設）
   text: string;
   color: string; // 背景色
   collapsed: boolean;
@@ -436,6 +437,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
   const [editingStickyId, setEditingStickyId] = useState<string | null>(null);
   const [draggingStickyId, setDraggingStickyId] = useState<string | null>(null);
   const stickyDragOffRef = useRef({ x: 0, y: 0 });
+  const stickyResizeRef = useRef<{ id: string; startX: number; startY: number; origW: number; origH: number } | null>(null);
 
   // ── 背景圖 ────────────────────────────────────────────────────────────────
   const bgImageRef = useRef<HTMLImageElement | null>(null);
@@ -1821,9 +1823,9 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
           <div
             key={note.id}
             className="absolute select-none"
-            style={{ left: note.x, top: note.y, zIndex: 20, minWidth: 160, maxWidth: 280 }}
+            style={{ left: note.x, top: note.y, zIndex: 20, width: note.w ?? 200 }}
             onPointerDown={e => {
-              if ((e.target as HTMLElement).tagName === "TEXTAREA" || (e.target as HTMLElement).tagName === "BUTTON") return;
+              if ((e.target as HTMLElement).tagName === "TEXTAREA" || (e.target as HTMLElement).tagName === "BUTTON" || (e.target as HTMLElement).dataset.resize) return;
               setDraggingStickyId(note.id);
               stickyDragOffRef.current = { x: e.clientX - note.x, y: e.clientY - note.y };
               e.currentTarget.setPointerCapture(e.pointerId);
@@ -1834,7 +1836,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
             }}
             onPointerUp={() => setDraggingStickyId(null)}
           >
-            <div className="rounded-lg shadow-lg border" style={{ backgroundColor: note.color }}>
+            <div className="rounded-lg shadow-lg border" style={{ backgroundColor: note.color, position: "relative" }}>
               {/* 標題列 */}
               <div className="flex items-center justify-between px-2 py-1 cursor-move" style={{ backgroundColor: note.color, borderRadius: "8px 8px 0 0", borderBottom: "1px solid rgba(0,0,0,0.1)" }}>
                 <StickyNote className="w-3.5 h-3.5 opacity-60" />
@@ -1855,13 +1857,38 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
               {!note.collapsed && (
                 <textarea
                   className="w-full p-2 text-sm bg-transparent border-none outline-none resize-none"
-                  style={{ minHeight: 80, color: "#1a1a1a", fontFamily: '"Noto Sans TC", sans-serif' }}
+                  style={{ height: note.h ?? 80, color: "#1a1a1a", fontFamily: '"Noto Sans TC", sans-serif', display: "block" }}
                   value={note.text}
                   placeholder="在這裡輸入筆記..."
                   onChange={e => setStickyNotes(prev => prev.map(n => n.id === note.id ? { ...n, text: e.target.value } : n))}
                   onFocus={() => setEditingStickyId(note.id)}
                   onBlur={() => setEditingStickyId(null)}
                 />
+              )}
+              {/* 右下角 resize 把手（鼠標 + 觸控） */}
+              {!note.collapsed && (
+                <div
+                  data-resize="true"
+                  style={{ position: "absolute", bottom: 0, right: 0, width: 28, height: 28, cursor: "se-resize", touchAction: "none", display: "flex", alignItems: "flex-end", justifyContent: "flex-end", padding: 4 }}
+                  onPointerDown={e => {
+                    e.stopPropagation();
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    stickyResizeRef.current = { id: note.id, startX: e.clientX, startY: e.clientY, origW: note.w ?? 200, origH: note.h ?? 80 };
+                  }}
+                  onPointerMove={e => {
+                    if (!stickyResizeRef.current || stickyResizeRef.current.id !== note.id) return;
+                    const dw = e.clientX - stickyResizeRef.current.startX;
+                    const dh = e.clientY - stickyResizeRef.current.startY;
+                    const newW = Math.max(160, stickyResizeRef.current.origW + dw);
+                    const newH = Math.max(60, stickyResizeRef.current.origH + dh);
+                    setStickyNotes(prev => prev.map(n => n.id === note.id ? { ...n, w: newW, h: newH } : n));
+                  }}
+                  onPointerUp={() => { stickyResizeRef.current = null; }}
+                >
+                  <svg width="12" height="12" viewBox="0 0 12 12" style={{ opacity: 0.4 }}>
+                    <path d="M10 2L2 10M10 6L6 10" stroke="#333" strokeWidth="1.5" strokeLinecap="round"/>
+                  </svg>
+                </div>
               )}
             </div>
           </div>
