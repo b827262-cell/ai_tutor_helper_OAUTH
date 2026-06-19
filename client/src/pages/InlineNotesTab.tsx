@@ -1225,6 +1225,9 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
             {/* 比較分析 Tab 切換（對比較分析筆記顯示） */}
             {isCompareNote && compareAiNotes.length > 0 && (
               <div className="flex gap-1 border-b border-border pb-2 flex-wrap">
+                <button onClick={() => setCompareDetailTab('compare')} className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                  compareDetailTab === 'compare' ? 'bg-orange-500 text-white' : 'bg-muted text-muted-foreground hover:bg-muted/80'
+                }`}>✨ 比較分析</button>
                 {compareAiNotes.map((n: any) => {
                   const aiLabel = (() => {
                     const src = n.aiSource;
@@ -1237,9 +1240,6 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                     }`}>{aiLabel}</button>
                   );
                 })}
-                <button onClick={() => setCompareDetailTab('compare')} className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
-                  compareDetailTab === 'compare' ? 'bg-orange-500 text-white' : 'bg-muted text-muted-foreground hover:bg-muted/80'
-                }`}>✨ 比較分析</button>
               </div>
             )}
 
