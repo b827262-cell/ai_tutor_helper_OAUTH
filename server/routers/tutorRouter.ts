@@ -4167,8 +4167,20 @@ export const savedNotesRouter = router({
       if (input.subjectName) conditions.push(eq(smartBookSavedMessages.subjectName, input.subjectName));
       if (input.folderName === null) {
         conditions.push(sql`folder_name IS NULL`);
+        // 未分類時排除比較分析的 ai_answer 筆記
+        conditions.push(sql`(note_type IS NULL OR note_type != 'ai_answer')`);
       } else if (input.folderName !== undefined) {
         conditions.push(sql`folder_name = ${input.folderName}`);
+        // 比較分析資料夾：只顯示 compare 類型（作為群組代表），隱藏 ai_answer 個別回答
+        if (input.folderName === '比較分析') {
+          conditions.push(sql`(note_type = 'compare' OR note_type IS NULL)`);
+        } else {
+          // 其他資料夾也排除 ai_answer（避免污染其他資料夾）
+          conditions.push(sql`(note_type IS NULL OR note_type != 'ai_answer')`);
+        }
+      } else {
+        // 全部：排除 ai_answer（避免污染全部列表）
+        conditions.push(sql`(note_type IS NULL OR note_type != 'ai_answer')`);
       }
       if (input.keyword) {
         const kw = `%${input.keyword}%`;
@@ -4394,6 +4406,8 @@ export const savedNotesRouter = router({
       const countConditions: SQL[] = [
         eq(smartBookSavedMessages.userId, ctx.user.id),
         sql`(${smartBookSavedMessages.content} IS NULL OR ${smartBookSavedMessages.content} != '__folder_placeholder__')`,
+        // 排除 ai_answer 類型（比較分析的個別 AI 回答）
+        sql`(note_type IS NULL OR note_type != 'ai_answer')`,
       ];
       if (input?.subjectName) countConditions.push(eq(smartBookSavedMessages.subjectName, input.subjectName));
       if (input?.bookId) countConditions.push(eq(smartBookSavedMessages.bookId, input.bookId));
@@ -4437,6 +4451,10 @@ export const savedNotesRouter = router({
       }
       if (!existingFolders.has('AI 筆記') && !rows.find(r => r.folderName === 'AI 筆記')) {
         rows.push({ folderName: 'AI 筆記', count: 0 });
+      }
+      // 確保「比較分析」資料夾一定出現
+      if (!rows.find(r => r.folderName === '比較分析')) {
+        rows.push({ folderName: '比較分析', count: 0 });
       }
       return rows;
     }),
