@@ -2505,24 +2505,6 @@ export const smartBookAdminRouter = router({
       model: z.string().optional(),
       generatedAt: z.number().optional(),
     })).optional().default([]),
-    preparedLessonPoints: z.array(z.object({
-      chapterNumber: z.number().optional(),
-      title: z.string().optional(),
-      startPage: z.number().optional(),
-      endPage: z.number().optional(),
-      points: z.array(z.object({
-        question: z.string(),
-        explanation: z.string(),
-        options: z.array(z.string()).optional().default([]),
-        correctIndex: z.number().int().optional().default(0),
-        hint: z.string().optional(),
-        needsImage: z.boolean().optional().default(false),
-        sourcePage: z.number().optional(),
-      })).optional().default([]),
-      source: z.string().optional(),
-      model: z.string().optional(),
-      generatedAt: z.number().optional(),
-    })).optional().default([]),
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -2532,8 +2514,8 @@ export const smartBookAdminRouter = router({
       .where(eq(smartBooks.id, input.bookId))
       .limit(1);
     if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "找不到智能書本" });
-    if (input.chapters.length === 0 && input.pages.length === 0 && input.preparedChapterAids.length === 0 && input.preparedLessonPoints.length === 0) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "JSON 需包含 chapters、pages、preparedChapterAids 或 preparedLessonPoints" });
+    if (input.chapters.length === 0 && input.pages.length === 0 && input.preparedChapterAids.length === 0) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "JSON 需包含 chapters、pages 或 preparedChapterAids" });
     }
 
     let importedChapters = 0;
@@ -2550,62 +2532,6 @@ export const smartBookAdminRouter = router({
         ?? (chapter.chapterNumber ? preparedAidByKey.get(`chapter|${chapter.chapterNumber}`) : undefined);
     };
     const importedPreparedAids: Array<{ page: number; summary?: string; examPoints?: string; commonMistakes?: string }> = [];
-    const preparedLessonByKey = new Map<string, typeof input.preparedLessonPoints[number]>();
-    for (const item of input.preparedLessonPoints) {
-      const key = `${item.chapterNumber ?? ""}|${item.startPage ?? ""}|${(item.title ?? "").trim()}`;
-      preparedLessonByKey.set(key, item);
-      if (item.title) preparedLessonByKey.set(`title|${item.title.trim()}`, item);
-      if (item.chapterNumber) preparedLessonByKey.set(`chapter|${item.chapterNumber}`, item);
-    }
-    const findPreparedLesson = (chapter: { chapterNumber?: number; startPage: number; title: string }) => {
-      return preparedLessonByKey.get(`${chapter.chapterNumber ?? ""}|${chapter.startPage ?? ""}|${chapter.title.trim()}`)
-        ?? preparedLessonByKey.get(`title|${chapter.title.trim()}`)
-        ?? (chapter.chapterNumber ? preparedLessonByKey.get(`chapter|${chapter.chapterNumber}`) : undefined);
-    };
-    let importedLessonPoints = 0;
-    const importPreparedLessonPointsForChapter = async (
-      chapterId: number,
-      prepared: typeof input.preparedLessonPoints[number] | undefined,
-      replaceExisting: boolean
-    ) => {
-      const points = prepared?.points?.filter(point => point.question.trim() && point.explanation.trim()) ?? [];
-      if (points.length === 0) return;
-      if (replaceExisting) {
-        await db2.delete(lessonPoints).where(and(
-          eq(lessonPoints.bookId, input.bookId),
-          eq(lessonPoints.chapterId, chapterId)
-        ));
-      }
-      const existingPts = await db2.select({ sortOrder: lessonPoints.sortOrder })
-        .from(lessonPoints)
-        .where(eq(lessonPoints.chapterId, chapterId))
-        .orderBy(desc(lessonPoints.sortOrder))
-        .limit(1);
-      let nextSort = (existingPts[0]?.sortOrder ?? -1) + 1;
-      const now = new Date().toISOString().slice(0, 19).replace("T", " ");
-      for (const point of points) {
-        const options = point.options.length >= 2 ? point.options : ["已理解", "需要複習", "概念無關"];
-        const correctIndex = Number.isFinite(point.correctIndex)
-          ? Math.max(0, Math.min(options.length - 1, point.correctIndex))
-          : 0;
-        await db2.insert(lessonPoints).values({
-          bookId: input.bookId,
-          chapterId,
-          sortOrder: nextSort++,
-          explanation: point.explanation.trim(),
-          question: point.question.trim(),
-          options: JSON.stringify(options.map(option => option.trim()).filter(Boolean)),
-          correctIndex,
-          hint: point.hint?.trim() || null,
-          needsImage: point.needsImage ? 1 : 0,
-          sourcePage: point.sourcePage ?? prepared?.startPage ?? null,
-          isPublished: 1,
-          isEnabled: 1,
-          publishedAt: now,
-        });
-        importedLessonPoints++;
-      }
-    };
 
     if (input.chapters.length > 0) {
       if (input.replaceExistingChapters) {
@@ -2655,11 +2581,6 @@ export const smartBookAdminRouter = router({
             commonMistakes: preparedAid.common_mistakes,
           });
         }
-        await importPreparedLessonPointsForChapter(
-          currentChapterId,
-          findPreparedLesson(chapter),
-          true
-        );
 
         const childSections = chapter.sections ?? [];
         for (let sectionIndex = 0; sectionIndex < childSections.length; sectionIndex++) {
@@ -2693,25 +2614,6 @@ export const smartBookAdminRouter = router({
             examPoints: aid.exam_points,
             commonMistakes: aid.common_mistakes,
           });
-        }
-      }
-    }
-    if (input.preparedLessonPoints.length > 0 && input.chapters.length === 0) {
-      const existingChapters = await db2.select({
-        id: smartBookChapters.id,
-        chapterNumber: smartBookChapters.chapterNumber,
-        title: smartBookChapters.title,
-        startPage: smartBookChapters.startPage,
-      }).from(smartBookChapters).where(eq(smartBookChapters.bookId, input.bookId));
-      const byTitle = new Map(existingChapters.map(ch => [(ch.title || "").trim(), ch]));
-      const byNumber = new Map(existingChapters.map(ch => [ch.chapterNumber, ch]));
-      const byStartPage = new Map(existingChapters.map(ch => [ch.startPage, ch]));
-      for (const prepared of input.preparedLessonPoints) {
-        const matched = (prepared.title ? byTitle.get(prepared.title.trim()) : undefined)
-          ?? (prepared.chapterNumber ? byNumber.get(prepared.chapterNumber) : undefined)
-          ?? (prepared.startPage ? byStartPage.get(prepared.startPage) : undefined);
-        if (matched) {
-          await importPreparedLessonPointsForChapter(matched.id, prepared, input.replaceExistingChapters);
         }
       }
     }
@@ -2825,10 +2727,10 @@ export const smartBookAdminRouter = router({
 
     await db2.update(smartBooks).set({
       processingStatus: "ready",
-      processingStep: `已匯入本地套件：${importedChapters} 個章節/小節，${importedPages} 頁原文，${importedLessonPoints} 個知識點`,
+      processingStep: `已匯入本地套件：${importedChapters} 個章節/小節，${importedPages} 頁原文`,
     }).where(eq(smartBooks.id, input.bookId));
 
-    return { success: true, importedChapters, importedPages, importedPreparedAids: importedPreparedAidCaches, importedLessonPoints };
+    return { success: true, importedChapters, importedPages, importedPreparedAids: importedPreparedAidCaches };
   }),
 
   /** 刪除章節 */

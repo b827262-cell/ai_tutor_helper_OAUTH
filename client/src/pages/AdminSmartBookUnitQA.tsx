@@ -332,11 +332,11 @@ export default function AdminSmartBookUnitQA() {
   const [isUploadingLessonImage, setIsUploadingLessonImage] = useState(false);
   const [showLessonGenDialog, setShowLessonGenDialog] = useState(false);
   const [lessonGenReplaceExisting, setLessonGenReplaceExisting] = useState(true);
-  const [lessonGenCount, setLessonGenCount] = useState(6); // 生成知識點數量，預設 6 個
+  const [lessonGenCount, setLessonGenCount] = useState(10); // 生成知識點數量，預設 10 個
   const [lessonGenAutoCount, setLessonGenAutoCount] = useState(true); // AI 自動判斷題數（預設開啟）
   // 全書批次生成相關 state
   const [showBatchGenDialog, setShowBatchGenDialog] = useState(false);
-  const [batchGenCount, setBatchGenCount] = useState(6);
+  const [batchGenCount, setBatchGenCount] = useState(10);
   const [batchGenAutoCount, setBatchGenAutoCount] = useState(true); // AI 自動判斷題數（預設開啟）
   const [batchGenSkipExisting, setBatchGenSkipExisting] = useState(true);
   const [batchGenReplaceExisting, setBatchGenReplaceExisting] = useState(false);
@@ -1654,7 +1654,7 @@ export default function AdminSmartBookUnitQA() {
                 <label className="text-sm font-medium text-gray-700 mb-2 block">
                   生成數量
                   {!lessonGenAutoCount && <span className="ml-2 text-indigo-600 font-bold text-base">{lessonGenCount} 個</span>}
-                  {lessonGenAutoCount && <span className="ml-2 text-green-600 font-bold text-sm">AI 自動判斷（少而精，3~8 題）</span>}
+                  {lessonGenAutoCount && <span className="ml-2 text-green-600 font-bold text-sm">AI 自動判斷（依章節重點，3~12 題）</span>}
                 </label>
                 {/* 自動依頁數計算選項 */}
                 <div className="flex items-center gap-2 mb-2">
@@ -1666,7 +1666,7 @@ export default function AdminSmartBookUnitQA() {
                     className="rounded"
                   />
                   <label htmlFor="lessonAutoCount" className="text-sm text-green-700 cursor-pointer font-medium">
-                    ✨ AI 自動判斷題數（依章節重點決定，3~8 題，建議）
+                    ✨ AI 自動判斷題數（依章節重點決定，3~12 題，建議）
                   </label>
                 </div>
                 {!lessonGenAutoCount && (
@@ -1675,14 +1675,14 @@ export default function AdminSmartBookUnitQA() {
                       <input
                         type="range"
                         min={1}
-                        max={12}
+                        max={30}
                         step={1}
                         value={lessonGenCount}
                         onChange={e => setLessonGenCount(parseInt(e.target.value))}
                         className="flex-1 accent-indigo-600"
                       />
                       <div className="flex gap-1">
-                        {[3, 5, 8, 10].map(n => (
+                        {[5, 10, 15, 20].map(n => (
                           <button
                             key={n}
                             onClick={() => setLessonGenCount(n)}
@@ -1697,11 +1697,11 @@ export default function AdminSmartBookUnitQA() {
                         ))}
                       </div>
                     </div>
-                    <p className="text-xs text-gray-400 mt-1">建議：短章節 3 個，中等章節 5-6 個，重點較多最多 8-10 個</p>
+                    <p className="text-xs text-gray-400 mt-1">建議：5 個（精簡）、10 個（標準章節）、15–20 個（完整備課）</p>
                   </>
                 )}
                 {lessonGenAutoCount && (
-                  <p className="text-xs text-green-600 mt-1">根據章節重點自動判斷，最少 3 個、最多 8 個，避免重複</p>
+                  <p className="text-xs text-green-600 mt-1">根據章節頁數自動計算，最少 3 個、最多 15 個，避免重複</p>
                 )}
               </div>
               <div className="flex items-center gap-2">
@@ -1808,7 +1808,7 @@ export default function AdminSmartBookUnitQA() {
                   <label className="text-sm font-medium text-gray-700 mb-2 block">
                     每章節生成數量
                     {!batchGenAutoCount && <span className="ml-2 text-purple-600 font-bold text-base">{batchGenCount} 個</span>}
-                    {batchGenAutoCount && <span className="ml-2 text-green-600 font-bold text-sm">AI 自動判斷（3~8 題）</span>}
+                    {batchGenAutoCount && <span className="ml-2 text-green-600 font-bold text-sm">AI 自動判斷（3~12 題）</span>}
                   </label>
                   <div className="flex items-center gap-2 mb-2">
                     <input
@@ -1819,20 +1819,20 @@ export default function AdminSmartBookUnitQA() {
                       className="rounded"
                     />
                     <label htmlFor="batchAutoCount" className="text-sm text-green-700 cursor-pointer font-medium">
-                      ✨ AI 自動判斷題數（依章節重點決定，3~8 題，建議）
+                      ✨ AI 自動判斷題數（依章節重點決定，3~12 題，建議）
                     </label>
                   </div>
                   {!batchGenAutoCount && (
                     <>
                       <div className="flex items-center gap-3">
                         <input
-                          type="range" min={1} max={12} step={1}
+                          type="range" min={1} max={30} step={1}
                           value={batchGenCount}
                           onChange={e => setBatchGenCount(parseInt(e.target.value))}
                           className="flex-1 accent-purple-600"
                         />
                         <div className="flex gap-1">
-                          {[3, 5, 8, 10].map(n => (
+                          {[5, 10, 15, 20].map(n => (
                             <button key={n} onClick={() => setBatchGenCount(n)}
                               className={`px-2 py-1 rounded text-xs font-medium border transition-colors ${
                                 batchGenCount === n ? 'bg-purple-600 text-white border-purple-600' : 'bg-white text-gray-600 border-gray-300 hover:border-purple-400'
@@ -1844,7 +1844,7 @@ export default function AdminSmartBookUnitQA() {
                     </>
                   )}
                   {batchGenAutoCount && (
-                    <p className="text-xs text-green-600 mt-1">根據每個章節重點自動判斷，最少 3 個、最多 8 個</p>
+                    <p className="text-xs text-green-600 mt-1">根據每個章節頁數自動計算，最少 5 個、最多 30 個</p>
                   )}
                 </div>
                 {/* 跳過選項 */}

@@ -1,4 +1,4 @@
-﻿"""
+"""
 Generate prepared chapter aids for Smart Books from a local analysis run.
 
 The output is designed to be included in smart_book_package.json and imported
@@ -15,8 +15,8 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 
-DEFAULT_BASE_URL = "http://localhost:11434/v1/chat/completions"
-DEFAULT_MODEL = "qwen2.5:14b"
+DEFAULT_BASE_URL = "http://localhost:8000/v1/chat/completions"
+DEFAULT_MODEL = "Qwen/Qwen2.5-7B-Instruct"
 
 
 def parse_args() -> argparse.Namespace:
@@ -58,7 +58,7 @@ def main() -> int:
 
     output_path = package_dir / "prepared_chapter_aids.json"
     existing = read_json(output_path) if output_path.exists() else []
-    existing_by_key = {aid_key(item): item for item in existing if aid_key(item) and not item.get("error")}
+    existing_by_key = {aid_key(item): item for item in existing if aid_key(item)}
 
     selected_chapters = chapters[: args.limit] if args.limit > 0 else chapters
     results: List[Dict[str, object]] = []

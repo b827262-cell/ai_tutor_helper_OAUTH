@@ -44,15 +44,11 @@ class SmartBookPreprocessGui:
         self.resume_var = tk.BooleanVar(value=True)
 
         self.task_pages_var = tk.BooleanVar(value=True)
-        self.task_text_exports_var = tk.BooleanVar(value=True)
         self.task_questions_var = tk.BooleanVar(value=False)
         self.task_examples_var = tk.BooleanVar(value=False)
         self.task_chapter_aids_var = tk.BooleanVar(value=False)
-        self.task_lesson_points_var = tk.BooleanVar(value=False)
         self.task_export_var = tk.BooleanVar(value=True)
         self.save_page_images_var = tk.BooleanVar(value=True)
-        self.lesson_points_count_var = tk.IntVar(value=6)
-        self.lesson_points_limit_var = tk.IntVar(value=1)
 
         self.status_var = tk.StringVar(value="選 PDF 或資料夾，勾選任務後開始。本機建議 10 頁一批。")
         self.process: subprocess.Popen | None = None
@@ -100,22 +96,20 @@ class SmartBookPreprocessGui:
         type_combo.grid(row=0, column=1, padx=(8, 16), sticky="w")
         type_combo.bind("<<ComboboxSelected>>", lambda _e: self._apply_book_type_defaults())
 
-        ttk.Checkbutton(tasks, text="章節 / 頁碼 OCR", variable=self.task_pages_var).grid(row=0, column=2, padx=(0, 14), sticky="w")
-        ttk.Checkbutton(tasks, text="MD 檔案", variable=self.task_text_exports_var).grid(row=0, column=3, padx=(0, 14), sticky="w")
-        ttk.Checkbutton(tasks, text="拆解題目", variable=self.task_questions_var, command=self._sync_example_state).grid(row=0, column=4, padx=(0, 14), sticky="w")
-        ttk.Checkbutton(tasks, text="產生例題解析", variable=self.task_examples_var, command=self._sync_question_state).grid(row=0, column=5, padx=(0, 14), sticky="w")
-        ttk.Checkbutton(tasks, text="產生本章重點", variable=self.task_chapter_aids_var).grid(row=0, column=6, padx=(0, 14), sticky="w")
-        ttk.Checkbutton(tasks, text="生成知識點", variable=self.task_lesson_points_var, command=self._sync_lesson_points_state).grid(row=0, column=7, padx=(0, 14), sticky="w")
-        ttk.Checkbutton(tasks, text="產生 Manus 匯入包", variable=self.task_export_var).grid(row=0, column=8, padx=(0, 14), sticky="w")
+        ttk.Checkbutton(tasks, text="拆章節 / 頁碼 / TXT / MD", variable=self.task_pages_var).grid(row=0, column=2, padx=(0, 14), sticky="w")
+        ttk.Checkbutton(tasks, text="拆解題目", variable=self.task_questions_var, command=self._sync_example_state).grid(row=0, column=3, padx=(0, 14), sticky="w")
+        ttk.Checkbutton(tasks, text="產生例題解析", variable=self.task_examples_var, command=self._sync_question_state).grid(row=0, column=4, padx=(0, 14), sticky="w")
+        ttk.Checkbutton(tasks, text="產生本章重點", variable=self.task_chapter_aids_var).grid(row=0, column=5, padx=(0, 14), sticky="w")
+        ttk.Checkbutton(tasks, text="產生 Manus 匯入包", variable=self.task_export_var).grid(row=0, column=6, padx=(0, 14), sticky="w")
 
-        ttk.Label(tasks, text="拆題模式").grid(row=0, column=9, sticky="w")
+        ttk.Label(tasks, text="拆題模式").grid(row=0, column=7, sticky="w")
         ttk.Combobox(
             tasks,
             textvariable=self.question_mode_var,
             values=["auto", "mcq", "essay"],
             state="readonly",
             width=8,
-        ).grid(row=0, column=10, padx=(8, 0), sticky="w")
+        ).grid(row=0, column=8, padx=(8, 0), sticky="w")
 
         settings = ttk.LabelFrame(self.root, text="設定", padding=12)
         settings.grid(row=2, column=0, sticky="ew", padx=12, pady=(0, 8))
@@ -133,12 +127,6 @@ class SmartBookPreprocessGui:
         ttk.Spinbox(settings, from_=0, to=120, increment=5, textvariable=self.sleep_var, width=5).grid(row=0, column=7, padx=(8, 14), sticky="w")
         ttk.Checkbutton(settings, text="續跑", variable=self.resume_var).grid(row=0, column=8, padx=(0, 12), sticky="w")
         ttk.Checkbutton(settings, text="保存 PDF 頁面預覽圖", variable=self.save_page_images_var).grid(row=0, column=9, padx=(0, 12), sticky="w")
-
-        ttk.Label(settings, text="知識點/章").grid(row=1, column=0, sticky="w", pady=(8, 0))
-        ttk.Spinbox(settings, from_=1, to=12, increment=1, textvariable=self.lesson_points_count_var, width=6).grid(row=1, column=1, padx=(8, 14), sticky="w", pady=(8, 0))
-        ttk.Label(settings, text="先跑前 N 章").grid(row=1, column=2, sticky="w", pady=(8, 0))
-        ttk.Spinbox(settings, from_=0, to=999, increment=1, textvariable=self.lesson_points_limit_var, width=6).grid(row=1, column=3, padx=(8, 14), sticky="w", pady=(8, 0))
-        ttk.Label(settings, text="0 = 全部；建議先填 1 測試").grid(row=1, column=4, columnspan=4, sticky="w", pady=(8, 0))
 
         batch = ttk.LabelFrame(self.root, text="低負載分批", padding=12)
         batch.grid(row=3, column=0, sticky="ew", padx=12, pady=(0, 8))
@@ -186,28 +174,22 @@ class SmartBookPreprocessGui:
         kind = self.book_type_var.get()
         if kind == "question_bank":
             self.task_pages_var.set(True)
-            self.task_text_exports_var.set(True)
             self.task_questions_var.set(True)
             self.task_examples_var.set(True)
             self.task_chapter_aids_var.set(False)
-            self.task_lesson_points_var.set(False)
             self.task_export_var.set(True)
             self.save_page_images_var.set(True)
         elif kind == "textbook":
             self.task_pages_var.set(True)
-            self.task_text_exports_var.set(True)
             self.task_questions_var.set(False)
             self.task_examples_var.set(False)
             self.task_chapter_aids_var.set(True)
-            self.task_lesson_points_var.set(True)
             self.task_export_var.set(True)
         else:
             self.task_pages_var.set(True)
-            self.task_text_exports_var.set(True)
             self.task_questions_var.set(True)
             self.task_examples_var.set(False)
             self.task_chapter_aids_var.set(True)
-            self.task_lesson_points_var.set(True)
             self.task_export_var.set(True)
             self.save_page_images_var.set(True)
 
@@ -218,11 +200,6 @@ class SmartBookPreprocessGui:
     def _sync_question_state(self):
         if self.task_examples_var.get():
             self.task_questions_var.set(True)
-
-    def _sync_lesson_points_state(self):
-        if self.task_lesson_points_var.get():
-            self.task_text_exports_var.set(True)
-            self.task_export_var.set(True)
 
     def start_single(self):
         pdf = Path(self.pdf_var.get().strip())
@@ -249,13 +226,9 @@ class SmartBookPreprocessGui:
         self._start(pdfs, title_override=None)
 
     def _start(self, pdfs: list[Path], title_override: str | None):
-        if not (self.task_pages_var.get() or self.task_text_exports_var.get() or self.task_questions_var.get() or self.task_chapter_aids_var.get() or self.task_lesson_points_var.get() or self.task_export_var.get()):
+        if not (self.task_pages_var.get() or self.task_questions_var.get() or self.task_chapter_aids_var.get() or self.task_export_var.get()):
             messagebox.showwarning("沒有任務", "請至少勾選一個任務")
             return
-        if self.task_lesson_points_var.get() and not self.task_text_exports_var.get():
-            messagebox.showwarning("缺少內容", "生成知識點需要 MD/文字內容，已自動勾選 MD 檔案。")
-            self.task_text_exports_var.set(True)
-            self.task_export_var.set(True)
         try:
             plans = [(pdf, self._resolve_pages(pdf, self.pages_var.get().strip() or "all")) for pdf in pdfs]
         except Exception as exc:
@@ -307,22 +280,14 @@ class SmartBookPreprocessGui:
                 "\n[例題解析] 已保留任務勾選。下一步可接 Qwen 批次詳解，輸入來源為本次 questions.json。\n",
             )
 
-        if (self.task_export_var.get() or self.task_text_exports_var.get() or self.task_chapter_aids_var.get() or self.task_lesson_points_var.get()) and self.last_run_dir and not self.stop_requested:
+        if (self.task_export_var.get() or self.task_chapter_aids_var.get()) and self.last_run_dir and not self.stop_requested:
             code = self._export_package(title)
             if code != 0:
                 return code
-            needs_reexport = False
             if self.task_chapter_aids_var.get() and not self.stop_requested:
                 code = self._generate_chapter_aids()
                 if code != 0:
                     return code
-                needs_reexport = True
-            if self.task_lesson_points_var.get() and not self.stop_requested:
-                code = self._generate_lesson_points()
-                if code != 0:
-                    return code
-                needs_reexport = True
-            if needs_reexport:
                 return self._export_package(title)
             return 0
 
@@ -397,10 +362,6 @@ class SmartBookPreprocessGui:
         ]
         if title:
             cmd.extend(["--title", title])
-        if not (self.task_text_exports_var.get() or self.task_chapter_aids_var.get() or self.task_lesson_points_var.get()):
-            cmd.append("--no-text-files")
-        elif self.task_text_exports_var.get() or self.task_lesson_points_var.get():
-            cmd.append("--md-only")
         self.root.after(0, self._append, f"\n[export] Manus 匯入包\n> {self._format_cmd(cmd)}\n\n")
         code = self._run_command(cmd)
         if code == 0:
@@ -422,28 +383,6 @@ class SmartBookPreprocessGui:
             str(int(self.sleep_var.get())),
         ]
         self.root.after(0, self._append, f"\n[chapter aids] 本章重點 / 考點 / 易錯提醒\n> {self._format_cmd(cmd)}\n\n")
-        return self._run_command(cmd)
-
-    def _generate_lesson_points(self) -> int:
-        if not self.last_run_dir:
-            return 0
-        count = max(1, min(12, int(self.lesson_points_count_var.get())))
-        limit = max(0, int(self.lesson_points_limit_var.get()))
-        cmd = [
-            sys.executable,
-            "generate_lesson_points.py",
-            str(self.last_run_dir),
-            "--count",
-            str(count),
-            "--timeout",
-            str(int(self.timeout_var.get())),
-            "--sleep",
-            "0",
-            "--overwrite",
-        ]
-        if limit > 0:
-            cmd.extend(["--limit", str(limit)])
-        self.root.after(0, self._append, f"\n[lesson points] 本機生成 QA 型知識點\n> {self._format_cmd(cmd)}\n\n")
         return self._run_command(cmd)
 
     def _run_command(self, cmd: list[str]) -> int:

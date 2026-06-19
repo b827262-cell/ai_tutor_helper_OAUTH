@@ -19,7 +19,6 @@ import { CreditRulesWelcomeModal } from "./components/CreditRulesWelcomeModal";
 import { IdentitySelectionModal } from "./components/IdentitySelectionModal";
 import { TrialUpgradeModal } from "./components/TrialUpgradeModal";
 import { useTrialUpgradePrompt } from "./_core/hooks/useTrialUpgradePrompt";
-import { hasGarbledSymbols, normalizeText } from "@/lib/textNormalizer";
 
 // Lazy-loaded pages for code splitting
 const NotFound = lazy(() => import("@/pages/NotFound"));
@@ -353,40 +352,6 @@ function AppContent() {
   const { user, loading } = useAuth();
   // 首次登入彈窗已停用，直接進入首頁
   const [showWelcomeModal] = useState(false);
-
-  useEffect(() => {
-    const handlePaste = (event: ClipboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (!target) return;
-
-      const isTextTarget =
-        target instanceof HTMLTextAreaElement ||
-        target instanceof HTMLInputElement ||
-        target.isContentEditable;
-      if (!isTextTarget) return;
-
-      const pastedText = event.clipboardData?.getData("text/plain");
-      if (!pastedText || !hasGarbledSymbols(pastedText)) return;
-
-      const cleaned = normalizeText(pastedText);
-      if (cleaned === pastedText) return;
-
-      event.preventDefault();
-
-      if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) {
-        const start = target.selectionStart ?? target.value.length;
-        const end = target.selectionEnd ?? target.value.length;
-        target.setRangeText(cleaned, start, end, "end");
-        target.dispatchEvent(new Event("input", { bubbles: true }));
-        return;
-      }
-
-      document.execCommand("insertText", false, cleaned);
-    };
-
-    document.addEventListener("paste", handlePaste, true);
-    return () => document.removeEventListener("paste", handlePaste, true);
-  }, []);
 
   // Chat 頁面自帶整合導覽列，隱藏全站 Navbar
   const isChatPage = location === '/chat' || location.startsWith('/chat/');

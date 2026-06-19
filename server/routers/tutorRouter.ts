@@ -11,16 +11,11 @@ import { router, protectedProcedure, publicProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
 import { invokeLLM } from "../_core/llm-providers";
-import { normalizePdfOptionSymbols } from "../textCleaner";
 
 /** 清理 LLM 回傳文字中的非法 JSON 控制字元 */
 function sanitizeLLMText(text: string): string {
   // eslint-disable-next-line no-control-regex
   return text.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
-}
-
-function cleanIncomingQuestion(text: string): string {
-  return normalizePdfOptionSymbols(text).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
 }
 import {
   tutorSubjects,
@@ -82,7 +77,6 @@ export const tutorSubjectsAdminRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const now = Date.now();
-
       await db.insert(tutorSubjects).values({
         name: input.name,
         description: input.description ?? null,
@@ -1197,29 +1191,7 @@ export const tutorPublicRouter = router({
       const { smartBooks } = await import("../../drizzle/schema");
       const now = Date.now();
 
-      // 1. 先查 pageAiResponseCache（page_markdown 快取）
-      const { pageAiResponseCache } = await import("../../drizzle/schema");
-      if (!input.force) {
-        const markdownRows = await db
-          .select({ response: pageAiResponseCache.response })
-          .from(pageAiResponseCache)
-          .where(and(
-            eq(pageAiResponseCache.bookId, input.bookId),
-            eq(pageAiResponseCache.page, input.page),
-            eq(pageAiResponseCache.questionType, "page_markdown")
-          ))
-          .limit(1);
-        if (markdownRows[0]?.response?.trim()) {
-          return {
-            text: cleanIncomingQuestion(markdownRows[0].response.trim()),
-            fromCache: true,
-            fetchCount: 0,
-            source: "page_markdown",
-          };
-        }
-      }
-
-      // 2. 查書本的 useMdText 設定
+      // 1. 先查書本的 useMdText 設定，決定是否使用快取
       const bookMeta = await db
         .select({ useMdText: smartBooks.useMdText })
         .from(smartBooks)
@@ -1227,20 +1199,21 @@ export const tutorPublicRouter = router({
         .limit(1);
       const useMdTextFlag = (bookMeta[0]?.useMdText ?? 1) === 1;
 
-      // 3. 查 pageTextCache（force=true 或 useMdText=0 時跳過）
+      // 查快取（force=true 或 useMdText=0 時跳過快取）
       if (!input.force && useMdTextFlag) {
         const cached = await db
           .select()
           .from(pageTextCache)
           .where(and(eq(pageTextCache.bookId, input.bookId), eq(pageTextCache.page, input.page)))
           .limit(1);
+
         if (cached.length > 0) {
           // 有快取：計數 +1 後直接回傳
           await db
             .update(pageTextCache)
             .set({ fetchCount: cached[0].fetchCount + 1, updatedAt: now })
             .where(eq(pageTextCache.id, cached[0].id));
-          return { text: cleanIncomingQuestion(cached[0].text), fromCache: true, fetchCount: cached[0].fetchCount + 1, source: "page_text_cache" };
+          return { text: cached[0].text, fromCache: true, fetchCount: cached[0].fetchCount + 1 };
         }
       }
 
@@ -1355,7 +1328,6 @@ export const tutorPublicRouter = router({
       }
 
       if (!pageText) pageText = "（此頁無法擷取文字）";
-      pageText = cleanIncomingQuestion(pageText);
 
       // 清洗 HTML 標籤：把 <table> 轉成純文字，移除其他 HTML 標籤
       function cleanHtml(text: string): string {
@@ -1454,7 +1426,7 @@ export const tutorPublicRouter = router({
         });
       }
 
-      return { text: pageText, fromCache: false, fetchCount: 1, source: "generated" };
+      return { text: pageText, fromCache: false, fetchCount: 1 };
     }),
 
   // 取得所有公開書名的助教及其書本（Chat.tsx 首頁顯示）
@@ -1669,7 +1641,6 @@ export const tutorChatRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      input.question = cleanIncomingQuestion(input.question);
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const { smartBooks, examSetQuestions, examSets, pageAiResponseCache } = await import("../../drizzle/schema");
@@ -4177,7 +4148,7 @@ export const savedNotesRouter = router({
       subjectName: z.string().optional(),
       folderName: z.string().nullable().optional(), // null = 未分類，不傳 = 全部
       page: z.number().min(1).default(1),
-      pageSize: z.number().min(1).max(200).default(20),
+      pageSize: z.number().min(1).max(50).default(20),
     }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
@@ -4546,7 +4517,6 @@ export const savedNotesRouter = router({
       question: z.string().max(500),
     }))
     .mutation(async ({ ctx, input }) => {
-      input.question = cleanIncomingQuestion(input.question);
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       // 取得筆記內容（含 bookId 用於搜尋書本）
@@ -4666,24 +4636,6 @@ ${note.content || "（無）"}
         .set({ noteImages: JSON.stringify(updatedImages), updatedAt: new Date().toISOString().replace('T', ' ').slice(0, 19) })
         .where(eq(smartBookSavedMessages.id, input.noteId));
       return { url, images: updatedImages };
-    }),
-
-  // 取得同一 groupId 的所有筆記（用於比較分析的 Tab 顯示）
-  getByGroupId: protectedProcedure
-    .input(z.object({ groupId: z.string() }))
-    .query(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const rows = await db
-        .select()
-        .from(smartBookSavedMessages)
-        .where(and(
-          eq(smartBookSavedMessages.userId, ctx.user.id),
-          eq(smartBookSavedMessages.groupId, input.groupId),
-          sql`${smartBookSavedMessages.content} != '__folder_placeholder__'`,
-        ))
-        .orderBy(smartBookSavedMessages.id);
-      return rows;
     }),
 });
 
@@ -5170,7 +5122,6 @@ export const aiClassroomRouter = router({
       })),
     }))
     .mutation(async ({ ctx, input }) => {
-      input.question = cleanIncomingQuestion(input.question);
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const { smartBooks } = await import("../../drizzle/schema");
