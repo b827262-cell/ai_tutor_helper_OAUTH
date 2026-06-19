@@ -45,7 +45,7 @@ import {
   examSourceQuestionExcludes,
   smartBookSavedMessages,
 } from "../../drizzle/schema";
-import { eq, desc, asc, and, like, or, sql, count, notInArray, inArray as inArrayDrizzle, ne, type SQL } from "drizzle-orm";
+import { eq, desc, asc, and, like, or, sql, count, notInArray, inArray as inArrayDrizzle, ne, gte, lte, type SQL } from "drizzle-orm";
 import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
 
 // ==================== 類科管理（後台）====================
@@ -4671,9 +4671,8 @@ ${note.content || "（無）"}
       noteId: z.number().optional(), // fallback: 用 noteId 查同時間的比較分析群組
     }))
     .query(async ({ ctx, input }) => {
-      const { db } = await import('../db');
-      const { smartBookSavedMessages } = await import('../../drizzle/schema');
-      const { eq, and, gte, lte, sql: sqlFn } = await import('drizzle-orm');
+      const db = await getDb();
+      if (!db) return [];
       // 優先用 groupId 查詢
       if (input.groupId) {
         const notes = await db
