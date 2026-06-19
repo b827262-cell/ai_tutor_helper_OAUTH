@@ -81,7 +81,19 @@ import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
 import ImageEditDialog from "@/components/ImageEditDialog";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 
-import { LOCAL_IMPORT_PAGE_CHUNK_SIZE } from "./AdminSmartBooksTypes";
+import {
+  LOCAL_IMPORT_PAGE_CHUNK_SIZE,
+  normalizeLocalChaptersDeep,
+  normalizeLocalPages,
+  extractLocalChapters,
+  extractLocalPages,
+  extractPreparedChapterAids,
+} from "./AdminSmartBooksTypes";
+import type {
+  NormalizedChapterImport,
+  NormalizedPageImport,
+  PreparedChapterAidImport,
+} from "./AdminSmartBooksTypes";
 
 export function ChapterJsonImportDialog({
   open,
