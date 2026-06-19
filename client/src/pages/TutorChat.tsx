@@ -8777,6 +8777,13 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   const { data: selectedNote, isLoading: noteLoading } = trpc.savedNotes.get.useQuery(
     { id: selectedId! }, { enabled: !!selectedId }
   );
+  // 比較分析：取得同一 groupId 的所有筆記（各 AI 回答）
+  const selectedNoteGroupId = (selectedNote as any)?.groupId as string | null | undefined;
+  const { data: compareGroupNotes = [] } = trpc.savedNotes.getByGroupId.useQuery(
+    { groupId: selectedNoteGroupId! },
+    { enabled: !!selectedNoteGroupId && isAiComparisonNote(selectedNote ?? {}) }
+  );
+  const [compareDetailTab, setCompareDetailTab] = useState<string>('compare');
   // 問老師標記：查詢筆記列表中哪些有提問/已回覆
   const noteIds = useMemo(() => notes.map((n) => n.id), [notes]);
   const { data: noteAskStatus = {} } = trpc.askTeacher.getNoteStatus.useQuery(
@@ -9732,34 +9739,74 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
 
             {/* AI 回覆內容（螢光筆區） */}
             <div className="bg-card border border-border rounded-xl p-4">
-              <div className="flex items-center justify-between cursor-pointer select-none" onClick={() => setAiContentCollapsed(v => !v)}>
-                <p className="text-xs font-medium text-muted-foreground flex items-center gap-1"><BookOpen className="w-3.5 h-3.5" />AI 回覆內容</p>
-                <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
-                  {!aiContentCollapsed && <span className="text-xs text-muted-foreground/60 flex items-center gap-1"><Highlighter className="w-3 h-3" />框選文字可標記</span>}
-                  {!aiContentCollapsed && highlights.length > 0 && <button className="text-xs text-muted-foreground hover:text-destructive" onClick={() => { if (confirm("清除所有螢光筆標記？")) { setHighlights([]); updateMutation.mutate({ id: selectedNote.id, highlights: "[]" }); } }}>清除標記</button>}
-                  <button onClick={e => { e.stopPropagation(); setAiContentCollapsed(v => !v); }} className="text-muted-foreground hover:text-foreground">{aiContentCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}</button>
-                </div>
-              </div>
-              {!aiContentCollapsed && <>
-              <div className="prose prose-sm max-w-none dark:prose-invert text-sm leading-relaxed mt-3">
-                <NoteHighlightedContent content={selectedNote.content} noteHighlights={highlights} onAddH={handleAddHighlight} />
-              </div>
-              {highlights.length > 0 && (
-                <div className="mt-4 pt-3 border-t border-border">
-                  <p className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-1"><Highlighter className="w-3.5 h-3.5" />標記彙整</p>
-                  <div className="space-y-1.5">
-                    {highlights.map((h) => (
-                      <div key={h.id} className="flex items-center gap-1.5 text-xs flex-wrap">
-                        <span className="text-muted-foreground/50 flex-shrink-0">{h.markType === "color" ? "🎨" : h.markType === "underline" ? "̲A" : h.markType === "bold" ? "🇧" : "📌"}</span>
-                        <span style={{ ...(h.markType === "color" ? { color: h.color, fontWeight: 600 } : h.markType === "underline" ? { textDecoration: "underline", textDecorationColor: h.color } : h.markType === "bold" ? { fontWeight: 700 } : { background: h.color, borderRadius: 3, padding: "1px 5px" }), maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{h.text.slice(0, 30) + (h.text.length > 30 ? "…" : "")}</span>
-                        {h.annotation && <span className="text-muted-foreground flex items-center gap-0.5 italic"><MessageSquare className="w-3 h-3 text-blue-400 flex-shrink-0" />{h.annotation}</span>}
-                        <button onClick={() => removeHighlight(h.id)} className="text-muted-foreground/50 hover:text-destructive flex-shrink-0"><X className="w-3 h-3" /></button>
-                      </div>
+              {/* 比較分析：用 Tab 顯示各 AI 回答 + 比較分析 */}
+              {isAiComparisonNote(selectedNote) && compareGroupNotes.length > 0 ? (
+                <div>
+                  <div className="flex items-center gap-1 border-b border-border mb-3 overflow-x-auto">
+                    {compareGroupNotes.filter((n: any) => !isAiComparisonNote(n)).map((n: any, idx: number) => (
+                      <button key={n.id}
+                        onClick={() => setCompareDetailTab(`ai_${n.id}`)}
+                        className={`px-3 py-1.5 text-xs font-medium whitespace-nowrap border-b-2 transition-colors ${
+                          compareDetailTab === `ai_${n.id}` ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'
+                        }`}>
+                        <span className="flex items-center gap-1"><Bot className="w-3 h-3" />{(n as any).aiSource || `AI ${idx + 1}`}</span>
+                      </button>
                     ))}
+                    <button
+                      onClick={() => setCompareDetailTab('compare')}
+                      className={`px-3 py-1.5 text-xs font-medium whitespace-nowrap border-b-2 transition-colors ${
+                        compareDetailTab === 'compare' ? 'border-orange-500 text-orange-500' : 'border-transparent text-muted-foreground hover:text-foreground'
+                      }`}>
+                      <span className="flex items-center gap-1"><Sparkles className="w-3 h-3" />比較分析</span>
+                    </button>
                   </div>
+                  {compareDetailTab === 'compare' ? (
+                    <div className="prose prose-sm max-w-none dark:prose-invert text-sm leading-relaxed">
+                      <NoteHighlightedContent content={selectedNote.content} noteHighlights={highlights} onAddH={handleAddHighlight} />
+                    </div>
+                  ) : (
+                    <div className="prose prose-sm max-w-none dark:prose-invert text-sm leading-relaxed">
+                      {(() => {
+                        const note = compareGroupNotes.find((n: any) => `ai_${n.id}` === compareDetailTab);
+                        return note ? <NoteHighlightedContent content={(note as any).content} noteHighlights={[]} onAddH={() => {}} /> : null;
+                      })()}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div>
+                  <div className="flex items-center justify-between cursor-pointer select-none" onClick={() => setAiContentCollapsed(v => !v)}>
+                    <p className="text-xs font-medium text-muted-foreground flex items-center gap-1"><BookOpen className="w-3.5 h-3.5" />AI 回覆內容</p>
+                    <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
+                      {!aiContentCollapsed && <span className="text-xs text-muted-foreground/60 flex items-center gap-1"><Highlighter className="w-3 h-3" />框選文字可標記</span>}
+                      {!aiContentCollapsed && highlights.length > 0 && <button className="text-xs text-muted-foreground hover:text-destructive" onClick={() => { if (confirm("清除所有螢光筆標記？")) { setHighlights([]); updateMutation.mutate({ id: selectedNote.id, highlights: "[]" }); } }}>清除標記</button>}
+                      <button onClick={e => { e.stopPropagation(); setAiContentCollapsed(v => !v); }} className="text-muted-foreground hover:text-foreground">{aiContentCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}</button>
+                    </div>
+                  </div>
+                  {!aiContentCollapsed && (
+                    <div>
+                      <div className="prose prose-sm max-w-none dark:prose-invert text-sm leading-relaxed mt-3">
+                        <NoteHighlightedContent content={selectedNote.content} noteHighlights={highlights} onAddH={handleAddHighlight} />
+                      </div>
+                      {highlights.length > 0 && (
+                        <div className="mt-4 pt-3 border-t border-border">
+                          <p className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-1"><Highlighter className="w-3.5 h-3.5" />標記彙整</p>
+                          <div className="space-y-1.5">
+                            {highlights.map((h) => (
+                              <div key={h.id} className="flex items-center gap-1.5 text-xs flex-wrap">
+                                <span className="text-muted-foreground/50 flex-shrink-0">{h.markType === "color" ? "🎨" : h.markType === "underline" ? "̲A" : h.markType === "bold" ? "🇧" : "📌"}</span>
+                                <span style={{ ...(h.markType === "color" ? { color: h.color, fontWeight: 600 } : h.markType === "underline" ? { textDecoration: "underline", textDecorationColor: h.color } : h.markType === "bold" ? { fontWeight: 700 } : { background: h.color, borderRadius: 3, padding: "1px 5px" }), maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{h.text.slice(0, 30) + (h.text.length > 30 ? "…" : "")}</span>
+                                {h.annotation && <span className="text-muted-foreground flex items-center gap-0.5 italic"><MessageSquare className="w-3 h-3 text-blue-400 flex-shrink-0" />{h.annotation}</span>}
+                                <button onClick={() => removeHighlight(h.id)} className="text-muted-foreground/50 hover:text-destructive flex-shrink-0"><X className="w-3 h-3" /></button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
-              </>}
             </div>
 
             {/* 個人筆記（含截圖） */}

@@ -4667,6 +4667,24 @@ ${note.content || "（無）"}
         .where(eq(smartBookSavedMessages.id, input.noteId));
       return { url, images: updatedImages };
     }),
+
+  // 取得同一 groupId 的所有筆記（用於比較分析的 Tab 顯示）
+  getByGroupId: protectedProcedure
+    .input(z.object({ groupId: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const rows = await db
+        .select()
+        .from(smartBookSavedMessages)
+        .where(and(
+          eq(smartBookSavedMessages.userId, ctx.user.id),
+          eq(smartBookSavedMessages.groupId, input.groupId),
+          sql`${smartBookSavedMessages.content} != '__folder_placeholder__'`,
+        ))
+        .orderBy(smartBookSavedMessages.id);
+      return rows;
+    }),
 });
 
 // ==================== AI 智能課堂 ====================

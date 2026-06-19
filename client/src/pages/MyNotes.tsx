@@ -446,10 +446,13 @@ export default function MyNotes() {
     activeCategory ? { subjectName: activeCategory } : undefined,
     { enabled: !!user }
   );
-  // 確保「AI 筆記」資料夾一定出現
-  const folderRows = rawFolderRows.some(r => r.folderName === 'AI 筆記')
-    ? rawFolderRows
-    : [...rawFolderRows, { folderName: 'AI 筆記', count: 0 }];
+  // 隐藏系統自動產生的資料夾（不顯示在左側導航）
+  const HIDDEN_FOLDERS = new Set(['AI 回答', '比較分析', '智能課堂', '智能練題', '智能知識', '智能問答', '错題本', '智能影音']);
+  // 確保「AI 筆記」資料夾一定出現，並過濾隐藏資料夾
+  const folderRowsFiltered = rawFolderRows.filter(r => !HIDDEN_FOLDERS.has(r.folderName as string));
+  const folderRows = folderRowsFiltered.some(r => r.folderName === 'AI 筆記')
+    ? folderRowsFiltered
+    : [...folderRowsFiltered, { folderName: 'AI 筆記', count: 0 }];
 
   const { data: notes = [], isLoading } = trpc.savedNotes.list.useQuery(
     {
@@ -461,11 +464,6 @@ export default function MyNotes() {
     { enabled: !!user }
   );
 
-  // AI 筆記：取得所有 AI 筆記（folderName='AI 筆記'）
-  const { data: aiNotes = [], isLoading: aiNotesLoading } = trpc.savedNotes.list.useQuery(
-    { folderName: 'AI 筆記', pageSize: 200 },
-    { enabled: !!user && activeTab === 'ai_notes' }
-  );
   // 選中的群組 ID
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   // 選中的群組內筆記 ID（展開群組內選中的具體筆記）
@@ -515,6 +513,14 @@ export default function MyNotes() {
     { id: selectedAiNoteId! },
     { enabled: !!selectedAiNoteId }
   );
+  // 比較分析：取得同一 groupId 的所有筆記（各 AI 回答）
+  const selectedAiNoteGroupId = (selectedAiNote as any)?.groupId as string | null | undefined;
+  const { data: groupNotes = [] } = trpc.savedNotes.getByGroupId.useQuery(
+    { groupId: selectedAiNoteGroupId! },
+    { enabled: !!selectedAiNoteGroupId }
+  );
+  // 比較分析 Tab：各 AI 回答 + 比較分析
+  const [aiCompareTab, setAiCompareTab] = React.useState<string>('compare');
 
   const { data: selectedNote, isLoading: noteLoading } = trpc.savedNotes.get.useQuery(
     { id: selectedId! },
