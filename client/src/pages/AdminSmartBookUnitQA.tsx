@@ -1072,6 +1072,41 @@ export default function AdminSmartBookUnitQA() {
                     <><CheckCircle className="w-4 h-4 mr-1" />一鍵全部發布</>
                   )}
                 </Button>
+                {/* 清空當前章節知識點 */}
+                <Button
+                  variant="outline" size="sm"
+                  onClick={() => {
+                    if (!selectedChapterId) { toast.info('請先選擇章節'); return; }
+                    if (confirm('確定要清空當前章節的所有知識點？此操作無法復原！')) {
+                      clearAllLessonsMutation.mutate({ bookId, chapterId: selectedChapterId });
+                    }
+                  }}
+                  className="border-red-300 text-red-700 hover:bg-red-50"
+                  disabled={!selectedChapterId || clearAllLessonsMutation.isPending}
+                >
+                  {clearAllLessonsMutation.isPending ? (
+                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />清空中...</>
+                  ) : (
+                    <>🗑️ 清空當前章節</>
+                  )}
+                </Button>
+                {/* 清空全書知識點 */}
+                <Button
+                  variant="outline" size="sm"
+                  onClick={() => {
+                    if (confirm('確定要清空全書所有知識點？此操作無法復原！')) {
+                      clearAllLessonsMutation.mutate({ bookId });
+                    }
+                  }}
+                  className="border-red-300 text-red-700 hover:bg-red-50"
+                  disabled={clearAllLessonsMutation.isPending}
+                >
+                  {clearAllLessonsMutation.isPending ? (
+                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />清空中...</>
+                  ) : (
+                    <>🗑️ 清空全書知識點</>
+                  )}
+                </Button>
               </div>
             </div>
 
