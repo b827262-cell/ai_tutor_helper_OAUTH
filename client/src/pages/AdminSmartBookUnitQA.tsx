@@ -334,6 +334,11 @@ export default function AdminSmartBookUnitQA() {
   const [lessonGenReplaceExisting, setLessonGenReplaceExisting] = useState(true);
   const [lessonGenCount, setLessonGenCount] = useState(10); // 生成知識點數量，預設 10 個
   const [lessonGenAutoCount, setLessonGenAutoCount] = useState(true); // AI 自動判斷題數（預設開啟）
+  // 匯入知識點相關 state
+  const [showImportLessonDialog, setShowImportLessonDialog] = useState(false);
+  const [importLessonReplaceExisting, setImportLessonReplaceExisting] = useState(false);
+  const [importLessonPreview, setImportLessonPreview] = useState<{ totalChapters: number; totalPoints: number; items: { title: string; count: number }[] } | null>(null);
+  const [importLessonItems, setImportLessonItems] = useState<any[]>([]);
   // 全書批次生成相關 state
   const [showBatchGenDialog, setShowBatchGenDialog] = useState(false);
   const [batchGenCount, setBatchGenCount] = useState(10);
@@ -465,6 +470,17 @@ export default function AdminSmartBookUnitQA() {
   const clearAllLessonsMutation = trpc.lessonPointsAdmin.clearAllByBook.useMutation({
     onSuccess: () => { toast.success("已清除所有知識點"); refetchLessonPoints(); },
     onError: (e) => toast.error("清除失敗：" + e.message),
+  });
+  const importLessonPointsMutation = trpc.lessonPointsAdmin.importLessonPoints.useMutation({
+    onSuccess: (data: any) => {
+      const msg = data.notFound?.length > 0
+        ? `已匯入 ${data.imported} 個知識點！未找到章節：${data.notFound.join('、')}`
+        : `已成功匯入 ${data.imported} 個知識點！`;
+      toast.success(msg);
+      setShowImportLessonDialog(false);
+      refetchLessonPoints();
+    },
+    onError: (e) => toast.error("匯入失敗：" + e.message),
   });
   const generateLessonsMutation = trpc.lessonPointsAdmin.generateByAI.useMutation({
     onSuccess: (data: any) => {
@@ -976,6 +992,19 @@ export default function AdminSmartBookUnitQA() {
                 );
               })()}
               <div className="ml-auto flex gap-2">
+                {/* 匯入知識點 JSON */}
+                <Button
+                  variant="outline" size="sm"
+                  onClick={() => { setImportLessonPreview(null); setImportLessonItems([]); setShowImportLessonDialog(true); }}
+                  className="border-orange-300 text-orange-700 hover:bg-orange-50"
+                  disabled={importLessonPointsMutation.isPending}
+                >
+                  {importLessonPointsMutation.isPending ? (
+                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />匯入中...</>
+                  ) : (
+                    <>📥 匯入知識點</>
+                  )}
+                </Button>
                 {/* 一鍵生成知識點（當前章節） */}
                 <Button
                   variant="outline" size="sm"
@@ -1634,6 +1663,115 @@ export default function AdminSmartBookUnitQA() {
               </div>
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* 匯入知識點 JSON Dialog */}
+      <Dialog open={showImportLessonDialog} onOpenChange={(open) => { if (!importLessonPointsMutation.isPending) setShowImportLessonDialog(open); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <span className="text-xl">📥</span>
+              匯入知識點 JSON
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            {importLessonPointsMutation.isPending ? (
+              <div className="flex items-center gap-3 py-6 justify-center">
+                <Loader2 className="w-6 h-6 animate-spin text-orange-500" />
+                <span className="text-gray-600">匯入中，請稍候...</span>
+              </div>
+            ) : importLessonPreview ? (
+              <>
+                <div className="bg-orange-50 border border-orange-200 rounded-lg p-3 text-sm">
+                  <p className="font-semibold text-orange-800 mb-2">📊 預覽：將匯入 {importLessonPreview.totalChapters} 個章節、{importLessonPreview.totalPoints} 個知識點</p>
+                  <div className="max-h-48 overflow-y-auto space-y-1">
+                    {importLessonPreview.items.map((item, i) => (
+                      <div key={i} className="flex justify-between text-xs text-orange-700">
+                        <span className="truncate max-w-[280px]">{item.title}</span>
+                        <span className="ml-2 flex-shrink-0 font-medium">{item.count} 點</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="importReplace"
+                    checked={importLessonReplaceExisting}
+                    onChange={e => setImportLessonReplaceExisting(e.target.checked)}
+                    className="w-4 h-4"
+                  />
+                  <label htmlFor="importReplace" className="text-sm text-gray-700">
+                    匯入前先清空對應章節的現有知識點（取代模式）
+                  </label>
+                </div>
+                <p className="text-xs text-gray-400">注：匯入的知識點預設為「未發布」狀態，請確認後再發布給學生。</p>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-gray-600">
+                  選擇知識點 JSON 檔案，格式為陣列，每項包含 <code className="bg-gray-100 px-1 rounded">chapterNumber</code>、<code className="bg-gray-100 px-1 rounded">title</code>、<code className="bg-gray-100 px-1 rounded">points</code> 欄位。
+                </p>
+                <div
+                  className="border-2 border-dashed border-orange-200 rounded-lg p-6 text-center cursor-pointer hover:bg-orange-50 transition-colors"
+                  onClick={() => {
+                    const input = document.createElement('input');
+                    input.type = 'file';
+                    input.accept = '.json';
+                    input.onchange = async (e) => {
+                      const file = (e.target as HTMLInputElement).files?.[0];
+                      if (!file) return;
+                      try {
+                        const text = await file.text();
+                        const parsed = JSON.parse(text);
+                        const items = Array.isArray(parsed) ? parsed : (parsed.items ?? []);
+                        if (!Array.isArray(items) || items.length === 0) {
+                          toast.error('無效的 JSON 格式，需要為陣列');
+                          return;
+                        }
+                        setImportLessonItems(items);
+                        setImportLessonPreview({
+                          totalChapters: items.length,
+                          totalPoints: items.reduce((sum: number, it: any) => sum + (it.points?.length ?? 0), 0),
+                          items: items.map((it: any) => ({
+                            title: it.title ?? `chapterNumber=${it.chapterNumber}`,
+                            count: it.points?.length ?? 0,
+                          })),
+                        });
+                      } catch {
+                        toast.error('無法解析 JSON 檔案');
+                      }
+                    };
+                    input.click();
+                  }}
+                >
+                  <p className="text-orange-500 font-medium">📂 點擊選擇 JSON 檔案</p>
+                  <p className="text-xs text-gray-400 mt-1">支援 prepared_lesson_points.json 格式</p>
+                </div>
+              </>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowImportLessonDialog(false)} disabled={importLessonPointsMutation.isPending}>取消</Button>
+            {importLessonPreview && !importLessonPointsMutation.isPending && (
+              <>
+                <Button variant="outline" onClick={() => { setImportLessonPreview(null); setImportLessonItems([]); }}>重選檔案</Button>
+                <Button
+                  onClick={() => {
+                    importLessonPointsMutation.mutate({
+                      bookId,
+                      replaceExisting: importLessonReplaceExisting,
+                      items: importLessonItems,
+                    });
+                  }}
+                  className="bg-orange-600 hover:bg-orange-700"
+                >
+                  確認匯入
+                </Button>
+              </>
+            )}
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

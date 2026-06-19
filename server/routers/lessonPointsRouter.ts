@@ -392,6 +392,99 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
     return { success: true };
   }),
 
+  /** 匯入知識點 JSON（依 chapterNumber 或 title 對應章節） */
+  importLessonPoints: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    replaceExisting: z.boolean().default(false), // true=先清空再匯入，false=追加
+    items: z.array(z.object({
+      chapterNumber: z.number().optional(),
+      title: z.string().optional(),
+      startPage: z.number().optional(),
+      points: z.array(z.object({
+        explanation: z.string(),
+        question: z.string(),
+        options: z.array(z.string()).min(2),
+        correctIndex: z.number(),
+        hint: z.string().optional().nullable(),
+        needsImage: z.boolean().optional().default(false),
+        imageUrl: z.string().optional().nullable(),
+        imageHint: z.string().optional().nullable(),
+        sourcePage: z.number().optional().nullable(),
+      })),
+    })),
+  })).mutation(async ({ input, ctx }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+
+    // 取得書本所有章節，建立 chapterNumber / title / startPage 的對應 map
+    const allChapters = await db2.select({
+      id: smartBookChapters.id,
+      chapterNumber: smartBookChapters.chapterNumber,
+      title: smartBookChapters.title,
+      startPage: smartBookChapters.startPage,
+    }).from(smartBookChapters).where(eq(smartBookChapters.bookId, input.bookId));
+
+    const byNumber = new Map(allChapters.map(ch => [ch.chapterNumber, ch]));
+    const byTitle = new Map(allChapters.map(ch => [(ch.title || '').trim(), ch]));
+    const byStartPage = new Map(allChapters.map(ch => [ch.startPage, ch]));
+
+    let imported = 0;
+    let skipped = 0;
+    const notFound: string[] = [];
+    const nowUtc = new Date().toISOString().slice(0, 19).replace('T', ' ');
+
+    for (const item of input.items) {
+      // 找到對應章節
+      const matched = (item.chapterNumber ? byNumber.get(item.chapterNumber) : undefined)
+        ?? (item.title ? byTitle.get(item.title.trim()) : undefined)
+        ?? (item.startPage ? byStartPage.get(item.startPage) : undefined);
+
+      if (!matched) {
+        notFound.push(item.title ?? `chapterNumber=${item.chapterNumber}`);
+        skipped += item.points.length;
+        continue;
+      }
+
+      // 若 replaceExisting，先刪除該章節知識點
+      if (input.replaceExisting) {
+        await db2.delete(lessonPoints).where(
+          and(eq(lessonPoints.bookId, input.bookId), eq(lessonPoints.chapterId, matched.id))
+        );
+      }
+
+      // 取得現有最大 sortOrder
+      const existing = await db2.select({ sortOrder: lessonPoints.sortOrder })
+        .from(lessonPoints)
+        .where(eq(lessonPoints.chapterId, matched.id))
+        .orderBy(asc(lessonPoints.sortOrder));
+      const maxSort = existing.length > 0 ? Math.max(...existing.map(p => p.sortOrder)) + 1 : 0;
+
+      // 批次插入
+      for (let i = 0; i < item.points.length; i++) {
+        const p = item.points[i];
+        await db2.insert(lessonPoints).values({
+          bookId: input.bookId,
+          chapterId: matched.id,
+          sortOrder: maxSort + i,
+          explanation: p.explanation,
+          question: p.question,
+          options: JSON.stringify(p.options),
+          correctIndex: p.correctIndex,
+          hint: p.hint ?? null,
+          imageUrl: p.imageUrl ?? null,
+          imageHint: p.imageHint ?? null,
+          needsImage: p.needsImage ? 1 : 0,
+          sourcePage: p.sourcePage ?? null,
+          isPublished: 0, // 預設未發布，讓管理員確認後再發布
+        });
+        imported++;
+      }
+    }
+
+    return { success: true, imported, skipped, notFound };
+  }),
+
   /** 一鍵發布/取消發布章節所有知識點 */
   publishChapter: protectedProcedure.input(z.object({
     chapterId: z.number(),
