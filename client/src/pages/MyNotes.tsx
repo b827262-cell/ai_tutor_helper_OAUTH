@@ -1371,6 +1371,7 @@ export default function MyNotes() {
                     )}
                   </div>
                 ) : (
+                <>
                 <div className="flex items-center justify-between mb-3">
                   <p className="text-xs font-medium text-muted-foreground flex items-center gap-1">
                     <BookOpen className="w-3.5 h-3.5" />
@@ -1455,7 +1456,7 @@ export default function MyNotes() {
                     </div>
                   </div>
                 )}
-                </div>
+                </>
                 )}
               </div>
 

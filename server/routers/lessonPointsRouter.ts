@@ -417,17 +417,39 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
-    // 取得書本所有章節，建立 chapterNumber / title / startPage 的對應 map
+    // 取得書本所有章節（含 parentChapterId 以支援章/節層次）
     const allChapters = await db2.select({
       id: smartBookChapters.id,
       chapterNumber: smartBookChapters.chapterNumber,
       title: smartBookChapters.title,
       startPage: smartBookChapters.startPage,
+      parentChapterId: smartBookChapters.parentChapterId,
     }).from(smartBookChapters).where(eq(smartBookChapters.bookId, input.bookId));
 
-    const byNumber = new Map(allChapters.map(ch => [ch.chapterNumber, ch]));
+    // 優先用 startPage 精確匹配（JSON 的 startPage 是最可靠的識別碼）
+    // 若有多個章節同 startPage，優先選子節（parentChapterId !== null）
+    const byStartPage = new Map<number, typeof allChapters[0]>();
+    for (const ch of allChapters) {
+      if (ch.startPage == null) continue;
+      const existing = byStartPage.get(ch.startPage);
+      if (!existing) {
+        byStartPage.set(ch.startPage, ch);
+      } else {
+        // 若新的是子節，優先選子節
+        if (ch.parentChapterId !== null && existing.parentChapterId === null) {
+          byStartPage.set(ch.startPage, ch);
+        }
+      }
+    }
+    // title 精確匹配（作為備用）
     const byTitle = new Map(allChapters.map(ch => [(ch.title || '').trim(), ch]));
-    const byStartPage = new Map(allChapters.map(ch => [ch.startPage, ch]));
+    // title 模糊匹配（去除前綴如「第X節」後匹配）
+    const byTitleNormalized = new Map(
+      allChapters.map(ch => [
+        (ch.title || '').trim().replace(/^第[零一二三四五六七八九十百千\d]+[章節篇]\s*/, '').trim(),
+        ch
+      ])
+    );
 
     let imported = 0;
     let skipped = 0;
@@ -435,10 +457,14 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
     const nowUtc = new Date().toISOString().slice(0, 19).replace('T', ' ');
 
     for (const item of input.items) {
-      // 找到對應章節
-      const matched = (item.chapterNumber ? byNumber.get(item.chapterNumber) : undefined)
+      // 匹配策略：
+      // 1. startPage 精確匹配（最可靠，JSON 的 startPage 對應書本頁碼）
+      // 2. title 精確匹配
+      // 3. title 去除前綴後模糊匹配
+      const normalizedTitle = (item.title || '').trim().replace(/^第[零一二三四五六七八九十百千\d]+[章節篇]\s*/, '').trim();
+      const matched = (item.startPage ? byStartPage.get(item.startPage) : undefined)
         ?? (item.title ? byTitle.get(item.title.trim()) : undefined)
-        ?? (item.startPage ? byStartPage.get(item.startPage) : undefined);
+        ?? (normalizedTitle ? byTitleNormalized.get(normalizedTitle) : undefined);
 
       if (!matched) {
         notFound.push(item.title ?? `chapterNumber=${item.chapterNumber}`);
