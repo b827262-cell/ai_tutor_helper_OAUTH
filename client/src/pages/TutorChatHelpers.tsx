@@ -3255,41 +3255,69 @@ export function PasteNoteTabPanel({
     }
   };
 
-  // 儲存比較分析結果到智能筆記
-  const handleSaveCompareResult = () => {
+  // 儲存比較分析結果到智能筆記（含各 AI 個別回答）
+  const handleSaveCompareResult = async () => {
     if (!compareResult || !bookId) return;
     setCompareSaving(true);
-    const title = `比較分析：${new Date().toLocaleDateString('zh-TW')}`;
+    const dateStr = new Date().toLocaleDateString('zh-TW');
     const groupId = getOrCreateGroupId();
     const groupName = getGroupName();
     const finalStandardAnswer = questionType === 'choice' ? selectedChoice : standardAnswer;
-    pasteNoteMutation.mutate({
-      bookId: parseInt(String(bookId)),
-      chapterId: selectedChapterId,
-      title,
-      content: compareResult,
-      aiSource: null,
-      folderName: 'AI 筆記',
-      pdfPage: currentPage,
-      groupId,
-      groupName,
-      noteType: 'compare',
-      questionText: questionText || undefined,
-      standardAnswer: finalStandardAnswer || undefined,
-      compareResult: compareResult || undefined,
-    }, {
-      onSuccess: () => {
-        setCompareSaving(false);
-        setCompareSaved(true);
-        toast.success('比較分析已儲存到智能筆記！', { duration: 2000 });
-        utils.savedNotes.list.invalidate();
-        utils.savedNotes.totalCount.invalidate();
-      },
-      onError: () => {
-        setCompareSaving(false);
-        toast.error('儲存失敗，請稍後再試');
-      },
-    });
+    const cardsWithContent = pasteNoteCards.filter(c => c.content.trim());
+
+    try {
+      // 先儲存各 AI 個別回答（同一 groupId，folderName: 比較分析）
+      for (const card of cardsWithContent) {
+        const aiLabel = EXTERNAL_AIS.find(a => a.key === card.aiKey)?.label ?? (card.aiKey === 'other' ? '其他 AI' : card.aiKey);
+        const cardTitle = card.title.trim() || `${aiLabel}：${dateStr}`;
+        await new Promise<void>((resolve, reject) => {
+          pasteNoteMutation.mutate({
+            bookId: parseInt(String(bookId)),
+            chapterId: selectedChapterId,
+            title: cardTitle,
+            content: card.content.trim(),
+            aiSource: card.aiKey as any,
+            folderName: '比較分析',
+            pdfPage: currentPage,
+            groupId,
+            groupName,
+            noteType: 'ai_answer',
+            questionText: questionText || undefined,
+            standardAnswer: finalStandardAnswer || undefined,
+          }, { onSuccess: () => resolve(), onError: () => reject() });
+        });
+      }
+
+      // 再儲存比較分析結果（同一 groupId，folderName: 比較分析）
+      const compareTitle = `比較分析：${dateStr}`;
+      await new Promise<void>((resolve, reject) => {
+        pasteNoteMutation.mutate({
+          bookId: parseInt(String(bookId)),
+          chapterId: selectedChapterId,
+          title: compareTitle,
+          content: compareResult,
+          aiSource: null,
+          folderName: '比較分析',
+          pdfPage: currentPage,
+          groupId,
+          groupName,
+          noteType: 'compare',
+          questionText: questionText || undefined,
+          standardAnswer: finalStandardAnswer || undefined,
+          compareResult: compareResult || undefined,
+        }, { onSuccess: () => resolve(), onError: () => reject() });
+      });
+
+      setCompareSaving(false);
+      setCompareSaved(true);
+      toast.success('比較分析已儲存到「比較分析」資料夾！', { duration: 2000 });
+      utils.savedNotes.list.invalidate();
+      utils.savedNotes.totalCount.invalidate();
+      utils.savedNotes.getFolders.invalidate();
+    } catch {
+      setCompareSaving(false);
+      toast.error('儲存失敗，請稍後再試');
+    }
   };
 
   return (

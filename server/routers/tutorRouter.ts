@@ -4637,6 +4637,26 @@ ${note.content || "（無）"}
         .where(eq(smartBookSavedMessages.id, input.noteId));
       return { url, images: updatedImages };
     }),
+
+  // 取得同一 groupId 的所有筆記
+  getByGroupId: protectedProcedure
+    .input(z.object({ groupId: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const { db } = await import('../db');
+      const { smartBookSavedMessages } = await import('../../drizzle/schema');
+      const { eq, and } = await import('drizzle-orm');
+      const notes = await db
+        .select()
+        .from(smartBookSavedMessages)
+        .where(
+          and(
+            eq(smartBookSavedMessages.userId, ctx.user.id),
+            eq(smartBookSavedMessages.groupId, input.groupId)
+          )
+        )
+        .orderBy(smartBookSavedMessages.createdAt);
+      return notes;
+    }),
 });
 
 // ==================== AI 智能課堂 ====================

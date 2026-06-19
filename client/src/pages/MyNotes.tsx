@@ -511,6 +511,15 @@ export default function MyNotes() {
     { enabled: !!selectedId }
   );
 
+  // 比較分析：同一 groupId 的所有筆記
+  const selectedNoteGroupId = (selectedNote as any)?.groupId as string | undefined;
+  const isCompareNote = (selectedNote as any)?.noteType === 'compare' || (selectedNote as any)?.folderName === '比較分析';
+  const { data: compareGroupNotes = [] } = trpc.savedNotes.getByGroupId.useQuery(
+    { groupId: selectedNoteGroupId! },
+    { enabled: !!selectedNoteGroupId && isCompareNote }
+  );
+  const [compareDetailTab, setCompareDetailTab] = useState<string>('compare');
+
   // 載入筆記時還原 highlights 和 noteImages
   useEffect(() => {
     if (selectedNote?.highlights) {
@@ -1292,6 +1301,37 @@ export default function MyNotes() {
 
               {/* AI 回覆內容（螢光筆區） */}
               <div className="bg-card border border-border rounded-xl p-4">
+                {/* 比較分析：用 Tab 顯示各 AI 回答 + 比較結果 */}
+                {isCompareNote && compareGroupNotes.length > 0 ? (
+                  <div>
+                    <div className="flex items-center gap-1 border-b border-border mb-3 overflow-x-auto">
+                      {compareGroupNotes.filter((n: any) => n.noteType !== 'compare').map((n: any, idx: number) => (
+                        <button key={n.id}
+                          onClick={() => setCompareDetailTab(`ai_${n.id}`)}
+                          className={`px-3 py-1.5 text-xs font-medium whitespace-nowrap border-b-2 transition-colors ${
+                            compareDetailTab === `ai_${n.id}` ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'
+                          }`}>
+                          {n.aiSource || `AI ${idx + 1}`}
+                        </button>
+                      ))}
+                      <button
+                        onClick={() => setCompareDetailTab('compare')}
+                        className={`px-3 py-1.5 text-xs font-medium whitespace-nowrap border-b-2 transition-colors ${
+                          compareDetailTab === 'compare' ? 'border-orange-500 text-orange-500' : 'border-transparent text-muted-foreground hover:text-foreground'
+                        }`}>
+                        ✨ 比較分析
+                      </button>
+                    </div>
+                    <div className="prose prose-sm max-w-none dark:prose-invert text-sm leading-relaxed">
+                      {compareDetailTab === 'compare' ? (
+                        <HighlightedContent content={selectedNote.content} highlights={highlights} onAddHighlight={handleAddHighlight} />
+                      ) : (() => {
+                        const note = compareGroupNotes.find((n: any) => `ai_${n.id}` === compareDetailTab);
+                        return note ? <HighlightedContent content={(note as any).content} highlights={[]} onAddHighlight={() => {}} /> : null;
+                      })()}
+                    </div>
+                  </div>
+                ) : (
                 <div className="flex items-center justify-between mb-3">
                   <p className="text-xs font-medium text-muted-foreground flex items-center gap-1">
                     <BookOpen className="w-3.5 h-3.5" />
@@ -1375,6 +1415,8 @@ export default function MyNotes() {
                       ))}
                     </div>
                   </div>
+                )}
+                </div>
                 )}
               </div>
 
