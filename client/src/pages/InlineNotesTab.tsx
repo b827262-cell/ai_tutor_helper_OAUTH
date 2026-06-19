@@ -93,6 +93,8 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   const [showAskTeacherDialog, setShowAskTeacherDialog] = useState(false);
   const [askTeacherText, setAskTeacherText] = useState("");
   const [askTeacherDone, setAskTeacherDone] = useState(false);
+  // 比較分析 Tab
+  const [compareDetailTab, setCompareDetailTab] = useState<string>('compare');
 
   const utils = trpc.useUtils();
 
@@ -222,6 +224,17 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   const { data: selectedNote, isLoading: noteLoading } = trpc.savedNotes.get.useQuery(
     { id: selectedId! }, { enabled: !!selectedId }
   );
+  // 比較分析：同一 groupId 的所有筆記
+  const selectedNoteGroupId = (selectedNote as any)?.groupId as string | undefined;
+  const isCompareNote = activeFolder === '比較分析' || (selectedNote as any)?.noteType === 'compare' || (selectedNote as any)?.folderName === '比較分析';
+  const { data: compareGroupNotes = [] } = trpc.savedNotes.getByGroupId.useQuery(
+    selectedNoteGroupId
+      ? { groupId: selectedNoteGroupId }
+      : { noteId: selectedId! },
+    { enabled: !!selectedId }
+  );
+  const compareAiNotes = compareGroupNotes.filter((n: any) => n.noteType === 'ai_answer');
+  const compareResultNote = compareGroupNotes.find((n: any) => n.noteType === 'compare');
   // 問老師標記：查詢筆記列表中哪些有提問/已回覆
   const noteIds = useMemo(() => notes.map((n) => n.id), [notes]);
   const { data: noteAskStatus = {} } = trpc.askTeacher.getNoteStatus.useQuery(
@@ -242,6 +255,8 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
       try { setNoteImages(JSON.parse(selectedNote.noteImages)); } catch { setNoteImages([]); }
     } else { setNoteImages([]); }
   }, [selectedNote?.id]);
+  // 切換筆記時重置比較分析 Tab
+  useEffect(() => { setCompareDetailTab('compare'); }, [selectedId]);
 
   // ── Mutations ──
   const updateMutation = trpc.savedNotes.update.useMutation({
@@ -850,6 +865,34 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
             );
           })()}
 
+          {/* 比較分析資料夾（固定顯示） */}
+          {(() => {
+            const compareCount = folderRows.filter(r => r.folderName === '比較分析').reduce((s, r) => s + Number(r.count), 0);
+            return (
+              <div className="group relative">
+                <button onClick={() => { setActiveFolder('比較分析'); setShowVideoSavedQA(false); }} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === '比較分析' && !showVideoSavedQA ? "bg-orange-500/10 text-orange-600 font-medium" : "hover:bg-muted text-muted-foreground"}`}>
+                  {activeFolder === '比較分析' && !showVideoSavedQA ? <FolderOpen className="w-3 h-3 flex-shrink-0" /> : <Folder className="w-3 h-3 flex-shrink-0" />}
+                  <span className="truncate">✨ 比較分析</span>
+                  <span className="ml-auto mr-4">{compareCount}</span>
+                </button>
+                {compareCount > 0 && (
+                  <button
+                    className="absolute right-0.5 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive"
+                    title="刪除「比較分析」的全部筆記"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (confirm(`確定要刪除「比較分析」的全部 ${compareCount} 則筆記？此操作不可復原。`)) {
+                        deleteAllMutation.mutate({ folderName: '比較分析' });
+                      }
+                    }}
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            );
+          })()}
+
         </div>
         {/* 筆記列表（智能影音模式時隱藏） */}
         <div className="flex-1 overflow-y-auto" style={{ display: showVideoSavedQA ? 'none' : undefined }}>
@@ -1179,14 +1222,49 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
               </div>
             )}
 
-            {/* AI 回覆內容（螢光筆區） */}
-            <div className="bg-card border border-border rounded-xl p-4">
-              <div className="flex items-center justify-between cursor-pointer select-none" onClick={() => setAiContentCollapsed(v => !v)}>
-                <p className="text-xs font-medium text-muted-foreground flex items-center gap-1"><BookOpen className="w-3.5 h-3.5" />AI 回覆內容</p>
+            {/* 比較分析 Tab 切換（對比較分析筆記顯示） */}
+            {isCompareNote && compareAiNotes.length > 0 && (
+              <div className="flex gap-1 border-b border-border pb-2 flex-wrap">
+                {compareAiNotes.map((n: any) => {
+                  const aiLabel = (() => {
+                    const src = n.aiSource;
+                    const map: Record<string, string> = { chatgpt: 'ChatGPT', google_ai: 'Google 搜尋', gemini: 'Gemini', claude: 'Claude', perplexity: 'Perplexity', grok: 'Grok', deepseek: 'DeepSeek', kimi: 'Kimi', doubao: '豆包', meta: 'Meta AI', other: '其他 AI' };
+                    return map[src] ?? (src || 'AI');
+                  })();
+                  return (
+                    <button key={n.id} onClick={() => setCompareDetailTab(String(n.id))} className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                      compareDetailTab === String(n.id) ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-muted/80'
+                    }`}>{aiLabel}</button>
+                  );
+                })}
+                <button onClick={() => setCompareDetailTab('compare')} className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                  compareDetailTab === 'compare' ? 'bg-orange-500 text-white' : 'bg-muted text-muted-foreground hover:bg-muted/80'
+                }`}>✨ 比較分析</button>
+              </div>
+            )}
+
+            {/* 比較分析 Tab 內容（對比較分析筆記顯示） */}
+            {isCompareNote && compareAiNotes.length > 0 && compareDetailTab !== 'compare' && (() => {
+              const tabNote = compareAiNotes.find((n: any) => String(n.id) === compareDetailTab);
+              if (!tabNote) return null;
+              return (
+                <div className="bg-card border border-border rounded-xl p-4">
+                  <p className="text-xs font-medium text-muted-foreground mb-3 flex items-center gap-1"><BookOpen className="w-3.5 h-3.5" />{(() => { const src = (tabNote as any).aiSource; const map: Record<string, string> = { chatgpt: 'ChatGPT', google_ai: 'Google 搜尋', gemini: 'Gemini', claude: 'Claude', perplexity: 'Perplexity', grok: 'Grok', deepseek: 'DeepSeek', kimi: 'Kimi', doubao: '豆包', meta: 'Meta AI', other: '其他 AI' }; return map[src] ?? (src || 'AI'); })()}的回答</p>
+                  <div className="prose prose-sm max-w-none dark:prose-invert text-sm leading-relaxed">
+                    <NoteHighlightedContent content={(tabNote as any).content} noteHighlights={[]} onAddH={() => {}} />
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* AI 回覆內容（螢光筆區）－比較分析模式下只顯示 compare Tab */}
+            <div className="bg-card border border-border rounded-xl p-4" style={{ display: isCompareNote && compareAiNotes.length > 0 && compareDetailTab !== 'compare' ? 'none' : undefined }}>
+              <div className="flex items-center justify-between cursor-pointer select-none" onClick={() => !isCompareNote && setAiContentCollapsed(v => !v)}>
+                <p className="text-xs font-medium text-muted-foreground flex items-center gap-1"><BookOpen className="w-3.5 h-3.5" />{isCompareNote ? '✨ 比較分析結果' : 'AI 回覆內容'}</p>
                 <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
-                  {!aiContentCollapsed && <span className="text-xs text-muted-foreground/60 flex items-center gap-1"><Highlighter className="w-3 h-3" />框選文字可標記</span>}
-                  {!aiContentCollapsed && highlights.length > 0 && <button className="text-xs text-muted-foreground hover:text-destructive" onClick={() => { if (confirm("清除所有螢光筆標記？")) { setHighlights([]); updateMutation.mutate({ id: selectedNote.id, highlights: "[]" }); } }}>清除標記</button>}
-                  <button onClick={e => { e.stopPropagation(); setAiContentCollapsed(v => !v); }} className="text-muted-foreground hover:text-foreground">{aiContentCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}</button>
+                  {!aiContentCollapsed && !isCompareNote && <span className="text-xs text-muted-foreground/60 flex items-center gap-1"><Highlighter className="w-3 h-3" />框選文字可標記</span>}
+                  {!aiContentCollapsed && !isCompareNote && highlights.length > 0 && <button className="text-xs text-muted-foreground hover:text-destructive" onClick={() => { if (confirm("清除所有螢光筆標記？")) { setHighlights([]); updateMutation.mutate({ id: selectedNote.id, highlights: "[]" }); } }}>清除標記</button>}
+                  {!isCompareNote && <button onClick={e => { e.stopPropagation(); setAiContentCollapsed(v => !v); }} className="text-muted-foreground hover:text-foreground">{aiContentCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}</button>}
                 </div>
               </div>
               {!aiContentCollapsed && <>

@@ -447,6 +447,7 @@ export default function MyNotes() {
     let rows = [...rawFolderRows];
     if (!rows.some(r => r.folderName === 'AI 筆記')) rows.push({ folderName: 'AI 筆記', count: 0 });
     if (!rows.some(r => r.folderName === '比較分析')) rows.push({ folderName: '比較分析', count: 0 });
+    console.log('[MyNotes] folderRows:', rows.map((r: any) => r.folderName));
     return rows;
   })();
 
@@ -516,13 +517,14 @@ export default function MyNotes() {
 
   // 比較分析：同一 groupId 的所有筆記
   const selectedNoteGroupId = (selectedNote as any)?.groupId as string | undefined;
-  // 判斷是否為比較分析筆記：用 activeFolder 或 noteType 判斷
+  // 判斷是否為比較分析筆記：用 activeFolder 或 noteType 判斷（selectedNote 非同步，所以先用 activeFolder）
   const isCompareNote = activeFolder === '比較分析' || (selectedNote as any)?.noteType === 'compare' || (selectedNote as any)?.folderName === '比較分析';
+  // compareGroupNotes 查詢：只要有 selectedId 就執行（不依賴 isCompareNote，避免 selectedNote 非同步問題）
   const { data: compareGroupNotes = [] } = trpc.savedNotes.getByGroupId.useQuery(
     selectedNoteGroupId
       ? { groupId: selectedNoteGroupId }
       : { noteId: selectedId! },
-    { enabled: !!selectedId && isCompareNote }
+    { enabled: !!selectedId }
   );
   const [compareDetailTab, setCompareDetailTab] = useState<string>('compare');
   // 比較分析的 AI 回答筆記（對應 noteType='ai_answer'）

@@ -4456,6 +4456,7 @@ export const savedNotesRouter = router({
       if (!rows.find(r => r.folderName === '比較分析')) {
         rows.push({ folderName: '比較分析', count: 0 });
       }
+      console.log('[getFolders] returning rows:', JSON.stringify(rows.map(r => ({ f: r.folderName, c: r.count }))));
       return rows;
     }),
 
