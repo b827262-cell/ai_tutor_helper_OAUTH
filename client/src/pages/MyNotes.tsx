@@ -442,10 +442,13 @@ export default function MyNotes() {
     activeCategory ? { subjectName: activeCategory } : undefined,
     { enabled: !!user }
   );
-  // 確保「AI 筆記」資料夾一定出現
-  const folderRows = rawFolderRows.some(r => r.folderName === 'AI 筆記')
-    ? rawFolderRows
-    : [...rawFolderRows, { folderName: 'AI 筆記', count: 0 }];
+  // 確保「AI 筆記」和「比較分析」資料夾一定出現
+  const folderRows = (() => {
+    let rows = [...rawFolderRows];
+    if (!rows.some(r => r.folderName === 'AI 筆記')) rows.push({ folderName: 'AI 筆記', count: 0 });
+    if (!rows.some(r => r.folderName === '比較分析')) rows.push({ folderName: '比較分析', count: 0 });
+    return rows;
+  })();
 
   const { data: notes = [], isLoading } = trpc.savedNotes.list.useQuery(
     {
@@ -515,8 +518,10 @@ export default function MyNotes() {
   const selectedNoteGroupId = (selectedNote as any)?.groupId as string | undefined;
   const isCompareNote = (selectedNote as any)?.noteType === 'compare' || (selectedNote as any)?.folderName === '比較分析';
   const { data: compareGroupNotes = [] } = trpc.savedNotes.getByGroupId.useQuery(
-    { groupId: selectedNoteGroupId! },
-    { enabled: !!selectedNoteGroupId && isCompareNote }
+    selectedNoteGroupId
+      ? { groupId: selectedNoteGroupId }
+      : { noteId: selectedId! },
+    { enabled: !!selectedId && isCompareNote }
   );
   const [compareDetailTab, setCompareDetailTab] = useState<string>('compare');
 

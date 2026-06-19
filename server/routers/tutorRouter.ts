@@ -3652,10 +3652,10 @@ ${aiAnswer.slice(0, 1500)}
       // 組合 prompt：若有標準答案和題目，加入比較
       let userPrompt = `以下是同一個問題，來自不同 AI 的回答，請幫我比較分析：\n\n${input.answers}`;
       if (input.questionText) {
-        userPrompt = `題目：\n${input.questionText}\n\n${userPrompt}`;
+        userPrompt = `【完整題目（含選項）】\n${input.questionText}\n\n${userPrompt}`;
       }
       if (input.standardAnswer) {
-        userPrompt += `\n\n---\n\n【標準答案】\n${input.standardAnswer}\n\n請特別對照標準答案，判斷各家 AI 的回答是否正確，並指出錯誤之處。`;
+        userPrompt += `\n\n---\n\n【標準答案】\n${input.standardAnswer}\n\n請對照標準答案，判斷各家 AI 的回答是否正確。`;
       }
       const response = await invokeLLM({
         messages: [
@@ -3663,7 +3663,7 @@ ${aiAnswer.slice(0, 1500)}
             role: 'system',
             content: `請用繁體中文簡潔回覆，直接輸出分析內容，不要有開頭宣告語。
 輸出格式：
-**題目：**（題目文字）
+**題目：**（完整複製「完整題目（含選項）」的內容，不要省略任何選項）
 **標準答案：**（答案）
 
 ---
@@ -4647,22 +4647,55 @@ ${note.content || "（無）"}
 
   // 取得同一 groupId 的所有筆記
   getByGroupId: protectedProcedure
-    .input(z.object({ groupId: z.string() }))
+    .input(z.object({
+      groupId: z.string().optional(),
+      noteId: z.number().optional(), // fallback: 用 noteId 查同時間的比較分析群組
+    }))
     .query(async ({ ctx, input }) => {
       const { db } = await import('../db');
       const { smartBookSavedMessages } = await import('../../drizzle/schema');
-      const { eq, and } = await import('drizzle-orm');
-      const notes = await db
-        .select()
-        .from(smartBookSavedMessages)
-        .where(
-          and(
-            eq(smartBookSavedMessages.userId, ctx.user.id),
-            eq(smartBookSavedMessages.groupId, input.groupId)
+      const { eq, and, gte, lte, sql: sqlFn } = await import('drizzle-orm');
+      // 優先用 groupId 查詢
+      if (input.groupId) {
+        const notes = await db
+          .select()
+          .from(smartBookSavedMessages)
+          .where(
+            and(
+              eq(smartBookSavedMessages.userId, ctx.user.id),
+              eq(smartBookSavedMessages.groupId, input.groupId)
+            )
           )
-        )
-        .orderBy(smartBookSavedMessages.createdAt);
-      return notes;
+          .orderBy(smartBookSavedMessages.createdAt);
+        return notes;
+      }
+      // fallback: 用 noteId 查詢同時間（±2 分鐘）的比較分析資料夾筆記
+      if (input.noteId) {
+        const [baseNote] = await db
+          .select({ createdAt: smartBookSavedMessages.createdAt, folderName: smartBookSavedMessages.folderName })
+          .from(smartBookSavedMessages)
+          .where(and(eq(smartBookSavedMessages.id, input.noteId), eq(smartBookSavedMessages.userId, ctx.user.id)))
+          .limit(1);
+        if (!baseNote || !baseNote.createdAt) return [];
+        // 計算 ±2 分鐘的時間範圍
+        const baseTime = new Date(baseNote.createdAt).getTime();
+        const minTime = new Date(baseTime - 2 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19);
+        const maxTime = new Date(baseTime + 2 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19);
+        const notes = await db
+          .select()
+          .from(smartBookSavedMessages)
+          .where(
+            and(
+              eq(smartBookSavedMessages.userId, ctx.user.id),
+              eq(smartBookSavedMessages.folderName, '比較分析'),
+              gte(smartBookSavedMessages.createdAt, minTime),
+              lte(smartBookSavedMessages.createdAt, maxTime),
+            )
+          )
+          .orderBy(smartBookSavedMessages.createdAt);
+        return notes;
+      }
+      return [];
     }),
 });
 
