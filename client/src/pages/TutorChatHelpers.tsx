@@ -407,14 +407,14 @@ export function QuizCard({ quiz, solveBookId, solveBookTitle, currentIndex, tota
       {/* 上一題 / 下一題 */}
       <div className="flex gap-2 pt-1">
         <button
-          onClick={onPrev}
+          onClick={() => { setShowAiPopup(false); onPrev(); }}
           disabled={currentIndex === 0}
           className="flex-1 flex items-center justify-center gap-1 py-2 rounded-lg text-sm border border-border hover:bg-muted/30 disabled:opacity-40 disabled:cursor-not-allowed"
         >
           ‹ 上一題
         </button>
         <button
-          onClick={onNext}
+          onClick={() => { setShowAiPopup(false); onNext(); }}
           disabled={currentIndex === total - 1}
           className="flex-1 flex items-center justify-center gap-1 py-2 rounded-lg text-sm border border-border hover:bg-muted/30 disabled:opacity-40 disabled:cursor-not-allowed"
         >
