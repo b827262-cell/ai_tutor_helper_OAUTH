@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useCallback, Suspense } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { compressImage } from "@/lib/compressImage";
@@ -83,6 +83,7 @@ import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 
 import { LOCAL_IMPORT_PAGE_CHUNK_SIZE } from "./AdminSmartBooksTypes";
 import { ChapterJsonImportDialog, ChapterEditor } from "./AdminSmartBooksChapterEditor";
+const PdfViewer = React.lazy(() => import("@/components/PdfViewer"));
 
 export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) {
   const [, navigate] = useLocation();
@@ -2601,16 +2602,18 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
         {/* 左側：PDF 預覽（懶加載） */}
         <div className="w-3/5 border-r overflow-hidden flex flex-col">
           {pdfVisible ? (
-            <PdfViewer
-              pdfUrl={book.pdfUrl}
-              currentPage={currentPage}
-              onPageChange={setCurrentPage}
-              totalPages={book.totalPages}
-              pageOffset={effectivePageOffset}
-              onAdjustPages={(delta) => adjustChapterPages.mutate({ bookId, delta })}
-              splitPageMode={(bookPagesSummary?.splitPageCount ?? 0) > 0}
-              bookId={bookId}
-            />
+            <Suspense fallback={<div className="flex items-center justify-center h-full"><Loader2 className="w-8 h-8 animate-spin text-gray-400" /></div>}>
+              <PdfViewer
+                pdfUrl={book.pdfUrl}
+                currentPage={currentPage}
+                onPageChange={setCurrentPage}
+                totalPages={book.totalPages}
+                pageOffset={effectivePageOffset}
+                onAdjustPages={(delta) => adjustChapterPages.mutate({ bookId, delta })}
+                splitPageMode={(bookPagesSummary?.splitPageCount ?? 0) > 0}
+                bookId={bookId}
+              />
+            </Suspense>
           ) : (
             <div className="flex flex-col items-center justify-center h-full bg-gray-50 gap-4">
               <FileText className="w-16 h-16 text-gray-300" />
