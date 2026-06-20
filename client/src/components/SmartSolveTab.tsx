@@ -1626,6 +1626,20 @@ function QuestionCard({
                 className="w-full text-xs p-2 rounded-lg border border-emerald-200 dark:border-emerald-700 bg-white dark:bg-emerald-950/40 text-foreground resize-y focus:outline-none focus:ring-1 focus:ring-emerald-400"
                 style={{ minHeight: '120px' }}
               />
+              {/* 單獨儲存按鈕 */}
+              <button
+                onClick={() => handleSavePnCard(pnActiveCard)}
+                disabled={!pnActiveCard.content.trim() || pnActiveCard.saving || pnActiveCard.saved}
+                className={`w-full py-2 text-xs rounded-lg font-medium transition-colors ${
+                  pnActiveCard.saved
+                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                    : pnActiveCard.content.trim()
+                    ? 'bg-emerald-500 text-white hover:bg-emerald-600'
+                    : 'bg-muted text-muted-foreground cursor-not-allowed'
+                }`}
+              >
+                {pnActiveCard.saving ? '儲存中...' : pnActiveCard.saved ? '✓ 已儲存到智能筆記' : '💾 儲存此筆記'}
+              </button>
             </div>
           )}
 
