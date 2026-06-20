@@ -3114,9 +3114,18 @@ export function PasteNoteTabPanel({
   const compareAiMutation = trpc.tutorChat.compareAiAnswers.useMutation();
 
   // 當 lastOcrText 更新時，同步到 questionText（僅在 questionText 為空時）
+  // 若文字包含《辨識文字》格式，只取《辨識文字》那段作為題目
   React.useEffect(() => {
-    if (lastOcrText && !questionText) {
-      setQuestionText(lastOcrText);
+    if (lastOcrText) {
+      // 嘗試解析《辨識文字》格式
+      const ocrMatch = lastOcrText.match(/[《<]辨識文字[》>][：:]?\s*([\s\S]*?)(?=[《<]解析[》>]|$)/i);
+      const extractedQuestion = ocrMatch ? ocrMatch[1].trim() : lastOcrText;
+      if (!questionText) {
+        setQuestionText(extractedQuestion);
+        // 清空舊的標準答案，因為這是新的題目
+        setStandardAnswer('');
+        setSelectedChoice('');
+      }
     }
   }, [lastOcrText]);
 
