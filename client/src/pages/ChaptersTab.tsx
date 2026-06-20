@@ -4307,7 +4307,7 @@ ${base}`;
                     onClick={async () => {
                       if (isOcrScreenshot) {
                         // 截圖模式：帶入辨識 prompt 開啟外部 AI
-                        const ocrPrompt = '請先辨識圖片中的文字內容，再針對題目給出詳細解答（包含解題思路與正確答案）。';
+                        const ocrPrompt = '請先辨識圖片中的文字內容，再針對題目給出詳細解答（包含解題思路與正確答案）。回答格式請依照：《辨識文字》：（將圖片中的文字完整列出）《解答》：（解題思路與答案）';
                         toast.success(`開啟 ${ai.label}，在輸入框貼上圖片後直接送出！`, { duration: 2500 });
                         setTimeout(() => { window.open(ai.url(ocrPrompt), '_blank'); }, 300);
                         setShowPageTextDialog(false);
