@@ -236,13 +236,8 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
     { enabled: !!selectedId }
   );
   const compareAiNotes = (() => {
-    const all = compareGroupNotes.filter((n: any) => n.noteType === 'ai_answer');
-    const seen = new Map<string, any>();
-    for (const n of all) {
-      const key = n.aiSource || String(n.id);
-      if (!seen.has(key) || n.id > seen.get(key).id) seen.set(key, n);
-    }
-    return Array.from(seen.values());
+    // 保留所有 ai_answer，同一個 AI 可以有多筆（不去重）
+    return compareGroupNotes.filter((n: any) => n.noteType === 'ai_answer');
   })();
   const compareResultNote = compareGroupNotes.find((n: any) => n.noteType === 'compare');
   // 問老師標記：查詢筆記列表中哪些有提問/已回覆
@@ -1239,11 +1234,13 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                   compareDetailTab === 'compare' ? 'bg-orange-500 text-white' : 'bg-muted text-muted-foreground hover:bg-muted/80'
                 }`}>✨ 比較分析</button>
                 {compareAiNotes.map((n: any) => {
-                  const aiLabel = (() => {
-                    const src = n.aiSource;
-                    const map: Record<string, string> = { chatgpt: 'ChatGPT', google_ai: 'Google 搜尋', gemini: 'Gemini', claude: 'Claude', perplexity: 'Perplexity', grok: 'Grok', deepseek: 'DeepSeek', kimi: 'Kimi', doubao: '豆包', meta: 'Meta AI', other: '其他 AI' };
-                    return map[src] ?? (src || 'AI');
-                  })();
+                  const src = n.aiSource;
+                  const map: Record<string, string> = { chatgpt: 'ChatGPT', google_ai: 'Google 搜尋', gemini: 'Gemini', claude: 'Claude', perplexity: 'Perplexity', grok: 'Grok', deepseek: 'DeepSeek', kimi: 'Kimi', doubao: '豆包', meta: 'Meta AI', other: '其他 AI' };
+                  const baseLabel = map[src] ?? (src || 'AI');
+                  // 同一個 AI 有多筆時加編號
+                  const sameAiNotes = compareAiNotes.filter((m: any) => m.aiSource === src);
+                  const sameAiIdx = sameAiNotes.findIndex((m: any) => m.id === n.id);
+                  const aiLabel = sameAiNotes.length > 1 ? `${baseLabel} ${sameAiIdx + 1}` : baseLabel;
                   return (
                     <button key={n.id} onClick={() => setCompareDetailTab(String(n.id))} className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                       compareDetailTab === String(n.id) ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-muted/80'
@@ -1261,7 +1258,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                 <div className="bg-card border border-border rounded-xl p-4">
                   <p className="text-xs font-medium text-muted-foreground mb-3 flex items-center gap-1"><BookOpen className="w-3.5 h-3.5" />{(() => { const src = (tabNote as any).aiSource; const map: Record<string, string> = { chatgpt: 'ChatGPT', google_ai: 'Google 搜尋', gemini: 'Gemini', claude: 'Claude', perplexity: 'Perplexity', grok: 'Grok', deepseek: 'DeepSeek', kimi: 'Kimi', doubao: '豆包', meta: 'Meta AI', other: '其他 AI' }; return map[src] ?? (src || 'AI'); })()}的回答</p>
                   <div className="prose prose-sm max-w-none dark:prose-invert text-sm leading-relaxed">
-                    <NoteHighlightedContent content={(tabNote as any).content} noteHighlights={[]} onAddH={() => {}} />
+                    <MarkdownRenderer>{(tabNote as any).content ?? ''}</MarkdownRenderer>
                   </div>
                 </div>
               );

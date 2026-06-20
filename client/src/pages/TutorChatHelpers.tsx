@@ -3285,6 +3285,7 @@ export function PasteNoteTabPanel({
       for (const card of cardsWithContent) {
         const aiLabel = EXTERNAL_AIS.find(a => a.key === card.aiKey)?.label ?? (card.aiKey === 'other' ? '其他 AI' : card.aiKey);
         const cardTitle = card.title.trim() || `${aiLabel}：${dateStr}`;
+        // 儲存第一次回答
         await new Promise<void>((resolve, reject) => {
           pasteNoteMutation.mutate({
             bookId: parseInt(String(bookId)),
@@ -3300,6 +3301,24 @@ export function PasteNoteTabPanel({
             questionText: questionText || undefined,
           }, { onSuccess: () => resolve(), onError: () => reject() });
         });
+        // 如果有第二次回答，額外儲存一筆
+        if (card.content2 && card.content2.trim()) {
+          await new Promise<void>((resolve, reject) => {
+            pasteNoteMutation.mutate({
+              bookId: parseInt(String(bookId)),
+              chapterId: selectedChapterId,
+              title: `${cardTitle}（第二次）`,
+              content: card.content2!.trim(),
+              aiSource: card.aiKey as any,
+              folderName: '比較分析',
+              pdfPage: currentPage,
+              groupId,
+              groupName,
+              noteType: 'ai_answer',
+              questionText: questionText || undefined,
+            }, { onSuccess: () => resolve(), onError: () => reject() });
+          });
+        }
       }
 
       // 再儲存比較分析結果（同一 groupId，folderName: 比較分析）
