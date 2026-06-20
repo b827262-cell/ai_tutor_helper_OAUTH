@@ -1588,8 +1588,8 @@ function QuestionCard({
                   <textarea
                     value={pnCompareQuestionText}
                     onChange={e => setPnCompareQuestionText(e.target.value)}
-                    className="w-full text-[10px] p-1.5 rounded border border-gray-200 dark:border-gray-700 bg-transparent text-foreground resize-y focus:outline-none focus:ring-1 focus:ring-purple-400"
-                    style={{ minHeight: '60px' }}
+                    className="w-full text-xs p-2 rounded border border-gray-200 dark:border-gray-700 bg-transparent text-foreground resize-y focus:outline-none focus:ring-1 focus:ring-purple-400"
+                    style={{ minHeight: '80px' }}
                   />
                 </div>
               )}
@@ -1607,7 +1607,10 @@ function QuestionCard({
               )}
               {pnCompareResult && !pnCompareLoading && (
                 <div className="rounded-lg border border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-950/20 p-3">
-                  <div className="text-xs text-purple-700 dark:text-purple-300 leading-relaxed whitespace-pre-wrap">{pnCompareResult}</div>
+                  <div
+                    className="text-xs text-purple-700 dark:text-purple-300 leading-relaxed prose prose-sm dark:prose-invert max-w-none"
+                    dangerouslySetInnerHTML={{ __html: pnCompareResult.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br/>') }}
+                  />
                 </div>
               )}
               {!pnCompareResult && !pnCompareLoading && (
