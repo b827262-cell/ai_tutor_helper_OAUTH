@@ -2605,8 +2605,30 @@ export const smartBookAdminRouter = router({
         }
       };
 
-      for (let chapterIndex = 0; chapterIndex < input.chapters.length; chapterIndex++) {
-        await insertChapterNode(input.chapters[chapterIndex], chapterIndex, input.chapters, null);
+      // 依 startPage 排序頂層章節（防止 JSON 順序錯誤）
+      const sortedChapters = [...input.chapters].sort((a, b) => {
+        const aPage = (a as any).startPage ?? 0;
+        const bPage = (b as any).startPage ?? 0;
+        if (aPage === 0 && bPage === 0) return 0;
+        if (aPage === 0) return 1;
+        if (bPage === 0) return -1;
+        return aPage - bPage;
+      });
+      // 對每個章節的子節也依 startPage 排序
+      for (const chapter of sortedChapters) {
+        if ((chapter as any).sections && Array.isArray((chapter as any).sections)) {
+          (chapter as any).sections = [...(chapter as any).sections].sort((a: any, b: any) => {
+            const aPage = a.startPage ?? 0;
+            const bPage = b.startPage ?? 0;
+            if (aPage === 0 && bPage === 0) return 0;
+            if (aPage === 0) return 1;
+            if (bPage === 0) return -1;
+            return aPage - bPage;
+          });
+        }
+      }
+      for (let chapterIndex = 0; chapterIndex < sortedChapters.length; chapterIndex++) {
+        await insertChapterNode(sortedChapters[chapterIndex], chapterIndex, sortedChapters, null);
       }
     }
 
