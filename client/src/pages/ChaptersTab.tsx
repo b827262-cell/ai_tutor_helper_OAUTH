@@ -4234,8 +4234,8 @@ ${base}`;
                 <div className="flex flex-col items-center gap-3">
                   <img src={ocrScreenshotDataUrl} alt="截圖預覽" className="max-w-full max-h-48 rounded-lg border border-border object-contain" />
                   <p className="text-xs text-muted-foreground text-center">
-                    📸 圖片已複製到剪貼簿，選擇外部 AI 後直接貼上圖片提問！<br/>
-                    <span className="text-[10px]">（iOS 需先選 AI 開啟後，在輸入框長按貼上）</span>
+                    📸 圖片已複製到剪貼簿。選擇 AI 後，輸入框會自動帶入「請辨識圖片並解答」的提示！<br/>
+                    <span className="text-[10px]">(直接貼上圖片送出即可，iOS 長按貼上）</span>
                   </p>
                 </div>
               ) : (isFetchingPageText || isOcrLoading) ? (
@@ -4306,9 +4306,10 @@ ${base}`;
                     className={`flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium text-white ${ai.color} ${ai.hoverColor} transition-colors`}
                     onClick={async () => {
                       if (isOcrScreenshot) {
-                        // 截圖模式：直接開啟外部 AI（圖片已在剪貼簿）
-                        toast.success(`開啟 ${ai.label}，在輸入框貼上圖片提問！`, { duration: 2500 });
-                        setTimeout(() => { window.open(ai.url(''), '_blank'); }, 300);
+                        // 截圖模式：帶入辨識 prompt 開啟外部 AI
+                        const ocrPrompt = '請先辨識圖片中的文字內容，再針對題目給出詳細解答（包含解題思路與正確答案）。';
+                        toast.success(`開啟 ${ai.label}，在輸入框貼上圖片後直接送出！`, { duration: 2500 });
+                        setTimeout(() => { window.open(ai.url(ocrPrompt), '_blank'); }, 300);
                         setShowPageTextDialog(false);
                         setIsOcrScreenshot(false);
                         setOcrScreenshotDataUrl('');
@@ -4334,7 +4335,7 @@ ${base}`;
                   </button>
                 ))}
               </div>
-              <p className="text-[10px] text-muted-foreground mt-2">{isOcrScreenshot ? '📸 圖片已複製到剪貼簿，選擇 AI 後在輸入框長按貼上圖片即可。' : 'ℹ️ 文字已複製到剪貼簿，在 AI 話框直接貼上（Ctrl+V / 長按貼上）即可。'}</p>
+              <p className="text-[10px] text-muted-foreground mt-2">{isOcrScreenshot ? '📸 圖片已複製到剪貼簿。選擇 AI 後，輸入框會自動帶入「請辨識並解答」的提示，直接貼上圖片送出即可！' : 'ℹ️ 文字已複製到剪貼簿，在 AI 話框直接貼上（Ctrl+V / 長按貼上）即可。'}</p>
             </div>
           </div>
         </div>
