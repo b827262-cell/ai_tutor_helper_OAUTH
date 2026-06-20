@@ -2921,7 +2921,7 @@ export function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { 
 // 分割畫面 Tab—左側章節目錄+PDF、右側 AI 問答（可拖拉調整寬度、支援貼圖）
 
 // ─── 貼回AI筆記 Tab Panel（橫向 Tab + 大預覽 + AI 比較分析）─────────────────────
-type PasteNoteCard = { id: string; title: string; aiKey: string; content: string; saving: boolean; saved: boolean; };
+type PasteNoteCard = { id: string; title: string; aiKey: string; content: string; content2?: string; saving: boolean; saved: boolean; };
 
 // 從智能筆記叫回的選擇器
 function RecallNoteSelector({ bookId, onSelect, onClose }: {
@@ -3248,7 +3248,11 @@ export function PasteNoteTabPanel({
     setCompareSaved(false);
     try {
       const prompt = cardsWithContent.map((c) => {
-        const aiLabel = EXTERNAL_AIS.find(a => a.key === c.aiKey)?.label ?? c.aiKey;
+        const aiLabel = EXTERNAL_AIS.find(a => a.key === c.aiKey)?.label ?? (c.aiKey === 'other' ? '其他 AI' : c.aiKey);
+        // 如果有第二次回答，分開列出
+        if (c.content2 && c.content2.trim()) {
+          return `【${aiLabel}（第一次回答）】\n${c.content.trim()}\n\n---\n\n【${aiLabel}（第二次回答）】\n${c.content2.trim()}`;
+        }
         return `【${aiLabel}】\n${c.content.trim()}`;
       }).join('\n\n---\n\n');
 
@@ -3358,6 +3362,7 @@ export function PasteNoteTabPanel({
               >
                 {aiInfo && <span className={`inline-block w-2 h-2 rounded-full ${aiInfo.color}`} />}
                 <span className="max-w-[80px] truncate">{tabLabel}</span>
+                {card.content2 !== undefined && <span className="text-[9px] text-emerald-500 font-bold">×2</span>}
                 {card.saved && <span className="text-emerald-500 text-[10px]">✓</span>}
                 <button
                   className="ml-0.5 text-muted-foreground hover:text-destructive"
@@ -3550,22 +3555,60 @@ export function PasteNoteTabPanel({
             </div>
 
             {/* 內容輸入（大文字框） */}
-            <textarea
-              value={activeCard.content}
-              onChange={e => {
-                // 清洗 LaTeX 跳脫符號：\$ → $、\( → (、\) → )、\[ → [、\] → ]
-                const cleaned = e.target.value
-                  .replace(/\\\$/g, '$')
-                  .replace(/\\\(/g, '(')
-                  .replace(/\\\)/g, ')')
-                  .replace(/\\\[/g, '[')
-                  .replace(/\\\]/g, ']');
-                setPasteNoteCards(prev => prev.map(c => c.id === activeCard.id ? { ...c, content: cleaned, saved: false } : c));
-              }}
-              placeholder="將 AI 回答貼入這裡..."
-              className="w-full text-xs p-3 rounded-lg border border-border bg-background resize-y focus:outline-none focus:ring-1 focus:ring-emerald-400/50"
-              style={{ minHeight: '200px' }}
-            />
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] text-muted-foreground font-medium">第一次回答</span>
+              </div>
+              <textarea
+                value={activeCard.content}
+                onChange={e => {
+                  const cleaned = e.target.value
+                    .replace(/\\\$/g, '$')
+                    .replace(/\\\(/g, '(')
+                    .replace(/\\\)/g, ')')
+                    .replace(/\\\[/g, '[')
+                    .replace(/\\\]/g, ']');
+                  setPasteNoteCards(prev => prev.map(c => c.id === activeCard.id ? { ...c, content: cleaned, saved: false } : c));
+                }}
+                placeholder="將 AI 第一次回答貼入這裡..."
+                className="w-full text-xs p-3 rounded-lg border border-border bg-background resize-y focus:outline-none focus:ring-1 focus:ring-emerald-400/50"
+                style={{ minHeight: '160px' }}
+              />
+              {/* 第二次回答：預設隱藏，按鈕展開 */}
+              {activeCard.content2 === undefined ? (
+                <button
+                  onClick={() => setPasteNoteCards(prev => prev.map(c => c.id === activeCard.id ? { ...c, content2: '', saved: false } : c))}
+                  className="flex items-center gap-1 text-[10px] text-emerald-600 hover:text-emerald-700 px-2 py-1 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-950/20 border border-dashed border-emerald-300 w-full justify-center"
+                >
+                  <Plus className="w-3 h-3" /> 加入第二次回答
+                </button>
+              ) : (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] text-muted-foreground font-medium">第二次回答</span>
+                    <button
+                      onClick={() => setPasteNoteCards(prev => prev.map(c => c.id === activeCard.id ? { ...c, content2: undefined, saved: false } : c))}
+                      className="text-[10px] text-muted-foreground hover:text-destructive flex items-center gap-0.5"
+                    ><X className="w-3 h-3" /> 移除</button>
+                  </div>
+                  <textarea
+                    value={activeCard.content2}
+                    onChange={e => {
+                      const cleaned = e.target.value
+                        .replace(/\\\$/g, '$')
+                        .replace(/\\\(/g, '(')
+                        .replace(/\\\)/g, ')')
+                        .replace(/\\\[/g, '[')
+                        .replace(/\\\]/g, ']');
+                      setPasteNoteCards(prev => prev.map(c => c.id === activeCard.id ? { ...c, content2: cleaned, saved: false } : c));
+                    }}
+                    placeholder="將 AI 第二次回答貼入這裡..."
+                    className="w-full text-xs p-3 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-background resize-y focus:outline-none focus:ring-1 focus:ring-emerald-400/50"
+                    style={{ minHeight: '160px' }}
+                  />
+                </div>
+              )}
+            </div>
 
             {/* 大預覽區 */}
             {activeCard.content.trim() && (
