@@ -3166,7 +3166,7 @@ export function PasteNoteTabPanel({
   const activeCard = pasteNoteCards.find(c => c.id === activeCardId) ?? null;
 
   const handleAddCard = () => {
-    const newCard: PasteNoteCard = { id: Date.now().toString(), title: '', aiKey: 'chatgpt', content: '', saving: false, saved: false };
+    const newCard: PasteNoteCard = { id: Date.now().toString(), title: '', aiKey: 'google_ai', content: '', saving: false, saved: false };
     setPasteNoteCards(prev => [...prev, newCard]);
     setActiveCardId(newCard.id);
     setShowCompare(false);

@@ -75,12 +75,12 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   });
   // 右側面板模式：'knowledge'（知識點）| 'chat'（AI 問答）| 'pasteNote'（貼回AI筆記）
   const [rightPanelMode, setRightPanelMode] = useState<'knowledge' | 'chat' | 'pasteNote'>('knowledge');
-  // 貼回AI筆記：多卡片狀態
+  // 貼回AI筆記：多卡片狀態（依書本+頁面區分）
   type PasteNoteCard = { id: string; title: string; aiKey: string; content: string; saving: boolean; saved: boolean; };
-  const PASTE_CARDS_KEY = `ibrain_paste_cards_${initialBookId}`;
+  const getPasteCardsKey = (page: number) => `ibrain_paste_cards_${initialBookId}_p${page}`;
   const [pasteNoteCards, setPasteNoteCardsRaw] = useState<PasteNoteCard[]>(() => {
     try {
-      const stored = localStorage.getItem(`ibrain_paste_cards_${initialBookId}`);
+      const stored = localStorage.getItem(getPasteCardsKey(1));
       if (stored) return JSON.parse(stored);
     } catch {}
     return [];
@@ -88,10 +88,23 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const setPasteNoteCards: React.Dispatch<React.SetStateAction<PasteNoteCard[]>> = (action) => {
     setPasteNoteCardsRaw(prev => {
       const next = typeof action === 'function' ? (action as (p: PasteNoteCard[]) => PasteNoteCard[])(prev) : action;
-      try { localStorage.setItem(PASTE_CARDS_KEY, JSON.stringify(next)); } catch {}
+      try { localStorage.setItem(getPasteCardsKey(currentPage), JSON.stringify(next)); } catch {}
       return next;
     });
   };
+  // 當切換頁面時，重新載入對應頁面的貼回筆記
+  const prevPageRef = useRef<number>(1);
+  useEffect(() => {
+    if (prevPageRef.current !== currentPage) {
+      prevPageRef.current = currentPage;
+      try {
+        const stored = localStorage.getItem(getPasteCardsKey(currentPage));
+        setPasteNoteCardsRaw(stored ? JSON.parse(stored) : []);
+      } catch {
+        setPasteNoteCardsRaw([]);
+      }
+    }
+  }, [currentPage]);
   // 貼回AI筆記分割視圖模式：'split'（左右對照）| 'pdf'（只看PDF）| 'notes'（只看筆記）
   const [pasteNoteSplitView, setPasteNoteSplitView] = useState<'split' | 'pdf' | 'notes'>('split');
   // 比例模式: '1:1' | '3:7' | '7:3'
