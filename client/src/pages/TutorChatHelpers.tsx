@@ -3577,21 +3577,7 @@ export function PasteNoteTabPanel({
               </div>
             )}
 
-            {/* 儲存按鈕 */}
-            <button
-              className={`w-full py-2 text-sm rounded-lg font-medium transition-colors ${
-                activeCard.saved
-                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
-                  : 'bg-emerald-500 text-white hover:bg-emerald-600 disabled:opacity-50'
-              }`}
-              disabled={!activeCard.content.trim() || activeCard.saving || activeCard.saved}
-              onClick={() => handleSaveCard(activeCard)}
-            >
-              {activeCard.saving
-                ? <><Loader2 className="w-3.5 h-3.5 animate-spin inline mr-1.5" />儲存中...</>
-                : activeCard.saved ? '✓ 已儲存到智能筆記'
-                : '儲存此筆記'}
-            </button>
+            {/* 儲存按鈕移除：只在比較分析後才儲存 */}
           </div>
         )}
 
