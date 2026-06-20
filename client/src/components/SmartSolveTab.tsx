@@ -927,6 +927,13 @@ function QuestionCard({
   const [showPasteNote, setShowPasteNote] = useState(false);
   const [pnCards, setPnCards] = useState<PNCard[]>(() => [{ id: '1', title: '', aiKey: 'chatgpt', content: '', saving: false, saved: false }]);
   const [pnActiveId, setPnActiveId] = useState<string>('1');
+  const [pnGroupId, setPnGroupId] = useState<string | null>(null);
+  const getOrCreatePnGroupId = () => {
+    if (pnGroupId) return pnGroupId;
+    const newId = `pn_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    setPnGroupId(newId);
+    return newId;
+  };
   const [pnShowCompare, setPnShowCompare] = useState(false);
   const [pnCompareResult, setPnCompareResult] = useState<string | null>(null);
   const [pnCompareLoading, setPnCompareLoading] = useState(false);
@@ -943,14 +950,16 @@ function QuestionCard({
     setPnCards(prev => prev.map(c => c.id === card.id ? { ...c, saving: true } : c));
     const aiLabel = EXTERNAL_AIS.find(a => a.key === card.aiKey)?.label ?? card.aiKey;
     const title = card.title.trim() || `AI 筆記（${aiLabel}）：${new Date().toLocaleDateString('zh-TW')}`;
+    const groupId = getOrCreatePnGroupId();
     pasteNoteMutation.mutate({
       bookId,
       title,
       question: question.questionText?.slice(0, 200) ?? undefined,
       content: card.content.trim(),
       aiSource: card.aiKey as any,
-      folderName: 'AI 筆記',
+      folderName: '比較分析',
       noteType: 'ai_answer',
+      groupId,
     }, {
       onSuccess: () => {
         setPnCards(prev => prev.map(c => c.id === card.id ? { ...c, saving: false, saved: true } : c));
@@ -983,6 +992,7 @@ function QuestionCard({
     if (!pnCompareResult || !bookId) return;
     setPnCompareSaved(true);
     const dateStr = new Date().toLocaleDateString('zh-TW');
+    const groupId = getOrCreatePnGroupId();
     pasteNoteMutation.mutate({
       bookId,
       title: `比較分析：${dateStr}`,
@@ -991,6 +1001,7 @@ function QuestionCard({
       aiSource: null,
       folderName: '比較分析',
       noteType: 'compare',
+      groupId,
     }, {
       onSuccess: () => {
         toast.success('比較分析已儲存！', { duration: 2000 });
@@ -1417,7 +1428,7 @@ function QuestionCard({
         <Button
           variant="outline"
           size="sm"
-          onClick={() => { setShowAiPopup(false); setAiPopupText(''); setShowPasteNote(false); setPnCards([{ id: '1', title: '', aiKey: 'chatgpt', content: '', saving: false, saved: false }]); setPnActiveId('1'); setPnShowCompare(false); setPnCompareResult(null); onPrev(); }}
+          onClick={() => { setShowAiPopup(false); setAiPopupText(''); setShowPasteNote(false); setPnCards([{ id: '1', title: '', aiKey: 'chatgpt', content: '', saving: false, saved: false }]); setPnActiveId('1'); setPnShowCompare(false); setPnCompareResult(null); setPnGroupId(null); onPrev(); }}
           disabled={isFirst}
           className="flex-1 gap-1"
         >
@@ -1426,7 +1437,7 @@ function QuestionCard({
         <Button
           variant="outline"
           size="sm"
-          onClick={() => { setShowAiPopup(false); setAiPopupText(''); setShowPasteNote(false); setPnCards([{ id: '1', title: '', aiKey: 'chatgpt', content: '', saving: false, saved: false }]); setPnActiveId('1'); setPnShowCompare(false); setPnCompareResult(null); onNext(); }}
+          onClick={() => { setShowAiPopup(false); setAiPopupText(''); setShowPasteNote(false); setPnCards([{ id: '1', title: '', aiKey: 'chatgpt', content: '', saving: false, saved: false }]); setPnActiveId('1'); setPnShowCompare(false); setPnCompareResult(null); setPnGroupId(null); onNext(); }}
           disabled={isLast}
           className="flex-1 gap-1"
         >
