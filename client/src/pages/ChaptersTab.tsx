@@ -4332,31 +4332,41 @@ ${base}`;
                     className={`flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium text-white ${ai.color} ${ai.hoverColor} transition-colors`}
                     onClick={async () => {
                       if (isOcrScreenshot && ocrScreenshotDataUrl) {
-                        // 截圖模式：先複製截圖到剪貼簿，再帶入辨識 prompt 開啟外部 AI
+                        // 截圖模式：先同步開啟視窗（iOS Safari 要求在同步事件中執行），再 async 複製圖片
                         const ocrPrompt = '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）';
+                        // 先同步開視窗（iOS Safari 不攔截）
+                        const newWin = window.open(ai.url(ocrPrompt), '_blank');
+                        // 再 async 複製截圖到剪貼簿
                         try {
                           const res = await fetch(ocrScreenshotDataUrl);
                           const blob = await res.blob();
                           await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-                          toast.success(`截圖已複製！開啟 ${ai.label}，貼上圖片後送出！`, { duration: 2500 });
+                          toast.success(`截圖已複製！在 ${ai.label} 貼上圖片後送出！`, { duration: 2500 });
                         } catch {
                           toast.warning(`開啟 ${ai.label}，請手動貼上截圖圖片`, { duration: 2500 });
                         }
-                        setTimeout(() => { window.open(ai.url(ocrPrompt), '_blank'); }, 300);
+                        if (!newWin) {
+                          // 視窗被攔截（例如 iOS Safari 嚴格模式），改用 location.href
+                          window.location.href = ai.url(ocrPrompt);
+                        }
                         // 截圖模式：不關閉視窗，讓使用者可繼續複製 prompt 或選其他 AI
                         return;
                       }
                       const text = editedPageText.trim();
                       if (!text) { toast.error('沒有文字可複製'); return; }
+                      // 先同步開視窗（iOS Safari 不攔截）
+                      const newWin = window.open(ai.url(text), '_blank');
+                      // 再 async 複製文字
                       try {
                         await navigator.clipboard.writeText(text);
                         toast.success(`已複製文字！開啟 ${ai.label}...`, { duration: 2000 });
                       } catch {
                         toast.error('複製失敗，請手動選取文字');
                       }
-                      setTimeout(() => {
-                        window.open(ai.url(text), '_blank');
-                      }, 300);
+                      if (!newWin) {
+                        // 視窗被攔截，改用 location.href
+                        window.location.href = ai.url(text);
+                      }
                     }}
                   >
                     <svg className="w-3.5 h-3.5 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">

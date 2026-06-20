@@ -43,19 +43,20 @@ export const ExternalAIButtons: React.FC<ExternalAIButtonsProps> = ({
 
   const handleOpen = useCallback((ai: typeof EXTERNAL_AIS[0]) => {
     if (!prompt.trim()) return;
-    // 先複製內容到剪貼簿
-    navigator.clipboard.writeText(prompt.trim()).catch(() => {});
     const trimmed = prompt.trim();
-    if (trimmed.length > MAX_QUERY_LENGTH) {
-      // 內容太長，只開首頁，不帶 query（避免 HTTP 431）
-      window.open(ai.baseUrl, '_blank');
-      // 顯示提示
-      import('sonner').then(({ toast }) => {
-        toast.info(`內容已複製到剪貼簿，請在 ${ai.label} 中直接 Ctrl+V 貼上`, { duration: 4000 });
-      });
-    } else {
-      window.open(ai.url(trimmed), '_blank');
+    // 先同步開視窗（iOS Safari 要求在同步事件中執行，不能在 async 後才 window.open）
+    const targetUrl = trimmed.length > MAX_QUERY_LENGTH ? ai.baseUrl : ai.url(trimmed);
+    const newWin = window.open(targetUrl, '_blank');
+    if (!newWin) {
+      // 視窗被攔截（iOS Safari 嚴格模式），改用 location.href
+      window.location.href = targetUrl;
     }
+    // 再 async 複製內容到剪貼簿
+    navigator.clipboard.writeText(trimmed).then(() => {
+      if (trimmed.length > MAX_QUERY_LENGTH) {
+        toast.info(`內容已複製到剪貼簿，請在 ${ai.label} 中直接 Ctrl+V 貼上`, { duration: 4000 });
+      }
+    }).catch(() => {});
   }, [prompt]);
 
   const visibleAIs = EXTERNAL_AIS.filter(ai => !ai.hidden);
