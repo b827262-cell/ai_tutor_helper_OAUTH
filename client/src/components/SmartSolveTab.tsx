@@ -896,6 +896,23 @@ function QuestionCard({
   const hasAnswered = !!record;
   const [showAiPopup, setShowAiPopup] = useState(false);
   const [aiPopupText, setAiPopupText] = useState('');
+
+  // 組合題目文字的輔助函式
+  const buildAiPopupText = useCallback(() => {
+    const plainText = (question.questionText ?? '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+    const optionsText = ['A','B','C','D'].map((o: string) => {
+      const t = (question[`option${o}`] ?? '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
+      return t ? `(${o})${t}` : null;
+    }).filter(Boolean).join('  ');
+    return [plainText, optionsText].filter(Boolean).join('\n');
+  }, [question.questionText, question.optionA, question.optionB, question.optionC, question.optionD]);
+
+  // 切換題目時，若問 AI 面板已開啟，自動更新題目文字
+  useEffect(() => {
+    if (showAiPopup) {
+      setAiPopupText(buildAiPopupText());
+    }
+  }, [question.id]);
   // 申論題作答模式：text | drawing | photo
   // 申論題：文字為主，可附加繪圖/拍照輔助
   const [showDrawingCanvas, setShowDrawingCanvas] = useState(false);
@@ -1292,21 +1309,15 @@ function QuestionCard({
           {isSavingNote ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Bookmark className="w-4 h-4 mr-1" />}
           收藏筆記
         </Button>
-        {/* 問 AI 按鈕 */}
-        <div className="flex-1">
+        {/* 問 AI 按鈕：必須先作答後才能使用 */}
+        <div className="flex-1" title={!hasAnswered ? '請先作答再問 AI' : '帶題目到外部 AI 詢問'}>
           <Button
             variant="outline"
             size="sm"
-            className="w-full text-blue-600 border-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/20"
+            className="w-full text-blue-600 border-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/20 disabled:opacity-40 disabled:cursor-not-allowed"
+            disabled={!hasAnswered}
             onClick={() => {
-              // 組合純文字題目 + 選項
-              const plainText = (question.questionText ?? '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
-              const optionsText = ['A','B','C','D'].map((o: string) => {
-                const t = (question[`option${o}`] ?? '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
-                return t ? `(${o})${t}` : null;
-              }).filter(Boolean).join('  ');
-              const fullText = [plainText, optionsText].filter(Boolean).join('\n');
-              setAiPopupText(fullText);
+              setAiPopupText(buildAiPopupText());
               setShowAiPopup(prev => !prev);
             }}
           >
