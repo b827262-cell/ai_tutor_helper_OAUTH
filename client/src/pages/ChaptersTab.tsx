@@ -4246,7 +4246,7 @@ ${base}`;
                 <div className="flex flex-col items-center gap-3">
                   <img src={ocrScreenshotDataUrl} alt="截圖預覽" className="max-w-full max-h-48 rounded-lg border border-border object-contain" />
                   <p className="text-xs text-muted-foreground text-center">
-                    📸 圖片已複製到剪貼簿，選擇 AI 後貼上圖片，再複製 Prompt 貼上送出！
+                    📸 點任一 AI 按鈕，圖片自動複製到剪貼簿並開啟 AI，貼上圖片後送出即可！
                   </p>
                   <button
                     className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors border border-slate-200 dark:border-slate-700"
@@ -4331,10 +4331,17 @@ ${base}`;
                     key={ai.key}
                     className={`flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium text-white ${ai.color} ${ai.hoverColor} transition-colors`}
                     onClick={async () => {
-                      if (isOcrScreenshot) {
-                        // 截圖模式：帶入辨識 prompt 開啟外部 AI
+                      if (isOcrScreenshot && ocrScreenshotDataUrl) {
+                        // 截圖模式：先複製截圖到剪貼簿，再帶入辨識 prompt 開啟外部 AI
                         const ocrPrompt = '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）';
-                        toast.success(`開啟 ${ai.label}，貼上圖片後再貼 Prompt 送出！`, { duration: 2500 });
+                        try {
+                          const res = await fetch(ocrScreenshotDataUrl);
+                          const blob = await res.blob();
+                          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                          toast.success(`截圖已複製！開啟 ${ai.label}，貼上圖片後送出！`, { duration: 2500 });
+                        } catch {
+                          toast.warning(`開啟 ${ai.label}，請手動貼上截圖圖片`, { duration: 2500 });
+                        }
                         setTimeout(() => { window.open(ai.url(ocrPrompt), '_blank'); }, 300);
                         // 截圖模式：不關閉視窗，讓使用者可繼續複製 prompt 或選其他 AI
                         return;
@@ -4359,7 +4366,7 @@ ${base}`;
                   </button>
                 ))}
               </div>
-              <p className="text-[10px] text-muted-foreground mt-2">{isOcrScreenshot ? '📸 圖片已複製到剪貼簿。選擇 AI 後，輸入框會自動帶入「請辨識並解答」的提示，直接貼上圖片送出即可！' : 'ℹ️ 文字已複製到剪貼簿，在 AI 話框直接貼上（Ctrl+V / 長按貼上）即可。'}</p>
+              <p className="text-[10px] text-muted-foreground mt-2">{isOcrScreenshot ? '📸 點任一 AI 按鈕，截圖圖片自動複製带入剪貼簿，開啟 AI 後貼上圖片送出即可！' : 'ℹ️ 文字已複製到剪貼簿，在 AI 話框直接貼上（Ctrl+V / 長按貼上）即可。'}</p>
             </div>
           </div>
         </div>
