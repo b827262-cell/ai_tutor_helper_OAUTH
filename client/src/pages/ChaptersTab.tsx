@@ -1902,7 +1902,7 @@ ${base}`;
               </button>
               {/* 選擇提示框：使用上次截圖 / 重新框選 */}
               {showOcrChoiceMenu && (
-                <div className="absolute top-full left-0 mt-1 z-[300] bg-background border border-border rounded-xl shadow-xl p-2 min-w-[180px] flex flex-col gap-1">
+                <div className="absolute top-full right-0 mt-1 z-[300] bg-background border border-border rounded-xl shadow-xl p-2 min-w-[180px] flex flex-col gap-1">
                   <button
                     className="flex items-center gap-2 text-xs px-3 py-2.5 rounded-lg hover:bg-orange-50 dark:hover:bg-orange-950/20 text-orange-700 font-medium text-left"
                     onClick={() => {
