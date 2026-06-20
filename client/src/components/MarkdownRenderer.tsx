@@ -21,7 +21,40 @@ interface MarkdownRendererProps {
   className?: string;
 }
 
+/**
+ * 預處理 Markdown 內容，修復常見的 LaTeX 格式問題
+ * 1. 把裸露的 \text{中文} 轉換成純文字（沒有 $ 包裹的）
+ * 2. 把 $$ 區塊公式中的 \text{中文} 保留（KaTeX 支援）
+ */
+function preprocessMarkdown(content: string): string {
+  if (!content) return content;
+  // 先保護已有 $ 包裹的 LaTeX 公式（不處理）
+  // 把裸露的 \text{...} 替換成純文字（不在 $...$ 內的）
+  // 策略：先把 $...$ 和 $$...$$ 中的內容暫時替換，處理完再還原
+  const placeholders: string[] = [];
+  let processed = content;
+  // 保護 $$...$$ 區塊公式
+  processed = processed.replace(/\$\$[\s\S]*?\$\$/g, (match) => {
+    placeholders.push(match);
+    return `%%LATEX_BLOCK_${placeholders.length - 1}%%`;
+  });
+  // 保護 $...$ 行內公式
+  processed = processed.replace(/\$[^\$\n]+?\$/g, (match) => {
+    placeholders.push(match);
+    return `%%LATEX_INLINE_${placeholders.length - 1}%%`;
+  });
+  // 把裸露的 \text{...} 替換成純文字
+  processed = processed.replace(/\\text\{([^}]*)\}/g, '$1');
+  // 把裸露的 \frac{a}{b} 等常見 LaTeX 轉成 a/b
+  processed = processed.replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '($1/$2)');
+  // 還原保護的 LaTeX 公式
+  processed = processed.replace(/%%LATEX_BLOCK_(\d+)%%/g, (_, i) => placeholders[parseInt(i)]);
+  processed = processed.replace(/%%LATEX_INLINE_(\d+)%%/g, (_, i) => placeholders[parseInt(i)]);
+  return processed;
+}
+
 export function MarkdownRenderer({ children, className = '' }: MarkdownRendererProps) {
+  const processedContent = preprocessMarkdown(children);
   return (
     <div className={`markdown-content ${className}`} style={{ lineHeight: '1.85', fontSize: '15px' }}>
       <ReactMarkdown
@@ -149,7 +182,7 @@ export function MarkdownRenderer({ children, className = '' }: MarkdownRendererP
           },
         }}
       >
-        {children}
+        {processedContent}
       </ReactMarkdown>
     </div>
   );
