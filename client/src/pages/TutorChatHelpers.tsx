@@ -12,7 +12,7 @@ import {
   Brain, ZoomIn, ZoomOut, Zap, Undo2, Hand, PenLine,
   HelpCircle, MessageCircleQuestion, Bell, Circle, StickyNote, MousePointer2,
   FolderOpen, Folder, Tag, Plus, Trash2, Pencil, Check,
-  Search, FolderPlus, ClipboardList, AlignLeft,
+  Search, FolderPlus, ClipboardList, AlignLeft, BookOpen,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
