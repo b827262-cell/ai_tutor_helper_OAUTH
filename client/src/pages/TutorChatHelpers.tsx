@@ -3310,6 +3310,9 @@ export function PasteNoteTabPanel({
 
       setCompareSaving(false);
       setCompareSaved(true);
+      // 儲存完成後重置 sessionGroupId，下次比較分析會產生新的 groupId
+      sessionGroupIdRef.current = '';
+      saveCompareState({ sessionGroupId: '' });
       toast.success('比較分析已儲存到「比較分析」資料夾！', { duration: 2000 });
       utils.savedNotes.list.invalidate();
       utils.savedNotes.totalCount.invalidate();

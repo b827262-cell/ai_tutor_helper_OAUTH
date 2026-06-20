@@ -1006,6 +1006,8 @@ function QuestionCard({
       onSuccess: () => {
         toast.success('比較分析已儲存！', { duration: 2000 });
         utils?.savedNotes?.list?.invalidate?.();
+        // 儲存完成後重置 groupId，下次比較分析會產生新的 groupId
+        setPnGroupId(null);
       },
       onError: () => { setPnCompareSaved(false); toast.error('儲存失敗'); },
     });

@@ -227,6 +227,8 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   // 比較分析：同一 groupId 的所有筆記
   const selectedNoteGroupId = (selectedNote as any)?.groupId as string | undefined;
   const isCompareNote = activeFolder === '比較分析' || (selectedNote as any)?.noteType === 'compare' || (selectedNote as any)?.folderName === '比較分析';
+  // compareGroupNotes 查詢：只要有 selectedId 就執行（不依賴 isCompareNote，避免 selectedNote 非同步問題）
+  // 初始用 noteId fallback，等 selectedNote 載入後有 groupId 就會自動重新查詢
   const { data: compareGroupNotes = [] } = trpc.savedNotes.getByGroupId.useQuery(
     selectedNoteGroupId
       ? { groupId: selectedNoteGroupId }
@@ -1462,27 +1464,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
               </div>
             )}
 
-            {/* AI 問答區 */}
-            <div className="border-t border-border pt-4 space-y-3">
-              <p className="text-xs font-medium text-muted-foreground flex items-center gap-1.5"><Bot className="w-3.5 h-3.5" />針對此筆記提問 AI</p>
-              {aiHistory.length > 0 && (
-                <div className="space-y-2 max-h-64 overflow-y-auto">
-                  {aiHistory.map((msg, i) => (
-                    <div key={i} className={`flex gap-2 ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
-                      <div className={`max-w-[85%] rounded-xl px-3 py-2 text-sm ${msg.role === "user" ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
-                        {msg.role === "ai" ? <Streamdown>{msg.content}</Streamdown> : <p>{msg.content}</p>}
-                      </div>
-                    </div>
-                  ))}
-                  {askAiMutation.isPending && <div className="flex gap-2"><div className="bg-muted rounded-xl px-3 py-2 text-sm text-muted-foreground flex items-center gap-1.5"><Loader2 className="w-3.5 h-3.5 animate-spin" />思考中...</div></div>}
-                  <div ref={aiBottomRef} />
-                </div>
-              )}
-              <div className="flex gap-2">
-                <input value={aiQuestion} onChange={(e) => setAiQuestion(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleAskAi(); } }} placeholder="針對這篇筆記問 AI..." disabled={askAiMutation.isPending} className="flex-1 text-sm px-3 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50" />
-                <button onClick={handleAskAi} disabled={!aiQuestion.trim() || askAiMutation.isPending} className="px-3 py-2 rounded-lg bg-primary text-primary-foreground text-sm hover:bg-primary/90 disabled:opacity-50 flex-shrink-0"><Send className="w-4 h-4" /></button>
-              </div>
-            </div>
+
           </div>
         ) : null}
       </div>
