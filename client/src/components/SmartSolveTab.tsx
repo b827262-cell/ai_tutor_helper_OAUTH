@@ -907,12 +907,7 @@ function QuestionCard({
     return [plainText, optionsText].filter(Boolean).join('\n');
   }, [question.questionText, question.optionA, question.optionB, question.optionC, question.optionD]);
 
-  // 切換題目時，若問 AI 面板已開啟，自動更新題目文字
-  useEffect(() => {
-    if (showAiPopup) {
-      setAiPopupText(buildAiPopupText());
-    }
-  }, [question.id]);
+  // 切換題目時關閉問 AI 面板（已在上下一題按鈕的 onClick 中處理）
   // 申論題作答模式：text | drawing | photo
   // 申論題：文字為主，可附加繪圖/拍照輔助
   const [showDrawingCanvas, setShowDrawingCanvas] = useState(false);
@@ -1330,7 +1325,7 @@ function QuestionCard({
         <Button
           variant="outline"
           size="sm"
-          onClick={onPrev}
+          onClick={() => { setShowAiPopup(false); setAiPopupText(''); onPrev(); }}
           disabled={isFirst}
           className="flex-1 gap-1"
         >
@@ -1339,7 +1334,7 @@ function QuestionCard({
         <Button
           variant="outline"
           size="sm"
-          onClick={onNext}
+          onClick={() => { setShowAiPopup(false); setAiPopupText(''); onNext(); }}
           disabled={isLast}
           className="flex-1 gap-1"
         >
