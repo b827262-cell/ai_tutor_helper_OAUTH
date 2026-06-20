@@ -2100,7 +2100,6 @@ export default function AdminSmartSolve() {
       <ImportJsonDialog
         open={showImportJsonDialog}
         onClose={() => setShowImportJsonDialog(false)}
-        smartBooks={smartBooks ?? []}
         onSuccess={() => { setShowImportJsonDialog(false); refetchBooks(); toast.success("JSON 匯入成功！正在背景解析題目..."); }}
       />
 
@@ -3063,15 +3062,13 @@ function UploadDialog({ open, onClose, smartBooks, onSuccess }: {
 }
 
 // ===== 匯入 JSON Dialog =====
-function ImportJsonDialog({ open, onClose, smartBooks, onSuccess }: {
+function ImportJsonDialog({ open, onClose, onSuccess }: {
   open: boolean;
   onClose: () => void;
-  smartBooks: Array<{ id: number; title: string; author: string | null }>;
   onSuccess: () => void;
 }) {
   const [title, setTitle] = useState("");
   const [year, setYear] = useState("");
-  const [bookId, setBookId] = useState("");
   const [category, setCategory] = useState("");
   const [jsonFile, setJsonFile] = useState<File | null>(null);
   const [pdfFile, setPdfFile] = useState<File | null>(null);
@@ -3082,7 +3079,7 @@ function ImportJsonDialog({ open, onClose, smartBooks, onSuccess }: {
   const importMutation = trpc.smartSolveAdmin.importFromJson.useMutation({
     onSuccess: () => {
       onSuccess();
-      setTitle(""); setYear(""); setBookId(""); setCategory(""); setJsonFile(null); setPdfFile(null);
+      setTitle(""); setYear(""); setCategory(""); setJsonFile(null); setPdfFile(null);
       setIsUploading(false);
     },
     onError: (e) => { toast.error(e.message); setIsUploading(false); },
@@ -3098,7 +3095,6 @@ function ImportJsonDialog({ open, onClose, smartBooks, onSuccess }: {
   };
 
   const handleSubmit = async () => {
-    if (!bookId) return toast.error("請選擇關聯教科書");
     if (!jsonFile) return toast.error("請選擇 JSON 檔案");
     setIsUploading(true);
     try {
@@ -3117,7 +3113,6 @@ function ImportJsonDialog({ open, onClose, smartBooks, onSuccess }: {
         pdfFileName = pdfFile.name;
       }
       importMutation.mutate({
-        bookId: parseInt(bookId),
         jsonBase64,
         fileName: jsonFile.name,
         titleOverride: title.trim() || undefined,
@@ -3164,19 +3159,6 @@ function ImportJsonDialog({ open, onClose, smartBooks, onSuccess }: {
           <div>
             <Label>年份</Label>
             <Input value={year} onChange={e => setYear(e.target.value)} placeholder="如：114" type="number" className="mt-1" />
-          </div>
-          <div>
-            <Label>關聯教科書 *</Label>
-            <Select value={bookId} onValueChange={setBookId}>
-              <SelectTrigger className="mt-1">
-                <SelectValue placeholder="選擇關聯的教科書" />
-              </SelectTrigger>
-              <SelectContent>
-                {smartBooks.map(b => (
-                  <SelectItem key={b.id} value={String(b.id)}>{b.title}{b.author ? ` (${b.author})` : ""}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
           </div>
           <div>
             <Label>PDF 檔案（可選，供學生對照閱讀）</Label>

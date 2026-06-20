@@ -2613,7 +2613,7 @@ ${markdownText}`,
    */
   importFromJson: adminProcedure
     .input(z.object({
-      bookId: z.number(),          // 關聯的教科書 ID
+      bookId: z.number().optional(),  // 關聯的教科書 ID（可選）
       jsonBase64: z.string(),      // JSON 檔案的 base64 內容
       fileName: z.string(),
       // 可覆寫 metadata 的標題（若未填則使用 JSON 內的 title）
@@ -2627,9 +2627,11 @@ ${markdownText}`,
       const db2 = await getDb();
       if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
 
-      // 確認教科書存在
-      const [smartBook] = await db2.select({ id: smartBooks.id }).from(smartBooks).where(eq(smartBooks.id, input.bookId));
-      if (!smartBook) throw new TRPCError({ code: "NOT_FOUND", message: "關聯教科書不存在" });
+      // 若有提供 bookId，確認教科書存在
+      if (input.bookId) {
+        const [smartBook] = await db2.select({ id: smartBooks.id }).from(smartBooks).where(eq(smartBooks.id, input.bookId));
+        if (!smartBook) throw new TRPCError({ code: "NOT_FOUND", message: "關聯教科書不存在" });
+      }
 
       // 解析 JSON
       let pkg: any;
@@ -2670,7 +2672,7 @@ ${markdownText}`,
 
       // 建立解題書記錄
       const [result] = await db2.insert(smartSolveBooks).values({
-        bookId: input.bookId,
+        bookId: input.bookId ?? null,
         title,
         year: input.year,
         pdfUrl,
