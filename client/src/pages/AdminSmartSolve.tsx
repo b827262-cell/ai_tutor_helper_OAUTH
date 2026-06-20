@@ -3685,6 +3685,38 @@ function AddQuestionDialog({ open, onClose, sessionId, onSuccess }: {
           </div>
           {questionType === "multiple_choice" && (
             <>
+              {/* 自動解析選項按鈕 */}
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium text-muted-foreground">選項</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const text = questionText.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ');
+                    const patterns = [
+                      /[（(][Aa][)）]\s*(.+?)(?=[（(][Bb][)）]|$)/s,
+                      /[（(][Bb][)）]\s*(.+?)(?=[（(][Cc][)）]|$)/s,
+                      /[（(][Cc][)）]\s*(.+?)(?=[（(][Dd][)）]|$)/s,
+                      /[（(][Dd][)）]\s*(.+?)(?=[（(][Ee][)）]|$)/s,
+                    ];
+                    const results = patterns.map(p => {
+                      const m = text.match(p);
+                      return m ? m[1].trim().replace(/[。，、\s]+$/, '') : '';
+                    });
+                    if (results[0]) setOptionA(results[0]);
+                    if (results[1]) setOptionB(results[1]);
+                    if (results[2]) setOptionC(results[2]);
+                    if (results[3]) setOptionD(results[3]);
+                    const answerMatch = text.match(/答案[：:]*\s*[（(]?([ABCD])[)）]?/i)
+                      || text.match(/[（(]([ABCD])[)）]\s*(?:正確|答案|✓|✔)/i);
+                    if (answerMatch) setCorrectAnswer(answerMatch[1].toUpperCase());
+                    if (results.some(r => r)) toast.success('選項已自動填入！');
+                    else toast.error('未找到選項格式，請確認題目文字包含 (A)(B)(C)(D)');
+                  }}
+                  className="text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1 px-2 py-1 rounded border border-blue-200 hover:bg-blue-50 transition-colors"
+                >
+                  🔍 從題目自動解析選項
+                </button>
+              </div>
               {/* 選項 A/B/C/D */}
               {([['optionA','A',optionA,setOptionA],['optionB','B',optionB,setOptionB],['optionC','C',optionC,setOptionC],['optionD','D',optionD,setOptionD]] as [string,string,string,React.Dispatch<React.SetStateAction<string>>][]).map(([field, label, val, setVal]) => (
                 <div key={field}>
@@ -3882,6 +3914,41 @@ function EditQuestionDialog({ open, question, onClose, onSave, isPending }: {
           </div>
           {questionType === "multiple_choice" && (
             <>
+              {/* 自動解析選項按鈕 */}
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium text-muted-foreground">選項</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    // 從題目文字解析 (A)...(B)...(C)...(D)... 格式
+                    const text = questionText.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ');
+                    // 支援 (A) 或 A. 格式
+                    const patterns = [
+                      /[（(][Aa][)）]\s*(.+?)(?=[（(][Bb][)）]|$)/s,
+                      /[（(][Bb][)）]\s*(.+?)(?=[（(][Cc][)）]|$)/s,
+                      /[（(][Cc][)）]\s*(.+?)(?=[（(][Dd][)）]|$)/s,
+                      /[（(][Dd][)）]\s*(.+?)(?=[（(][Ee][)）]|$)/s,
+                    ];
+                    const results = patterns.map(p => {
+                      const m = text.match(p);
+                      return m ? m[1].trim().replace(/[。，、\s]+$/, '') : '';
+                    });
+                    if (results[0]) { setOptionA(results[0]); }
+                    if (results[1]) { setOptionB(results[1]); }
+                    if (results[2]) { setOptionC(results[2]); }
+                    if (results[3]) { setOptionD(results[3]); }
+                    // 自動偵測正確答案（題目中以粗體或括號標記的選項）
+                    const answerMatch = text.match(/答案[：:]*\s*[（(]?([ABCD])[)）]?/i)
+                      || text.match(/[（(]([ABCD])[)）]\s*(?:正確|答案|✓|✔)/i);
+                    if (answerMatch) setCorrectAnswer(answerMatch[1].toUpperCase());
+                    if (results.some(r => r)) toast.success('選項已自動填入！');
+                    else toast.error('未找到選項格式，請確認題目文字包含 (A)(B)(C)(D)');
+                  }}
+                  className="text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1 px-2 py-1 rounded border border-blue-200 hover:bg-blue-50 transition-colors"
+                >
+                  🔍 從題目自動解析選項
+                </button>
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <div><Label>選項 A</Label><Input value={optionA} onChange={e => setOptionA(e.target.value)} className="mt-1" /></div>
                 <div><Label>選項 B</Label><Input value={optionB} onChange={e => setOptionB(e.target.value)} className="mt-1" /></div>
