@@ -1279,7 +1279,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
               </div>
               {!aiContentCollapsed && <>
               <div className="prose prose-sm max-w-none dark:prose-invert text-sm leading-relaxed mt-3">
-                {isCompareNote
+                {isCompareNote || highlights.length === 0
                   ? <MarkdownRenderer>{selectedNote.content ?? ''}</MarkdownRenderer>
                   : <NoteHighlightedContent content={selectedNote.content} noteHighlights={highlights} onAddH={handleAddHighlight} />}
               </div>
