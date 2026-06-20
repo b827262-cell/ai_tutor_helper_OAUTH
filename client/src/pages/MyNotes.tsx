@@ -527,8 +527,16 @@ export default function MyNotes() {
     { enabled: !!selectedId }
   );
   const [compareDetailTab, setCompareDetailTab] = useState<string>('compare');
-  // 比較分析的 AI 回答筆記（對應 noteType='ai_answer'）
-  const compareAiNotes = compareGroupNotes.filter((n: any) => n.noteType === 'ai_answer');
+  // 比較分析的 AI 回答筆記（對應 noteType='ai_answer'），依 aiSource 去重複（取最新一筆）
+  const compareAiNotes = (() => {
+    const all = compareGroupNotes.filter((n: any) => n.noteType === 'ai_answer');
+    const seen = new Map<string, any>();
+    for (const n of all) {
+      const key = n.aiSource || String(n.id);
+      if (!seen.has(key) || n.id > seen.get(key).id) seen.set(key, n);
+    }
+    return Array.from(seen.values());
+  })();
   // 比較分析結果筆記（對應 noteType='compare'）
   const compareResultNote = compareGroupNotes.find((n: any) => n.noteType === 'compare');
 

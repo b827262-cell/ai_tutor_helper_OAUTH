@@ -233,7 +233,15 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
       : { noteId: selectedId! },
     { enabled: !!selectedId }
   );
-  const compareAiNotes = compareGroupNotes.filter((n: any) => n.noteType === 'ai_answer');
+  const compareAiNotes = (() => {
+    const all = compareGroupNotes.filter((n: any) => n.noteType === 'ai_answer');
+    const seen = new Map<string, any>();
+    for (const n of all) {
+      const key = n.aiSource || String(n.id);
+      if (!seen.has(key) || n.id > seen.get(key).id) seen.set(key, n);
+    }
+    return Array.from(seen.values());
+  })();
   const compareResultNote = compareGroupNotes.find((n: any) => n.noteType === 'compare');
   // 問老師標記：查詢筆記列表中哪些有提問/已回覆
   const noteIds = useMemo(() => notes.map((n) => n.id), [notes]);
