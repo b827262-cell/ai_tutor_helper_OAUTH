@@ -315,7 +315,7 @@ export default function PdfViewerWithCrop({
               <Page
                 pageNumber={pageNumber}
                 scale={scale}
-                renderTextLayer={true}
+                renderTextLayer={false}
                 renderAnnotationLayer={false}
                 className="shadow-lg"
               />

@@ -260,8 +260,8 @@ export function QuizCard({ quiz, solveBookId, solveBookTitle, currentIndex, tota
       </div>
 
       {/* 題目文字 */}
-      <div className="text-sm leading-relaxed whitespace-pre-wrap bg-muted/20 rounded-lg p-3">
-        {quiz.questionText}
+      <div className="text-sm leading-relaxed bg-muted/20 rounded-lg p-3">
+        <MarkdownRenderer>{quiz.questionText ?? ''}</MarkdownRenderer>
       </div>
 
       {/* 選項 */}
@@ -310,7 +310,7 @@ export function QuizCard({ quiz, solveBookId, solveBookTitle, currentIndex, tota
       {hasAnswered && quiz.explanation && (
         <div className="bg-blue-50 border border-blue-100 rounded-lg p-3">
           <p className="text-xs font-semibold text-blue-700 mb-1">解析</p>
-          <p className="text-sm text-blue-800 whitespace-pre-wrap">{quiz.explanation}</p>
+          <div className="text-sm text-blue-800"><MarkdownRenderer>{quiz.explanation ?? ''}</MarkdownRenderer></div>
         </div>
       )}
 
@@ -392,7 +392,7 @@ export function QuizCard({ quiz, solveBookId, solveBookTitle, currentIndex, tota
       {aiExplanation && (
         <div className="bg-purple-50 border border-purple-100 rounded-lg p-3">
           <p className="text-xs font-semibold text-purple-700 mb-1">✨ AI 詳解</p>
-          <p className="text-sm text-purple-800 whitespace-pre-wrap">{aiExplanation}</p>
+          <div className="text-sm text-purple-800"><MarkdownRenderer>{aiExplanation ?? ''}</MarkdownRenderer></div>
         </div>
       )}
 
@@ -1101,8 +1101,8 @@ export function LessonPointsTab({ bookId, subjectName, onAskAI, chapterId }: { b
                         </button>
                       </div>
                       {expandedId === lp.id && (
-                        <div className="mt-2 mb-1 bg-primary/5 border border-primary/15 rounded-lg p-3 text-foreground leading-relaxed whitespace-pre-wrap">
-                          <p>{lp.explanation}</p>
+                        <div className="mt-2 mb-1 bg-primary/5 border border-primary/15 rounded-lg p-3 text-foreground leading-relaxed">
+                          <MarkdownRenderer>{lp.explanation ?? ''}</MarkdownRenderer>
                           {lp.hint && <p className="mt-2 text-xs text-muted-foreground italic">💡 {lp.hint}</p>}
                           <div className="mt-2 flex items-center gap-3">
                             {!savedIds.has(lp.id) && (
@@ -2315,7 +2315,7 @@ export function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { 
                         {isRevealed && q.referenceAnswer && (
                           <div className="mt-2 p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-900 leading-relaxed">
                             <span className="font-semibold text-blue-700">📝 參考答案：</span>
-                            <div className="mt-1 whitespace-pre-wrap">{q.referenceAnswer}</div>
+                            <div className="mt-1"><MarkdownRenderer>{q.referenceAnswer ?? ''}</MarkdownRenderer></div>
                           </div>
                         )}
                       </div>
@@ -2506,9 +2506,9 @@ export function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { 
                             </span>
                           )}
                         </div>
-                        <p className="text-sm font-medium text-foreground whitespace-pre-wrap leading-relaxed">
-                          {currentQ.question}
-                        </p>
+                        <div className="text-sm font-medium text-foreground leading-relaxed">
+                          <MarkdownRenderer>{currentQ.question ?? ''}</MarkdownRenderer>
+                        </div>
                         {currentQ.shuffledOptions && (
                           <div className="space-y-2">
                             {currentQ.shuffledOptions.map((opt: string, i: number) => {
@@ -2546,7 +2546,7 @@ export function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { 
                         {qbSubmitted && currentQ.explanation && (
                           <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-800">
                             <span className="font-semibold">💡 解析：</span>
-                            <span className="whitespace-pre-wrap">{currentQ.explanation}</span>
+                            <MarkdownRenderer>{currentQ.explanation ?? ''}</MarkdownRenderer>
                           </div>
                         )}
 
@@ -2580,9 +2580,9 @@ export function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { 
                               </div>
                             ) : (
                               <>
-                                <p className="text-sm font-medium text-foreground whitespace-pre-wrap leading-relaxed">
-                                  {qbVariationQ.question}
-                                </p>
+                                <div className="text-sm font-medium text-foreground leading-relaxed">
+                                  <MarkdownRenderer>{qbVariationQ.question ?? ''}</MarkdownRenderer>
+                                </div>
                                 <div className="space-y-2">
                                   {qbVariationQ.options.map((opt: string, i: number) => {
                                     const isSelected = qbVariationSelected === i;
@@ -2618,7 +2618,7 @@ export function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { 
                                 {qbVariationSubmitted && qbVariationQ.explanation && (
                                   <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-800">
                                     <span className="font-semibold">💡 解析：</span>
-                                    <span className="whitespace-pre-wrap">{qbVariationQ.explanation}</span>
+                                    <MarkdownRenderer>{qbVariationQ.explanation ?? ''}</MarkdownRenderer>
                                   </div>
                                 )}
                                 {qbVariationSubmitted && (

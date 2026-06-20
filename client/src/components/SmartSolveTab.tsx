@@ -56,6 +56,7 @@ import DrawingCanvas from "@/components/DrawingCanvas";
 import html2canvas from "html2canvas";
 import { Streamdown } from "streamdown";
 import { RichTextRenderer } from "@/components/RichTextRenderer";
+import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { ExternalAIButtons } from "@/components/ExternalAIButtons";
 import { EXTERNAL_AIS } from "@/lib/externalAIs";
 
@@ -931,6 +932,7 @@ function QuestionCard({
   const [pnCompareLoading, setPnCompareLoading] = useState(false);
   const [pnCompareSaved, setPnCompareSaved] = useState(false);
   const [pnCompareQuestionText, setPnCompareQuestionText] = useState('');
+  const [pnEditingQuestion, setPnEditingQuestion] = useState(false);
   const pnActiveCard = pnCards.find(c => c.id === pnActiveId) ?? pnCards[0] ?? null;
   const compareAiMutation = trpc.tutorChat.compareAiAnswers.useMutation();
   const pasteNoteMutation = trpc.savedNotes.save.useMutation({
@@ -1584,13 +1586,25 @@ function QuestionCard({
               {/* 題目文字（自動帶入） */}
               {question.questionText && (
                 <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900/30 p-2">
-                  <div className="text-[10px] text-muted-foreground mb-1">≡ 題目文字（可自行編輯）</div>
-                  <textarea
-                    value={pnCompareQuestionText}
-                    onChange={e => setPnCompareQuestionText(e.target.value)}
-                    className="w-full text-xs p-2 rounded border border-gray-200 dark:border-gray-700 bg-transparent text-foreground resize-y focus:outline-none focus:ring-1 focus:ring-purple-400"
-                    style={{ minHeight: '80px' }}
-                  />
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[10px] text-muted-foreground">≡ 題目文字</span>
+                    <button
+                      className="text-[10px] text-purple-500 hover:text-purple-700"
+                      onClick={() => setPnEditingQuestion(prev => !prev)}
+                    >{pnEditingQuestion ? '完成編輯' : '編輯'}</button>
+                  </div>
+                  {pnEditingQuestion ? (
+                    <textarea
+                      value={pnCompareQuestionText}
+                      onChange={e => setPnCompareQuestionText(e.target.value)}
+                      className="w-full text-xs p-2 rounded border border-gray-200 dark:border-gray-700 bg-transparent text-foreground resize-y focus:outline-none focus:ring-1 focus:ring-purple-400"
+                      style={{ minHeight: '80px' }}
+                    />
+                  ) : (
+                  <div className="text-xs text-foreground leading-relaxed">
+                    <MarkdownRenderer>{pnCompareQuestionText}</MarkdownRenderer>
+                  </div>
+                  )}
                 </div>
               )}
               {/* 正確答案（自動帶入） */}
@@ -1607,10 +1621,9 @@ function QuestionCard({
               )}
               {pnCompareResult && !pnCompareLoading && (
                 <div className="rounded-lg border border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-950/20 p-3">
-                  <div
-                    className="text-xs text-purple-700 dark:text-purple-300 leading-relaxed prose prose-sm dark:prose-invert max-w-none"
-                    dangerouslySetInnerHTML={{ __html: pnCompareResult.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br/>') }}
-                  />
+                  <div className="text-xs text-purple-700 dark:text-purple-300 leading-relaxed">
+                    <MarkdownRenderer>{pnCompareResult}</MarkdownRenderer>
+                  </div>
                 </div>
               )}
               {!pnCompareResult && !pnCompareLoading && (

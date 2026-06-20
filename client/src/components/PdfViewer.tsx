@@ -260,7 +260,7 @@ export default function PdfViewer({
   splitTotalPages,
   onCapture,
   captureTs,
-  allowTextSelection = true,
+  allowTextSelection = false,
   highlightMode = false,
   highlightColor = "#FFFF00",
   highlightLineWidth = 18,
@@ -1721,7 +1721,7 @@ export default function PdfViewer({
                     pageNumber={1}
                     width={renderWidth}
                     loading={null}
-                    renderTextLayer={true}
+                    renderTextLayer={allowTextSelection}
                     renderAnnotationLayer={false}
                     className="shadow-lg"
                     onRenderSuccess={() => {
@@ -1816,7 +1816,7 @@ export default function PdfViewer({
                     pageNumber={pageNumber}
                     width={renderWidth}
                     loading={null}
-                    renderTextLayer={true}
+                    renderTextLayer={allowTextSelection}
                     renderAnnotationLayer={false}
                     className="shadow-lg"
                     onRenderSuccess={() => {
