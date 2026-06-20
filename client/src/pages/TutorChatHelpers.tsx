@@ -3339,7 +3339,12 @@ export function PasteNoteTabPanel({
         <div className="flex items-center gap-0 overflow-x-auto px-2 pt-2">
           {pasteNoteCards.map((card, idx) => {
             const aiInfo = EXTERNAL_AIS.find(a => a.key === card.aiKey);
-            const tabLabel = card.title.trim() || aiInfo?.label || `卡片 ${idx + 1}`;
+            // 如果同一個 AI 有多張卡片，在 Tab 名稱後加編號
+            const sameAiCards = pasteNoteCards.filter(c => c.aiKey === card.aiKey);
+            const sameAiIndex = sameAiCards.findIndex(c => c.id === card.id);
+            const baseLabel = aiInfo?.label || (card.aiKey === 'other' ? '其他' : `卡片 ${idx + 1}`);
+            const autoLabel = sameAiCards.length > 1 ? `${baseLabel} ${sameAiIndex + 1}` : baseLabel;
+            const tabLabel = card.title.trim() || autoLabel;
             const isActive = card.id === activeCardId && !showCompare;
             return (
               <button
