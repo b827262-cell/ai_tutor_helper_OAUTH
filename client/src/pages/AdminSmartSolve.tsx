@@ -3074,13 +3074,15 @@ function ImportJsonDialog({ open, onClose, smartBooks, onSuccess }: {
   const [bookId, setBookId] = useState("");
   const [category, setCategory] = useState("");
   const [jsonFile, setJsonFile] = useState<File | null>(null);
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const pdfRef = useRef<HTMLInputElement>(null);
 
   const importMutation = trpc.smartSolveAdmin.importFromJson.useMutation({
     onSuccess: () => {
       onSuccess();
-      setTitle(""); setYear(""); setBookId(""); setCategory(""); setJsonFile(null);
+      setTitle(""); setYear(""); setBookId(""); setCategory(""); setJsonFile(null); setPdfFile(null);
       setIsUploading(false);
     },
     onError: (e) => { toast.error(e.message); setIsUploading(false); },
@@ -3089,7 +3091,6 @@ function ImportJsonDialog({ open, onClose, smartBooks, onSuccess }: {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] ?? null;
     setJsonFile(file);
-    // 自動從檔名提取標題
     if (file && !title) {
       const name = file.name.replace(/\.json$/i, '').replace(/_/g, ' ');
       setTitle(name);
@@ -3102,9 +3103,19 @@ function ImportJsonDialog({ open, onClose, smartBooks, onSuccess }: {
     setIsUploading(true);
     try {
       const buf = await jsonFile.arrayBuffer();
-      // 使用 TextDecoder 確保 UTF-8 編碼
       const jsonStr = new TextDecoder('utf-8').decode(buf);
       const jsonBase64 = btoa(unescape(encodeURIComponent(jsonStr)));
+      // 若有 PDF，轉為 base64
+      let pdfBase64: string | undefined;
+      let pdfFileName: string | undefined;
+      if (pdfFile) {
+        const pdfBuf = await pdfFile.arrayBuffer();
+        const bytes = new Uint8Array(pdfBuf);
+        let binary = '';
+        for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+        pdfBase64 = btoa(binary);
+        pdfFileName = pdfFile.name;
+      }
       importMutation.mutate({
         bookId: parseInt(bookId),
         jsonBase64,
@@ -3112,6 +3123,8 @@ function ImportJsonDialog({ open, onClose, smartBooks, onSuccess }: {
         titleOverride: title.trim() || undefined,
         year: year ? parseInt(year) : undefined,
         category: category.trim() || undefined,
+        pdfBase64,
+        pdfFileName,
       });
     } catch (e: any) {
       toast.error("轉換失敗：" + e.message);
@@ -3164,6 +3177,21 @@ function ImportJsonDialog({ open, onClose, smartBooks, onSuccess }: {
                 ))}
               </SelectContent>
             </Select>
+          </div>
+          <div>
+            <Label>PDF 檔案（可選，供學生對照閱讀）</Label>
+            <div className="mt-1">
+              <Button variant="outline" className="w-full" onClick={() => pdfRef.current?.click()}>
+                <FileText className="w-4 h-4 mr-2" />
+                {pdfFile ? pdfFile.name : "選擇 PDF 檔案（可選）"}
+              </Button>
+              <input ref={pdfRef} type="file" accept=".pdf" className="hidden" onChange={e => setPdfFile(e.target.files?.[0] ?? null)} />
+            </div>
+            {pdfFile && (
+              <p className="text-xs text-muted-foreground mt-1">
+                PDF 大小：{(pdfFile.size / 1024 / 1024).toFixed(2)} MB
+              </p>
+            )}
           </div>
           <div>
             <Label>分類（可選）</Label>

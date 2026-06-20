@@ -2620,6 +2620,8 @@ ${markdownText}`,
       titleOverride: z.string().optional(),
       year: z.number().optional(),
       category: z.string().optional(),
+      pdfBase64: z.string().optional(),   // PDF 檔案的 base64（可選）
+      pdfFileName: z.string().optional(), // PDF 檔案名
     }))
     .mutation(async ({ input, ctx }) => {
       const db2 = await getDb();
@@ -2650,13 +2652,29 @@ ${markdownText}`,
       const title = input.titleOverride || metadata.title || input.fileName.replace('.json', '');
       const totalPages = metadata.total_pdf_pages ?? pages.length;
 
-      // 建立解題書記錄（無 PDF，用 placeholder）
+      // 若有 PDF，先上傳到 S3
+      let pdfUrl = '';
+      let pdfKey = '';
+      if (input.pdfBase64 && input.pdfFileName) {
+        try {
+          const pdfBuffer = Buffer.from(input.pdfBase64, 'base64');
+          const safeName = input.pdfFileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+          pdfKey = `solve-books/${Date.now()}-${safeName}`;
+          const { url } = await storagePut(pdfKey, pdfBuffer, 'application/pdf');
+          pdfUrl = url;
+        } catch (e) {
+          console.error('[importFromJson] PDF 上傳失敗:', e);
+          // PDF 上傳失敗不阻斷匯入
+        }
+      }
+
+      // 建立解題書記錄
       const [result] = await db2.insert(smartSolveBooks).values({
         bookId: input.bookId,
         title,
         year: input.year,
-        pdfUrl: '',   // JSON 匯入無 PDF
-        pdfKey: '',
+        pdfUrl,
+        pdfKey,
         totalPages,
         bookType: 'by_session',
         processingStatus: 'extracting',
