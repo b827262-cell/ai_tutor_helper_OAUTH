@@ -7,6 +7,7 @@ interface ExternalAIButtonsProps {
   disabled?: boolean;
   layout?: 'grid' | 'row'; // grid=2欄, row=橫排
   size?: 'sm' | 'xs';
+  showAllDefault?: boolean; // 預設展開所有 AI
 }
 
 export const ExternalAIButtons: React.FC<ExternalAIButtonsProps> = ({
@@ -14,10 +15,11 @@ export const ExternalAIButtons: React.FC<ExternalAIButtonsProps> = ({
   disabled = false,
   layout = 'grid',
   size = 'xs',
+  showAllDefault = false,
 }) => {
   const [favorites, setFavorites] = useState<string[]>(() => getFavoriteAIs());
   const [showSettings, setShowSettings] = useState(false);
-  const [showAll, setShowAll] = useState(false);
+  const [showAll, setShowAll] = useState(showAllDefault);
 
   const handleToggleFavorite = useCallback((key: string) => {
     setFavorites(prev => {

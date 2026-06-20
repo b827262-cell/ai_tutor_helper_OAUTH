@@ -1371,7 +1371,7 @@ function QuestionCard({
               }}
             >📋 複製</button>
             <div className="flex-1">
-              <ExternalAIButtons prompt={aiPopupText} layout="row" size="xs" />
+              <ExternalAIButtons prompt={aiPopupText} layout="row" size="xs" showAllDefault={true} />
             </div>
           </div>
         </div>
