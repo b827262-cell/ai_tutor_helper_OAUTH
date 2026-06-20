@@ -3573,14 +3573,27 @@ export function PasteNoteTabPanel({
             {/* 大預覽區 */}
             {activeCard.content.trim() && (
               <div className="rounded-xl border border-border bg-muted/20 p-3">
-                <div className="text-[10px] text-muted-foreground mb-2 font-medium">📄 預覽</div>
+                <div className="flex items-center justify-between mb-2">
+                  <div className="text-[10px] text-muted-foreground font-medium">📄 預覽</div>
+                  <button
+                    className={`flex items-center gap-1 text-[10px] px-2.5 py-1 rounded-full font-medium transition-colors border ${
+                      activeCard.saved
+                        ? 'border-emerald-300 text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 cursor-default'
+                        : activeCard.saving
+                          ? 'border-border text-muted-foreground cursor-wait'
+                          : 'border-emerald-400 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/30'
+                    }`}
+                    disabled={activeCard.saved || activeCard.saving}
+                    onClick={() => handleSaveCard(activeCard)}
+                  >
+                    {activeCard.saved ? '✓ 已儲存到智能筆記' : activeCard.saving ? '儲存中...' : '💾 儲存到智能筆記'}
+                  </button>
+                </div>
                 <div className="text-sm leading-relaxed">
                   <MarkdownRenderer>{activeCard.content}</MarkdownRenderer>
                 </div>
               </div>
             )}
-
-            {/* 儲存按鈕移除：只在比較分析後才儲存 */}
           </div>
         )}
 

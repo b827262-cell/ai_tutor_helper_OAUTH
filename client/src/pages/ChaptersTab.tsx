@@ -207,6 +207,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [isOcrScreenshot, setIsOcrScreenshot] = useState(false); // 截圖模式（圖片已複製到剪貼簿）
   const [ocrScreenshotDataUrl, setOcrScreenshotDataUrl] = useState<string>(''); // 截圖 dataUrl
   const [lastOcrText, setLastOcrText] = useState<string>(''); // 上次截圖辨識的文字（跨對話框保留）
+  const [lastOcrScreenshotDataUrl, setLastOcrScreenshotDataUrl] = useState<string>(''); // 上次截圖的圖片（跨對話框保留）
   const [showOcrChoiceMenu, setShowOcrChoiceMenu] = useState(false); // 是否顯示「使用上次截圖 / 重新框選」提示框
   const ocrChoiceBtnRef = React.useRef<HTMLButtonElement | null>(null); // 截圖問 AI 按鈕的 ref（用於定位提示框）
   const pdfViewportCaptureFnRef = React.useRef<(() => string | null) | null>(null); // PdfViewer 暴露的整頁截圖函數
@@ -1906,13 +1907,23 @@ ${base}`;
                     className="flex items-center gap-2 text-xs px-3 py-2.5 rounded-lg hover:bg-orange-50 dark:hover:bg-orange-950/20 text-orange-700 font-medium text-left"
                     onClick={() => {
                       setShowOcrChoiceMenu(false);
-                      setEditedPageText(lastOcrText);
-                      setPageTextNextPageAdded(false);
-                      setShowPageTextDialog(true);
+                      if (lastOcrScreenshotDataUrl) {
+                        // 有上次截圖圖片：恢復截圖模式
+                        setOcrScreenshotDataUrl(lastOcrScreenshotDataUrl);
+                        setIsOcrScreenshot(true);
+                        setEditedPageText('');
+                        setPageTextNextPageAdded(false);
+                        setShowPageTextDialog(true);
+                      } else {
+                        // 只有文字：恢復文字模式
+                        setEditedPageText(lastOcrText);
+                        setPageTextNextPageAdded(false);
+                        setShowPageTextDialog(true);
+                      }
                     }}
                   >
                     <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                    使用上次截圖
+                    {lastOcrScreenshotDataUrl ? '📸 使用上次截圖' : '使用上次截圖'}
                   </button>
                   <button
                     className="flex items-center gap-2 text-xs px-3 py-2.5 rounded-lg hover:bg-muted text-foreground font-medium text-left"
@@ -2681,6 +2692,7 @@ ${base}`;
 
                 // 2. 開啟截圖模式的選 AI 介面（跳過 OCR）
                 setOcrScreenshotDataUrl(croppedDataUrl);
+                setLastOcrScreenshotDataUrl(croppedDataUrl); // 保存上次截圖
                 setIsOcrScreenshot(true);
                 setEditedPageText('');
                 setPageTextNextPageAdded(false);
