@@ -88,6 +88,7 @@ import {
   extractLocalChapters,
   extractLocalPages,
   extractPreparedChapterAids,
+  extractPreparedLessonPoints,
 } from "./AdminSmartBooksTypes";
 import type {
   NormalizedChapterImport,
@@ -104,12 +105,14 @@ export function ChapterJsonImportDialog({
   open: boolean;
   isPending: boolean;
   onClose: () => void;
-  onImport: (chapters: NormalizedChapterImport[], pages: NormalizedPageImport[], preparedChapterAids: PreparedChapterAidImport[], replaceExisting: boolean) => void | Promise<void>;
+  onImport: (chapters: NormalizedChapterImport[], pages: NormalizedPageImport[], preparedChapterAids: PreparedChapterAidImport[], replaceExisting: boolean, preparedLessonPoints: ReturnType<typeof extractPreparedLessonPoints>, replaceLessonPoints: boolean) => void | Promise<void>;
 }) {
   const [chapters, setChapters] = useState<NormalizedChapterImport[]>([]);
   const [pages, setPages] = useState<NormalizedPageImport[]>([]);
   const [preparedChapterAids, setPreparedChapterAids] = useState<PreparedChapterAidImport[]>([]);
+  const [preparedLessonPoints, setPreparedLessonPoints] = useState<ReturnType<typeof extractPreparedLessonPoints>>([]);
   const [replaceExisting, setReplaceExisting] = useState(true);
+  const [replaceLessonPoints, setReplaceLessonPoints] = useState(true);
   const [fileName, setFileName] = useState("");
 
   const handleFile = async (file?: File) => {
@@ -119,16 +122,20 @@ export function ChapterJsonImportDialog({
       const normalized = normalizeLocalChaptersDeep(extractLocalChapters(payload));
       const normalizedPages = normalizeLocalPages(extractLocalPages(payload));
       const prepared = extractPreparedChapterAids(payload);
-      if (normalized.length === 0 && normalizedPages.length === 0 && prepared.length === 0) throw new Error("JSON 裡沒有 chapters、pages 或 preparedChapterAids 陣列");
+      const lessonPts = extractPreparedLessonPoints(payload);
+      if (normalized.length === 0 && normalizedPages.length === 0 && prepared.length === 0 && lessonPts.length === 0) throw new Error("JSON 裡沒有 chapters、pages、preparedChapterAids 或 preparedLessonPoints 陣列");
       setChapters(normalized);
       setPages(normalizedPages);
       setPreparedChapterAids(prepared);
+      setPreparedLessonPoints(lessonPts);
       setFileName(file.name);
-      toast.success(`已讀取 ${normalized.length} 個主章節、${normalizedPages.length} 頁內容、${prepared.length} 章預生成內容`);
+      const totalLessonPts = lessonPts.reduce((sum, item) => sum + item.points.length, 0);
+      toast.success(`已讀取 ${normalized.length} 個主章節、${normalizedPages.length} 頁內容、${prepared.length} 章預生成內容${lessonPts.length > 0 ? `、${lessonPts.length} 節知識點（共 ${totalLessonPts} 題）` : ''}`);
     } catch (error) {
       setChapters([]);
       setPages([]);
       setPreparedChapterAids([]);
+      setPreparedLessonPoints([]);
       toast.error(error instanceof Error ? error.message : "JSON 格式無法解析");
     }
   };
@@ -136,6 +143,7 @@ export function ChapterJsonImportDialog({
   const totalItems = chapters.reduce((sum, chapter) => sum + 1 + (chapter.sections?.length || 0), 0);
   const mdPages = pages.filter(page => page.markdown).length;
   const textPages = pages.filter(page => page.text).length;
+  const totalLessonPoints = preparedLessonPoints.reduce((sum, item) => sum + item.points.length, 0);
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
@@ -156,6 +164,9 @@ export function ChapterJsonImportDialog({
               <div className="font-medium">{fileName}</div>
               <div className="mt-1 text-xs text-slate-500">
                 {chapters.length} 個主章節，合計 {totalItems} 個章節/小節；{pages.length} 頁內容（TXT {textPages} / MD {mdPages}）；{preparedChapterAids.length} 章預生成內容
+                {preparedLessonPoints.length > 0 && (
+                  <span className="ml-1 text-amber-600 font-medium">；{preparedLessonPoints.length} 節知識點（共 {totalLessonPoints} 題）</span>
+                )}
               </div>
             </div>
           )}
@@ -187,10 +198,16 @@ export function ChapterJsonImportDialog({
             <Checkbox checked={replaceExisting} onCheckedChange={(checked) => setReplaceExisting(checked === true)} />
             匯入前先清空此書目前章節
           </label>
+          {preparedLessonPoints.length > 0 && (
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={replaceLessonPoints} onCheckedChange={(checked) => setReplaceLessonPoints(checked === true)} />
+              匯入知識點前先清空此書現有知識點（取代模式）
+            </label>
+          )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={isPending}>取消</Button>
-          <Button onClick={() => void onImport(chapters, pages, preparedChapterAids, replaceExisting)} disabled={(chapters.length === 0 && pages.length === 0 && preparedChapterAids.length === 0) || isPending}>
+          <Button onClick={() => void onImport(chapters, pages, preparedChapterAids, replaceExisting, preparedLessonPoints, replaceLessonPoints)} disabled={(chapters.length === 0 && pages.length === 0 && preparedChapterAids.length === 0 && preparedLessonPoints.length === 0) || isPending}>
             {isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
             匯入
           </Button>
@@ -1055,7 +1072,9 @@ export function ChapterEditor({
     chaptersToImport: NormalizedChapterImport[],
     pagesToImport: NormalizedPageImport[],
     preparedChapterAids: PreparedChapterAidImport[],
-    replaceExisting: boolean
+    replaceExisting: boolean,
+    preparedLessonPoints: ReturnType<typeof extractPreparedLessonPoints> = [],
+    replaceLessonPoints: boolean = false
   ) => {
     if (pagesToImport.length <= LOCAL_IMPORT_PAGE_CHUNK_SIZE) {
       importLocalPackage.mutate({
@@ -1063,6 +1082,8 @@ export function ChapterEditor({
         chapters: chaptersToImport,
         pages: pagesToImport,
         preparedChapterAids,
+        preparedLessonPoints,
+        replaceLessonPoints,
         replaceExistingChapters: replaceExisting,
         replacePageCache: true,
       });
@@ -1073,12 +1094,15 @@ export function ChapterEditor({
       let importedChapters = 0;
       let importedPages = 0;
       let importedPreparedAids = 0;
-      if (chaptersToImport.length > 0 || preparedChapterAids.length > 0) {
+      let importedLessonPoints = 0;
+      if (chaptersToImport.length > 0 || preparedChapterAids.length > 0 || preparedLessonPoints.length > 0) {
         const result = await importLocalPackage.mutateAsync({
           bookId,
           chapters: chaptersToImport,
           pages: [],
           preparedChapterAids,
+          preparedLessonPoints,
+          replaceLessonPoints,
           replaceExistingChapters: replaceExisting,
           replacePageCache: true,
           suppressImportToast: true,
@@ -1086,6 +1110,7 @@ export function ChapterEditor({
         importedChapters += result.importedChapters;
         importedPages += result.importedPages;
         importedPreparedAids += result.importedPreparedAids ?? 0;
+        importedLessonPoints += result.importedLessonPoints ?? 0;
       }
 
       for (let index = 0; index < pagesToImport.length; index += LOCAL_IMPORT_PAGE_CHUNK_SIZE) {
@@ -1095,6 +1120,7 @@ export function ChapterEditor({
           chapters: [],
           pages: chunk,
           preparedChapterAids: [],
+          preparedLessonPoints: [],
           replaceExistingChapters: false,
           replacePageCache: index === 0,
           suppressImportToast: true,
@@ -1104,7 +1130,7 @@ export function ChapterEditor({
 
       utils.smartBookAdmin.getById.invalidate({ id: bookId });
       setShowChapterImportDialog(false);
-      toast.success(`匯入完成：${importedChapters} 個章節/小節、${importedPages} 頁原文、${importedPreparedAids} 章預生成內容`);
+      toast.success(`匯入完成：${importedChapters} 個章節/小節、${importedPages} 頁原文、${importedPreparedAids} 章預生成內容${importedLessonPoints > 0 ? `、${importedLessonPoints} 個知識點` : ''}`);
     } catch (error) {
       console.error(error);
     }

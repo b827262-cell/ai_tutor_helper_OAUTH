@@ -121,6 +121,29 @@ export function extractPreparedChapterAids(payload: unknown): PreparedChapterAid
   return Array.isArray(found) ? found as PreparedChapterAidImport[] : [];
 }
 
+/** 從 JSON payload 中提取 preparedLessonPoints 陣列 */
+export function extractPreparedLessonPoints(payload: unknown): Array<{
+  chapterNumber?: number;
+  title?: string;
+  startPage?: number;
+  points: Array<{
+    explanation: string;
+    question: string;
+    options: string[];
+    correctIndex: number;
+    hint?: string | null;
+    needsImage?: boolean;
+    imageUrl?: string | null;
+    imageHint?: string | null;
+    sourcePage?: number | null;
+  }>;
+}> {
+  if (!payload || typeof payload !== "object") return [];
+  const source = payload as Record<string, unknown>;
+  const found = source.preparedLessonPoints ?? source.prepared_lesson_points ?? source.lessonPoints;
+  return Array.isArray(found) ? found as any[] : [];
+}
+
 export function normalizeLocalChapters(chapters: LocalChapterImport[]): NormalizedChapterImport[] {
   return chapters.map((chapter, index) => {
     const title = String(chapter.title ?? chapter.name ?? chapter.chapterTitle ?? "").trim();

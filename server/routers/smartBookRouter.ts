@@ -2505,6 +2505,23 @@ export const smartBookAdminRouter = router({
       model: z.string().optional(),
       generatedAt: z.number().optional(),
     })).optional().default([]),
+    preparedLessonPoints: z.array(z.object({
+      chapterNumber: z.number().optional(),
+      title: z.string().optional(),
+      startPage: z.number().optional(),
+      points: z.array(z.object({
+        explanation: z.string(),
+        question: z.string(),
+        options: z.array(z.string()).min(2),
+        correctIndex: z.number(),
+        hint: z.string().optional().nullable(),
+        needsImage: z.boolean().optional().default(false),
+        imageUrl: z.string().optional().nullable(),
+        imageHint: z.string().optional().nullable(),
+        sourcePage: z.number().optional().nullable(),
+      })),
+    })).optional().default([]),
+    replaceLessonPoints: z.boolean().optional().default(false),
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -2514,8 +2531,8 @@ export const smartBookAdminRouter = router({
       .where(eq(smartBooks.id, input.bookId))
       .limit(1);
     if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "找不到智能書本" });
-    if (input.chapters.length === 0 && input.pages.length === 0 && input.preparedChapterAids.length === 0) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "JSON 需包含 chapters、pages 或 preparedChapterAids" });
+    if (input.chapters.length === 0 && input.pages.length === 0 && input.preparedChapterAids.length === 0 && input.preparedLessonPoints.length === 0) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "JSON 需包含 chapters、pages、preparedChapterAids 或 preparedLessonPoints" });
     }
 
     let importedChapters = 0;
@@ -2725,12 +2742,93 @@ export const smartBookAdminRouter = router({
       }).where(eq(smartBooks.id, input.bookId));
     }
 
+    // 處理 preparedLessonPoints（知識點匯入）
+    let importedLessonPoints = 0;
+    const lessonPointsNotFound: string[] = [];
+    if (input.preparedLessonPoints.length > 0) {
+      // 取得書本所有章節，建立 startPage / title 索引
+      const allChapters = await db2.select({
+        id: smartBookChapters.id,
+        chapterNumber: smartBookChapters.chapterNumber,
+        title: smartBookChapters.title,
+        startPage: smartBookChapters.startPage,
+        parentChapterId: smartBookChapters.parentChapterId,
+      }).from(smartBookChapters).where(eq(smartBookChapters.bookId, input.bookId));
+
+      // 建立 startPage 索引（同 startPage 優先選子節）
+      const byStartPage = new Map<number, typeof allChapters[0]>();
+      for (const ch of allChapters) {
+        if (ch.startPage == null) continue;
+        const existing = byStartPage.get(ch.startPage);
+        if (!existing) {
+          byStartPage.set(ch.startPage, ch);
+        } else if (ch.parentChapterId !== null && existing.parentChapterId === null) {
+          byStartPage.set(ch.startPage, ch);
+        }
+      }
+      const byTitle = new Map(allChapters.map(ch => [(ch.title || '').trim(), ch]));
+      const byTitleNormalized = new Map(
+        allChapters.map(ch => [
+          (ch.title || '').trim().replace(/^第[零一二三四五六七八九十百千\d]+[章節篇]\s*/, '').trim(),
+          ch
+        ])
+      );
+
+      const nowUtc = new Date().toISOString().slice(0, 19).replace('T', ' ');
+
+      for (const item of input.preparedLessonPoints) {
+        const normalizedTitle = (item.title || '').trim().replace(/^第[零一二三四五六七八九十百千\d]+[章節篇]\s*/, '').trim();
+        const matched = (item.startPage ? byStartPage.get(item.startPage) : undefined)
+          ?? (item.title ? byTitle.get(item.title.trim()) : undefined)
+          ?? (normalizedTitle ? byTitleNormalized.get(normalizedTitle) : undefined);
+
+        if (!matched) {
+          lessonPointsNotFound.push(item.title ?? `chapterNumber=${item.chapterNumber}`);
+          continue;
+        }
+
+        // 若 replaceLessonPoints，先刪除該章節知識點
+        if (input.replaceLessonPoints) {
+          await db2.delete(lessonPoints).where(
+            and(eq(lessonPoints.bookId, input.bookId), eq(lessonPoints.chapterId, matched.id))
+          );
+        }
+
+        // 取得現有最大 sortOrder
+        const existingPts = await db2.select({ sortOrder: lessonPoints.sortOrder })
+          .from(lessonPoints)
+          .where(eq(lessonPoints.chapterId, matched.id))
+          .orderBy(asc(lessonPoints.sortOrder));
+        const maxSort = existingPts.length > 0 ? Math.max(...existingPts.map(p => p.sortOrder)) + 1 : 0;
+
+        for (let i = 0; i < item.points.length; i++) {
+          const p = item.points[i];
+          await db2.insert(lessonPoints).values({
+            bookId: input.bookId,
+            chapterId: matched.id,
+            sortOrder: maxSort + i,
+            explanation: p.explanation,
+            question: p.question,
+            options: JSON.stringify(p.options),
+            correctIndex: p.correctIndex,
+            hint: p.hint ?? null,
+            imageUrl: p.imageUrl ?? null,
+            imageHint: p.imageHint ?? null,
+            needsImage: p.needsImage ? 1 : 0,
+            sourcePage: p.sourcePage ?? null,
+            isPublished: 0,
+          });
+          importedLessonPoints++;
+        }
+      }
+    }
+
     await db2.update(smartBooks).set({
       processingStatus: "ready",
-      processingStep: `已匯入本地套件：${importedChapters} 個章節/小節，${importedPages} 頁原文`,
+      processingStep: `已匯入本地套件：${importedChapters} 個章節/小節，${importedPages} 頁原文${importedLessonPoints > 0 ? `，${importedLessonPoints} 個知識點` : ''}`,
     }).where(eq(smartBooks.id, input.bookId));
 
-    return { success: true, importedChapters, importedPages, importedPreparedAids: importedPreparedAidCaches };
+    return { success: true, importedChapters, importedPages, importedPreparedAids: importedPreparedAidCaches, importedLessonPoints, lessonPointsNotFound };
   }),
 
   /** 刪除章節 */
