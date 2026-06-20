@@ -204,6 +204,8 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   // OCR 截圖框選模式
   const [isOcrMode, setIsOcrMode] = useState(false); // 是否進入 OCR 框選截圖模式
   const [isOcrLoading, setIsOcrLoading] = useState(false); // OCR 辨識中
+  const [isOcrScreenshot, setIsOcrScreenshot] = useState(false); // 截圖模式（圖片已複製到剪貼簿）
+  const [ocrScreenshotDataUrl, setOcrScreenshotDataUrl] = useState<string>(''); // 截圖 dataUrl
   const [lastOcrText, setLastOcrText] = useState<string>(''); // 上次截圖辨識的文字（跨對話框保留）
   const [showOcrChoiceMenu, setShowOcrChoiceMenu] = useState(false); // 是否顯示「使用上次截圖 / 重新框選」提示框
   const ocrChoiceBtnRef = React.useRef<HTMLButtonElement | null>(null); // 截圖問 AI 按鈕的 ref（用於定位提示框）
@@ -2662,33 +2664,32 @@ ${base}`;
                 const croppedDataUrl = cropCanvas.toDataURL('image/png');
 
                 // 1. 嘗試複製圖片到剪貼簿（方便貼到外部 AI）
+                let clipboardCopied = false;
                 try {
-                  cropCanvas.toBlob(async (blob) => {
-                    if (blob && navigator.clipboard?.write) {
-                      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-                      toast.success('截圖已複製到剪貼簿，可直接貼到外部 AI ✂️');
-                    }
-                  }, 'image/png');
-                } catch {
-                  // 剪貼簿複製失敗（部分瀏覽器限制），靜默忽略
+                  await new Promise<void>((resolve) => {
+                    cropCanvas.toBlob(async (blob) => {
+                      if (blob && navigator.clipboard?.write) {
+                        try {
+                          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                          clipboardCopied = true;
+                        } catch { /* 静默失敗 */ }
+                      }
+                      resolve();
+                    }, 'image/png');
+                  });
+                } catch { /* 静默失敗 */ }
+
+                // 2. 開啟截圖模式的選 AI 介面（跳過 OCR）
+                setOcrScreenshotDataUrl(croppedDataUrl);
+                setIsOcrScreenshot(true);
+                setEditedPageText('');
+                setPageTextNextPageAdded(false);
+                setShowPageTextDialog(true);
+                if (clipboardCopied) {
+                  toast.success('截圖已複製到剪貼簿 ✂️，選擇 AI 後直接貼上圖片提問！', { duration: 3000 });
+                } else {
+                  toast.success('截圖完成！選擇 AI 後手動貼上圖片提問', { duration: 3000 });
                 }
-
-                // 2. 把圖片加到 AI 問答附件，並自動切換到 AI 問答面板
-                setSplitPendingImages(prev => prev.length < 2 ? [...prev, croppedDataUrl] : prev);
-                setShowChat(true);
-                setRightPanelMode('chat');
-
-                // 3. 自動發問：請 AI 先辨識圖片文字再回答答案
-                const autoQuestion = '請先辨識圖片中的題目文字（包含選項），然後解析並告知正確答案與原因。';
-                isAskingRef.current = true;
-                setChatMessages(prev => [...prev,
-                  { role: 'user', content: autoQuestion, imageUrls: [croppedDataUrl], createdAt: Date.now() },
-                  { role: 'assistant', content: '__loading__', createdAt: Date.now() }
-                ]);
-                setIsAsking(true);
-                setSplitPendingImages([]);
-                const history = chatMessages.filter(m => m.content !== '__loading__').slice(-6).map(m => ({ role: m.role, content: m.content }));
-                splitAskMutation.mutate({ bookId, question: autoQuestion, sessionId: chatSessionId, history, chapterId: selectedChapterId, imageUrls: [croppedDataUrl], currentPage });
               } catch { toast.error('截圖處理失敗'); }
             }}
             onCancel={() => setIsOcrMode(false)}
@@ -4193,12 +4194,12 @@ ${base}`;
             {/* 標題列 */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">
               <div className="flex items-center gap-2">
-                <svg className="w-4 h-4 text-violet-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-                <span className="font-medium text-sm">{isOcrLoading ? '截圖 OCR 辨識' : `第 ${currentPage} 頁文字擷取`}</span>
+                <svg className="w-4 h-4 text-violet-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={isOcrScreenshot ? "M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z M15 13a3 3 0 11-6 0 3 3 0 016 0z" : "M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"} /></svg>
+                <span className="font-medium text-sm">{isOcrScreenshot ? '截圖問 AI' : isOcrLoading ? 'OCR 截圖辨識' : `第 ${currentPage} 頁文字擷取`}</span>
                 {(isFetchingPageText || isOcrLoading) && <span className="text-xs text-muted-foreground animate-pulse">{isOcrLoading ? 'AI 辨識中...' : '擷取中...'}</span>}
               </div>
               <div className="flex items-center gap-2">
-                <button
+                {!isOcrScreenshot && <button
                   className="text-xs px-3 py-1.5 rounded-lg bg-violet-500 text-white hover:bg-violet-600 font-medium flex items-center gap-1"
                   onClick={() => {
                     const prevText = editedPageText; // 保留原本文字
@@ -4220,8 +4221,8 @@ ${base}`;
                 >
                   <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
                   重新擷取
-                </button>
-                <button className="text-muted-foreground hover:text-foreground" onClick={() => { if (editedPageText) setLastOcrText(editedPageText); setShowPageTextDialog(false); }}>
+                </button>}
+                <button className="text-muted-foreground hover:text-foreground" onClick={() => { if (editedPageText) setLastOcrText(editedPageText); setShowPageTextDialog(false); setIsOcrScreenshot(false); setOcrScreenshotDataUrl(''); }}>
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
               </div>
@@ -4229,28 +4230,36 @@ ${base}`;
 
             {/* 可編輯文字區 */}
             <div className="flex-1 overflow-hidden p-4">
-              {(isFetchingPageText || isOcrLoading) ? (
+              {isOcrScreenshot ? (
+                <div className="flex flex-col items-center gap-3">
+                  <img src={ocrScreenshotDataUrl} alt="截圖預覽" className="max-w-full max-h-48 rounded-lg border border-border object-contain" />
+                  <p className="text-xs text-muted-foreground text-center">
+                    📸 圖片已複製到剪貼簿，選擇外部 AI 後直接貼上圖片提問！<br/>
+                    <span className="text-[10px]">（iOS 需先選 AI 開啟後，在輸入框長按貼上）</span>
+                  </p>
+                </div>
+              ) : (isFetchingPageText || isOcrLoading) ? (
                 <div className="flex items-center justify-center h-40 text-muted-foreground text-sm">
                   <svg className="w-5 h-5 animate-spin mr-2" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
                   {isOcrLoading ? 'AI 正在辨識截圖文字...' : '正在擷取文字...'}
                 </div>
-              ) : !editedPageText ? (
+              ) : !editedPageText && !isOcrScreenshot ? (
                 <div className="flex flex-col items-center justify-center h-40 text-muted-foreground text-sm gap-3">
                   <svg className="w-10 h-10 opacity-20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                   <p className="text-center">請點選右上角「<span className="text-violet-600 font-medium">重新擷取</span>」來取得本頁文字內容</p>
                 </div>
-              ) : (
+              ) : !isOcrScreenshot ? (
                 <textarea
                   className="w-full h-64 text-sm p-3 rounded-lg border border-border bg-muted/30 resize-none focus:outline-none focus:ring-2 focus:ring-violet-400/50 font-mono leading-relaxed"
                   value={editedPageText}
                   onChange={e => setEditedPageText(e.target.value)}
                   placeholder="文字擷取後會顯示在這裡，可以編輯或刪除不需要的部分..."
                 />
-              )}
+              ) : null}
             </div>
 
             {/* 加入下一頁按鈕 */}
-            <div className="px-4 pb-2 flex-shrink-0">
+            {!isOcrScreenshot && <div className="px-4 pb-2 flex-shrink-0">
               <button
                 className={`text-xs px-3 py-1.5 rounded-lg font-medium flex items-center gap-1 transition-colors ${
                   pageTextNextPageAdded || isFetchingNextPage
@@ -4285,7 +4294,7 @@ ${base}`;
                   <><svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>加入下一頁（第 {currentPage + 1} 頁）</>
                 )}
               </button>
-            </div>
+            </div>}
 
             {/* AI 按鈕列 */}
             <div className="px-4 pb-4 flex-shrink-0">
@@ -4296,6 +4305,15 @@ ${base}`;
                     key={ai.key}
                     className={`flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium text-white ${ai.color} ${ai.hoverColor} transition-colors`}
                     onClick={async () => {
+                      if (isOcrScreenshot) {
+                        // 截圖模式：直接開啟外部 AI（圖片已在剪貼簿）
+                        toast.success(`開啟 ${ai.label}，在輸入框貼上圖片提問！`, { duration: 2500 });
+                        setTimeout(() => { window.open(ai.url(''), '_blank'); }, 300);
+                        setShowPageTextDialog(false);
+                        setIsOcrScreenshot(false);
+                        setOcrScreenshotDataUrl('');
+                        return;
+                      }
                       const text = editedPageText.trim();
                       if (!text) { toast.error('沒有文字可複製'); return; }
                       try {
@@ -4316,7 +4334,7 @@ ${base}`;
                   </button>
                 ))}
               </div>
-              <p className="text-[10px] text-muted-foreground mt-2">ℹ️ 文字已複製到剪貼簿，在 AI 話框直接貼上（Ctrl+V / 長按貼上）即可。</p>
+              <p className="text-[10px] text-muted-foreground mt-2">{isOcrScreenshot ? '📸 圖片已複製到剪貼簿，選擇 AI 後在輸入框長按貼上圖片即可。' : 'ℹ️ 文字已複製到剪貼簿，在 AI 話框直接貼上（Ctrl+V / 長按貼上）即可。'}</p>
             </div>
           </div>
         </div>
