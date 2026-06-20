@@ -967,7 +967,11 @@ function QuestionCard({
         const aiLabel = EXTERNAL_AIS.find(a => a.key === c.aiKey)?.label ?? c.aiKey;
         return `《${aiLabel}》\n${c.content.trim()}`;
       }).join('\n\n---\n\n');
-      const result = await compareAiMutation.mutateAsync({ answers: prompt, questionText: question.questionText?.slice(0, 500) ?? undefined });
+      const result = await compareAiMutation.mutateAsync({
+        answers: prompt,
+        questionText: question.questionText?.slice(0, 500) ?? undefined,
+        standardAnswer: question.correctAnswer ?? undefined,
+      });
       setPnCompareResult(result);
     } catch { setPnCompareResult('比較分析失敗，請稍後再試。'); }
     finally { setPnCompareLoading(false); }
