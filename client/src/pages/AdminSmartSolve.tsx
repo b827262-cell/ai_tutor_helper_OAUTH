@@ -201,6 +201,7 @@ export default function AdminSmartSolve() {
   const [selectedBookId, setSelectedBookId] = useState<number | null>(null);
   const [selectedSessionId, setSelectedSessionId] = useState<number | null>(null);
   const [showUploadDialog, setShowUploadDialog] = useState(false);
+  const [showImportJsonDialog, setShowImportJsonDialog] = useState(false);
   const [showAddSessionDialog, setShowAddSessionDialog] = useState(false);
   const [showAddQuestionDialog, setShowAddQuestionDialog] = useState(false);
   const [showJsonImportDialog, setShowJsonImportDialog] = useState(false);
@@ -1429,10 +1430,16 @@ export default function AdminSmartSolve() {
                   <h1 className="text-2xl font-bold">智能題庫管理</h1>
                   <p className="text-sm text-muted-foreground mt-1">上傳解題書 PDF，AI 自動偵測場次並拆解題目</p>
                 </div>
-                <Button onClick={() => setShowUploadDialog(true)}>
-                  <Upload className="w-4 h-4 mr-2" />
-                  上傳解題書
-                </Button>
+                <div className="flex gap-2">
+                  <Button variant="outline" onClick={() => setShowImportJsonDialog(true)}>
+                    <FileJson className="w-4 h-4 mr-2" />
+                    匯入 JSON
+                  </Button>
+                  <Button onClick={() => setShowUploadDialog(true)}>
+                    <Upload className="w-4 h-4 mr-2" />
+                    上傳解題書
+                  </Button>
+                </div>
               </div>
 
               {booksLoading ? (
@@ -2088,6 +2095,13 @@ export default function AdminSmartSolve() {
         onClose={() => setShowUploadDialog(false)}
         smartBooks={smartBooks ?? []}
         onSuccess={() => { setShowUploadDialog(false); refetchBooks(); toast.success("解題書已上傳"); }}
+      />
+      {/* ===== 匯入 JSON Dialog ===== */}
+      <ImportJsonDialog
+        open={showImportJsonDialog}
+        onClose={() => setShowImportJsonDialog(false)}
+        smartBooks={smartBooks ?? []}
+        onSuccess={() => { setShowImportJsonDialog(false); refetchBooks(); toast.success("JSON 匯入成功！正在背景解析題目..."); }}
       />
 
       {/* ===== 新增場次 Dialog ===== */}
@@ -3041,6 +3055,125 @@ function UploadDialog({ open, onClose, smartBooks, onSuccess }: {
           <Button variant="outline" onClick={onClose}>取消</Button>
           <Button onClick={handleSubmit} disabled={isUploading || upload.isPending}>
             {(isUploading || upload.isPending) ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />上傳中...</> : "上傳"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ===== 匯入 JSON Dialog =====
+function ImportJsonDialog({ open, onClose, smartBooks, onSuccess }: {
+  open: boolean;
+  onClose: () => void;
+  smartBooks: Array<{ id: number; title: string; author: string | null }>;
+  onSuccess: () => void;
+}) {
+  const [title, setTitle] = useState("");
+  const [year, setYear] = useState("");
+  const [bookId, setBookId] = useState("");
+  const [category, setCategory] = useState("");
+  const [jsonFile, setJsonFile] = useState<File | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const importMutation = trpc.smartSolveAdmin.importFromJson.useMutation({
+    onSuccess: () => {
+      onSuccess();
+      setTitle(""); setYear(""); setBookId(""); setCategory(""); setJsonFile(null);
+      setIsUploading(false);
+    },
+    onError: (e) => { toast.error(e.message); setIsUploading(false); },
+  });
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] ?? null;
+    setJsonFile(file);
+    // 自動從檔名提取標題
+    if (file && !title) {
+      const name = file.name.replace(/\.json$/i, '').replace(/_/g, ' ');
+      setTitle(name);
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (!bookId) return toast.error("請選擇關聯教科書");
+    if (!jsonFile) return toast.error("請選擇 JSON 檔案");
+    setIsUploading(true);
+    try {
+      const buf = await jsonFile.arrayBuffer();
+      // 使用 TextDecoder 確保 UTF-8 編碼
+      const jsonStr = new TextDecoder('utf-8').decode(buf);
+      const jsonBase64 = btoa(unescape(encodeURIComponent(jsonStr)));
+      importMutation.mutate({
+        bookId: parseInt(bookId),
+        jsonBase64,
+        fileName: jsonFile.name,
+        titleOverride: title.trim() || undefined,
+        year: year ? parseInt(year) : undefined,
+        category: category.trim() || undefined,
+      });
+    } catch (e: any) {
+      toast.error("轉換失敗：" + e.message);
+      setIsUploading(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>匯入 JSON 解題書</DialogTitle>
+          <DialogDescription className="text-xs text-muted-foreground">
+            支援 ibrain.smart_book.local_package.v1 格式，直接匯入場次與題目，不需要 AI 拆 PDF
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <div>
+            <Label>JSON 檔案 *</Label>
+            <div className="mt-1">
+              <Button variant="outline" className="w-full" onClick={() => fileRef.current?.click()}>
+                <FileJson className="w-4 h-4 mr-2" />
+                {jsonFile ? jsonFile.name : "選擇 JSON 檔案"}
+              </Button>
+              <input ref={fileRef} type="file" accept=".json" className="hidden" onChange={handleFileChange} />
+            </div>
+            {jsonFile && (
+              <p className="text-xs text-muted-foreground mt-1">
+                檔案大小：{(jsonFile.size / 1024 / 1024).toFixed(2)} MB
+              </p>
+            )}
+          </div>
+          <div>
+            <Label>解題書名稱（留空則使用 JSON 內的標題）</Label>
+            <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="如：114年公務員考試解題全攻略" className="mt-1" />
+          </div>
+          <div>
+            <Label>年份</Label>
+            <Input value={year} onChange={e => setYear(e.target.value)} placeholder="如：114" type="number" className="mt-1" />
+          </div>
+          <div>
+            <Label>關聯教科書 *</Label>
+            <Select value={bookId} onValueChange={setBookId}>
+              <SelectTrigger className="mt-1">
+                <SelectValue placeholder="選擇關聯的教科書" />
+              </SelectTrigger>
+              <SelectContent>
+                {smartBooks.map(b => (
+                  <SelectItem key={b.id} value={String(b.id)}>{b.title}{b.author ? ` (${b.author})` : ""}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label>分類（可選）</Label>
+            <Input value={category} onChange={e => setCategory(e.target.value)} placeholder="如：中會、刑法" className="mt-1" />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>取消</Button>
+          <Button onClick={handleSubmit} disabled={isUploading || importMutation.isPending}>
+            {(isUploading || importMutation.isPending) ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />匯入中...</> : "開始匯入"}
           </Button>
         </DialogFooter>
       </DialogContent>

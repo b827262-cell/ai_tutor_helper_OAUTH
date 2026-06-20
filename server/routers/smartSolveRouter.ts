@@ -2608,6 +2608,142 @@ ${markdownText}`,
         if (tmpPath) { try { fs.unlinkSync(tmpPath); } catch {} }
       }
     }),
+  /** 從 JSON 套件直接匯入解題書（ibrain.smart_book.local_package.v1 格式）
+   * 不需要 AI 拆 PDF，節省大量成本
+   */
+  importFromJson: adminProcedure
+    .input(z.object({
+      bookId: z.number(),          // 關聯的教科書 ID
+      jsonBase64: z.string(),      // JSON 檔案的 base64 內容
+      fileName: z.string(),
+      // 可覆寫 metadata 的標題（若未填則使用 JSON 內的 title）
+      titleOverride: z.string().optional(),
+      year: z.number().optional(),
+      category: z.string().optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      // 確認教科書存在
+      const [smartBook] = await db2.select({ id: smartBooks.id }).from(smartBooks).where(eq(smartBooks.id, input.bookId));
+      if (!smartBook) throw new TRPCError({ code: "NOT_FOUND", message: "關聯教科書不存在" });
+
+      // 解析 JSON
+      let pkg: any;
+      try {
+        const jsonStr = Buffer.from(input.jsonBase64, 'base64').toString('utf-8');
+        pkg = JSON.parse(jsonStr);
+      } catch {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "JSON 格式錯誤，無法解析" });
+      }
+
+      // 驗證 schema
+      if (pkg.schema !== 'ibrain.smart_book.local_package.v1') {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `不支援的 schema 格式: ${pkg.schema}，需要 ibrain.smart_book.local_package.v1` });
+      }
+
+      const metadata = pkg.metadata ?? {};
+      const chapters: any[] = pkg.chapters ?? [];
+      const pages: any[] = pkg.pages ?? [];
+
+      const title = input.titleOverride || metadata.title || input.fileName.replace('.json', '');
+      const totalPages = metadata.total_pdf_pages ?? pages.length;
+
+      // 建立解題書記錄（無 PDF，用 placeholder）
+      const [result] = await db2.insert(smartSolveBooks).values({
+        bookId: input.bookId,
+        title,
+        year: input.year,
+        pdfUrl: '',   // JSON 匯入無 PDF
+        pdfKey: '',
+        totalPages,
+        bookType: 'by_session',
+        processingStatus: 'extracting',
+        processingStep: '正在從 JSON 匯入題目...',
+        category: input.category,
+        createdBy: ctx.user.id,
+      });
+      const solveBookId = (result as any).insertId;
+
+      // 背景執行匯入邏輯
+      setImmediate(async () => {
+        try {
+          let totalImported = 0;
+
+          // 建立頁碼對映： page -> markdown
+          const pageMarkdownMap = new Map<number, string>();
+          for (const p of pages) {
+            if (p.page && p.markdown) {
+              pageMarkdownMap.set(p.page, p.markdown);
+            }
+          }
+
+          // 建立各場次（chapters）
+          for (let ci = 0; ci < chapters.length; ci++) {
+            const ch = chapters[ci];
+            const sessionTitle = ch.title || `場次 ${ci + 1}`;
+            const startPage = ch.startPage ?? 1;
+            const endPage = ch.endPage ?? startPage;
+
+            // 插入場次
+            const [sessionResult] = await db2.insert(smartSolveSessions).values({
+              solveBookId,
+              bookId: input.bookId,
+              title: sessionTitle,
+              startPage,
+              endPage,
+              sortOrder: ch.sortOrder ?? ci,
+              source: 'manual',
+              questionTypeHint: 'auto',
+              hasAnswer: 1,
+              hasExplanation: 1,
+              sourceCategory: 'national_exam',
+            });
+            const sessionId = (sessionResult as any).insertId;
+
+            // 從對應頁碼的 markdown 解析題目
+            const questions = parseQuestionsFromPages(pageMarkdownMap, startPage, endPage);
+
+            // 插入題目
+            for (let qi = 0; qi < questions.length; qi++) {
+              const q = questions[qi];
+              await db2.insert(smartSolveQuestions).values({
+                sessionId,
+                bookId: input.bookId,
+                questionNumber: qi + 1,
+                questionType: q.optionA ? 'multiple_choice' : 'essay',
+                questionText: q.questionText,
+                optionA: q.optionA || null,
+                optionB: q.optionB || null,
+                optionC: q.optionC || null,
+                optionD: q.optionD || null,
+                correctAnswer: q.correctAnswer || null,
+                explanation: q.explanation || null,
+                pdfPage: q.pdfPage || null,
+                sortOrder: qi,
+              });
+              totalImported++;
+            }
+          }
+
+          // 更新狀態為完成
+          await db2.update(smartSolveBooks).set({
+            processingStatus: 'ready',
+            processingStep: `匯入完成！共 ${chapters.length} 個場次、${totalImported} 題`,
+          }).where(eq(smartSolveBooks.id, solveBookId));
+
+        } catch (err) {
+          console.error('[importFromJson] 錯誤:', err);
+          await db2.update(smartSolveBooks).set({
+            processingStatus: 'failed',
+            processingStep: `匯入失敗: ${(err as Error).message}`,
+          }).where(eq(smartSolveBooks.id, solveBookId));
+        }
+      });
+
+      return { success: true, solveBookId };
+    }),
 });
 // ===== 學生端 Router =====
 export const smartSolveStudentRouter = router({
@@ -3945,4 +4081,170 @@ ${input.pageContent.slice(0, 1500)}` : ''}
         return { examPoints: [] };
       }
     }),
+
 });
+
+// ============================================================
+// 解析 Markdown 題目輔助函數
+// ============================================================
+
+interface ParsedQuestion {
+  questionText: string;
+  optionA?: string;
+  optionB?: string;
+  optionC?: string;
+  optionD?: string;
+  correctAnswer?: string;  // A/B/C/D
+  explanation?: string;
+  pdfPage?: number;
+}
+
+/**
+ * 從多頁 Markdown 內容解析題目
+ * 格式：
+ * 1. 題目文字 (A)
+ * (A) 選項一
+ * (B) 選項二
+ * (C) 選項三
+ * (D) 選項四。
+ * * 解析說明
+ */
+function parseQuestionsFromPages(
+  pageMarkdownMap: Map<number, string>,
+  startPage: number,
+  endPage: number
+): ParsedQuestion[] {
+  // 合併所有頁的 markdown
+  let combinedText = '';
+  let currentPdfPage = startPage;
+  for (let p = startPage; p <= endPage; p++) {
+    const md = pageMarkdownMap.get(p);
+    if (md) {
+      combinedText += `\n<!-- PAGE:${p} -->\n` + md;
+    }
+  }
+
+  return parseQuestionsFromMarkdown(combinedText, startPage);
+}
+
+/**
+ * 解析 Markdown 內容中的題目
+ */
+function parseQuestionsFromMarkdown(text: string, defaultPage: number): ParsedQuestion[] {
+  const questions: ParsedQuestion[] = [];
+
+  // 先建立頁碼對映（<!-- PAGE:N --> 標記）
+  const pageMarkers: Array<{ pos: number; page: number }> = [];
+  const pageMarkerRegex = /<!-- PAGE:(\d+) -->/g;
+  let pm: RegExpExecArray | null;
+  while ((pm = pageMarkerRegex.exec(text)) !== null) {
+    pageMarkers.push({ pos: pm.index, page: parseInt(pm[1]) });
+  }
+
+  function getPageAtPos(pos: number): number {
+    let page = defaultPage;
+    for (const marker of pageMarkers) {
+      if (marker.pos <= pos) page = marker.page;
+      else break;
+    }
+    return page;
+  }
+
+  // 匹配題目開頭：數字. 或 數字。
+  // 格式：^\d+[.。]\s+題目內容
+  const questionStartRegex = /^(\d+)[.。]　?\s+(.+)/;
+  // 選項格式：(A) 或 A. 或 （A）
+  const optionRegex = /^[(（]([ABCDE])[)）]　?\s*(.+)/;
+  // 答案格式：在題目結尾有 (A) 或 （A）
+  const answerInTitleRegex = /[(（]([ABCDE])[)）]\s*$/;
+  // 解析格式：* 或 • 開頭
+  const explanationRegex = /^[*•●]\s*(.+)/;
+
+  const lines = text.split('\n');
+  let currentQuestion: ParsedQuestion | null = null;
+  let currentSection: 'question' | 'options' | 'explanation' = 'question';
+  let questionStartPos = 0;
+  let charPos = 0;
+
+  const flushQuestion = () => {
+    if (currentQuestion && currentQuestion.questionText.trim()) {
+      // 清理題目文字（移除末尾答案標記）
+      currentQuestion.questionText = currentQuestion.questionText
+        .replace(/\s*[(（][ABCDE][)）]\s*$/, '')
+        .trim();
+      if (currentQuestion.questionText) {
+        questions.push(currentQuestion);
+      }
+    }
+  };
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    charPos += line.length + 1;
+
+    // 跳過空行和頁碼標記
+    if (!trimmed || trimmed.startsWith('<!-- PAGE:') || trimmed.startsWith('# Page')) {
+      continue;
+    }
+
+    // 匹配題目開頭
+    const qMatch = questionStartRegex.exec(trimmed);
+    if (qMatch) {
+      flushQuestion();
+      const qNum = parseInt(qMatch[1]);
+      const qText = qMatch[2];
+      const pdfPage = getPageAtPos(charPos - line.length - 1);
+
+      // 從題目文字中提取答案
+      const ansMatch = answerInTitleRegex.exec(qText);
+      const correctAnswer = ansMatch ? ansMatch[1] : undefined;
+
+      currentQuestion = {
+        questionText: qText.replace(/\s*[(（][ABCDE][)）]\s*$/, '').trim(),
+        correctAnswer,
+        pdfPage,
+      };
+      currentSection = 'options';
+      questionStartPos = charPos;
+      continue;
+    }
+
+    if (!currentQuestion) continue;
+
+    // 匹配選項
+    const optMatch = optionRegex.exec(trimmed);
+    if (optMatch) {
+      const letter = optMatch[1].toUpperCase();
+      const optText = optMatch[2].trim();
+      if (letter === 'A') currentQuestion.optionA = optText;
+      else if (letter === 'B') currentQuestion.optionB = optText;
+      else if (letter === 'C') currentQuestion.optionC = optText;
+      else if (letter === 'D') currentQuestion.optionD = optText;
+      currentSection = 'options';
+      continue;
+    }
+
+    // 匹配解析
+    const expMatch = explanationRegex.exec(trimmed);
+    if (expMatch) {
+      const expText = expMatch[1].trim();
+      if (currentQuestion.explanation) {
+        currentQuestion.explanation += '\n' + expText;
+      } else {
+        currentQuestion.explanation = expText;
+      }
+      currentSection = 'explanation';
+      continue;
+    }
+
+    // 繼續上一行的內容
+    if (currentSection === 'explanation' && currentQuestion.explanation) {
+      currentQuestion.explanation += '\n' + trimmed;
+    } else if (currentSection === 'question') {
+      currentQuestion.questionText += '\n' + trimmed;
+    }
+  }
+
+  flushQuestion();
+  return questions;
+}
