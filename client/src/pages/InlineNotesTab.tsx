@@ -1340,7 +1340,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
               )}
               {editingNote ? (
                 <div className="space-y-2">
-                  <Textarea value={noteInput} onChange={(e) => setNoteInput(e.target.value)} placeholder="在這裡寫下你的筆記...（也可直接 Ctrl+V 貼上截圖）" className="min-h-[100px] text-sm resize-none" autoFocus onPaste={handleImagePaste} data-note-paste="true" />
+                  <Textarea value={noteInput} onChange={(e) => setNoteInput(e.target.value)} placeholder="在這裡寫下你的筆記..." className="min-h-[100px] text-sm resize-none" autoFocus data-note-paste="true" />
                   <div className="flex gap-2 justify-end">
                     <Button size="sm" variant="ghost" onClick={() => setEditingNote(false)}>取消</Button>
                     <Button size="sm" onClick={() => updateMutation.mutate({ id: selectedNote.id, note: noteInput })} disabled={updateMutation.isPending}>{updateMutation.isPending ? "儲存中..." : "儲存"}</Button>
