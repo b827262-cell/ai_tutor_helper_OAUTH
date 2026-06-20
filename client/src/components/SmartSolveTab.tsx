@@ -927,13 +927,14 @@ function QuestionCard({
   const [showPasteNote, setShowPasteNote] = useState(false);
   const [pnCards, setPnCards] = useState<PNCard[]>(() => [{ id: '1', title: '', aiKey: 'chatgpt', content: '', saving: false, saved: false }]);
   const [pnActiveId, setPnActiveId] = useState<string>('1');
-  const [pnGroupId, setPnGroupId] = useState<string | null>(null);
+  const pnGroupIdRef = React.useRef<string | null>(null);
   const getOrCreatePnGroupId = () => {
-    if (pnGroupId) return pnGroupId;
+    if (pnGroupIdRef.current) return pnGroupIdRef.current;
     const newId = `pn_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    setPnGroupId(newId);
+    pnGroupIdRef.current = newId;
     return newId;
   };
+  const resetPnGroupId = () => { pnGroupIdRef.current = null; };
   const [pnShowCompare, setPnShowCompare] = useState(false);
   const [pnCompareResult, setPnCompareResult] = useState<string | null>(null);
   const [pnCompareLoading, setPnCompareLoading] = useState(false);
@@ -988,29 +989,52 @@ function QuestionCard({
     } catch { setPnCompareResult('比較分析失敗，請稍後再試。'); }
     finally { setPnCompareLoading(false); }
   };
-  const handleSavePnCompare = () => {
+  const handleSavePnCompare = async () => {
     if (!pnCompareResult || !bookId) return;
     setPnCompareSaved(true);
     const dateStr = new Date().toLocaleDateString('zh-TW');
     const groupId = getOrCreatePnGroupId();
-    pasteNoteMutation.mutate({
-      bookId,
-      title: `比較分析：${dateStr}`,
-      question: question.questionText?.slice(0, 200) ?? undefined,
-      content: pnCompareResult,
-      aiSource: null,
-      folderName: '比較分析',
-      noteType: 'compare',
-      groupId,
-    }, {
-      onSuccess: () => {
-        toast.success('比較分析已儲存！', { duration: 2000 });
-        utils?.savedNotes?.list?.invalidate?.();
-        // 儲存完成後重置 groupId，下次比較分析會產生新的 groupId
-        setPnGroupId(null);
-      },
-      onError: () => { setPnCompareSaved(false); toast.error('儲存失敗'); },
-    });
+    const cardsWithContent = pnCards.filter(c => c.content.trim());
+    try {
+      // 先儲存各 AI 個別回答（同一 groupId，folderName: 比較分析）
+      for (const card of cardsWithContent) {
+        const aiLabel = EXTERNAL_AIS.find(a => a.key === card.aiKey)?.label ?? card.aiKey;
+        const cardTitle = card.title.trim() || `${aiLabel}：${dateStr}`;
+        await new Promise<void>((resolve, reject) => {
+          pasteNoteMutation.mutate({
+            bookId,
+            title: cardTitle,
+            question: question.questionText?.slice(0, 200) ?? undefined,
+            content: card.content.trim(),
+            aiSource: card.aiKey as any,
+            folderName: '比較分析',
+            noteType: 'ai_answer',
+            groupId,
+          }, { onSuccess: () => resolve(), onError: () => reject() });
+        });
+      }
+      // 再儲存比較分析結果
+      await new Promise<void>((resolve, reject) => {
+        pasteNoteMutation.mutate({
+          bookId,
+          title: `比較分析：${dateStr}`,
+          question: question.questionText?.slice(0, 200) ?? undefined,
+          content: pnCompareResult,
+          aiSource: null,
+          folderName: '比較分析',
+          noteType: 'compare',
+          groupId,
+        }, { onSuccess: () => resolve(), onError: () => reject() });
+      });
+      toast.success('比較分析已儲存！', { duration: 2000 });
+      utils?.savedNotes?.list?.invalidate?.();
+      utils?.savedNotes?.totalCount?.invalidate?.();
+      // 儲存完成後重置 groupId，下次比較分析會產生新的 groupId
+      resetPnGroupId();
+    } catch {
+      setPnCompareSaved(false);
+      toast.error('儲存失敗，請稍後再試');
+    }
   };
 
   // 申論題作答模式：text | drawing | photo
@@ -1430,7 +1454,7 @@ function QuestionCard({
         <Button
           variant="outline"
           size="sm"
-          onClick={() => { setShowAiPopup(false); setAiPopupText(''); setShowPasteNote(false); setPnCards([{ id: '1', title: '', aiKey: 'chatgpt', content: '', saving: false, saved: false }]); setPnActiveId('1'); setPnShowCompare(false); setPnCompareResult(null); setPnGroupId(null); onPrev(); }}
+          onClick={() => { setShowAiPopup(false); setAiPopupText(''); setShowPasteNote(false); setPnCards([{ id: '1', title: '', aiKey: 'chatgpt', content: '', saving: false, saved: false }]); setPnActiveId('1'); setPnShowCompare(false); setPnCompareResult(null); resetPnGroupId(); onPrev(); }}
           disabled={isFirst}
           className="flex-1 gap-1"
         >
@@ -1439,7 +1463,7 @@ function QuestionCard({
         <Button
           variant="outline"
           size="sm"
-          onClick={() => { setShowAiPopup(false); setAiPopupText(''); setShowPasteNote(false); setPnCards([{ id: '1', title: '', aiKey: 'chatgpt', content: '', saving: false, saved: false }]); setPnActiveId('1'); setPnShowCompare(false); setPnCompareResult(null); setPnGroupId(null); onNext(); }}
+          onClick={() => { setShowAiPopup(false); setAiPopupText(''); setShowPasteNote(false); setPnCards([{ id: '1', title: '', aiKey: 'chatgpt', content: '', saving: false, saved: false }]); setPnActiveId('1'); setPnShowCompare(false); setPnCompareResult(null); resetPnGroupId(); onNext(); }}
           disabled={isLast}
           className="flex-1 gap-1"
         >
@@ -1539,7 +1563,19 @@ function QuestionCard({
               {/* 比較分析按鈕 */}
               {pnCards.filter(c => c.content.trim()).length >= 2 && (
                 <button
-                  onClick={() => { setPnShowCompare(true); setPnCompareQuestionText(question.questionText ?? ''); setPnCompareResult(null); setPnCompareSaved(false); }}
+                  onClick={() => {
+                    // 帶入題目文字 + 選項（同 buildAiPopupText 邏輯）
+                    const plainText = (question.questionText ?? '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+                    const optionsText = ['A','B','C','D'].map((o: string) => {
+                      const t = ((question as any)[`option${o}`] ?? '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
+                      return t ? `(${o}) ${t}` : null;
+                    }).filter(Boolean).join('\n');
+                    const fullText = [plainText, optionsText].filter(Boolean).join('\n');
+                    setPnShowCompare(true);
+                    setPnCompareQuestionText(fullText);
+                    setPnCompareResult(null);
+                    setPnCompareSaved(false);
+                  }}
                   className="flex items-center gap-0.5 text-[10px] px-2 py-1 text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/20 rounded-lg flex-shrink-0"
                 >✨ 比較分析</button>
               )}
