@@ -2604,14 +2604,12 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
           {pdfVisible ? (
             <Suspense fallback={<div className="flex items-center justify-center h-full"><Loader2 className="w-8 h-8 animate-spin text-gray-400" /></div>}>
               <PdfViewer
-                pdfUrl={book.pdfUrl}
-                currentPage={currentPage}
+                url={book.pdfUrl}
+                externalPage={currentPage}
                 onPageChange={setCurrentPage}
-                totalPages={book.totalPages}
-                pageOffset={effectivePageOffset}
-                onAdjustPages={(delta) => adjustChapterPages.mutate({ bookId, delta })}
                 splitPageMode={(bookPagesSummary?.splitPageCount ?? 0) > 0}
                 bookId={bookId}
+                allowTextSelection={true}
               />
             </Suspense>
           ) : (
