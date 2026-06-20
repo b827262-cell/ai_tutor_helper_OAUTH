@@ -3649,12 +3649,31 @@ ${aiAnswer.slice(0, 1500)}
     }))
     .mutation(async ({ ctx, input }) => {
       const { invokeLLM } = await import('../_core/llm');
-      // 組合 prompt：直接比較各 AI 回答的一致性與完整性，不需要標準答案
-      let userPrompt = `以下是同一個問題，來自不同 AI 的回答，請幫我比較分析：\n\n${input.answers}`;
+      const hasStandardAnswer = !!(input.standardAnswer && /^[ABCDE]$/.test(input.standardAnswer.trim()));
+      const standardAnswerLetter = hasStandardAnswer ? input.standardAnswer!.trim().toUpperCase() : null;
+
+      // 組合 prompt
+      let userPrompt = `以下是同一個問題，來自不同 AI 的回答：\n\n${input.answers}`;
       if (input.questionText) {
-        userPrompt = `【題目】\n${input.questionText}\n\n${userPrompt}`;
+        userPrompt = `【題目（含選項）】\n${input.questionText}\n\n${userPrompt}`;
       }
-      const systemPrompt = `請用繁體中文簡潔回覆，直接輸出分析內容，不要有開頭宣告語，不要重複題目內容。
+      if (hasStandardAnswer) {
+        userPrompt += `\n\n【標準答案】：${standardAnswerLetter}`;
+      }
+
+      // 根據是否有標準答案切換不同的分析模式
+      const systemPrompt = hasStandardAnswer
+        ? `請用繁體中文簡潔回覆，直接輸出分析內容，不要有開頭宣告語，不要重複題目內容。
+
+選擇題分析格式（對照標準答案）：
+對每個 AI 分別列出：
+【AI名稱】
+1. 答案：（說明該 AI 給出的選項是哪個）
+2. 正確性：✅ 正確 / ❌ 錯誤（對照標準答案 ${standardAnswerLetter} 判斷）
+3. 補充說明：（若有重要補充則列出，否則寫「無」）
+
+**結論：**標準答案是 ${standardAnswerLetter}，一句話總結哪些 AI 答對、哪些答錯。`
+        : `請用繁體中文簡潔回覆，直接輸出分析內容，不要有開頭宣告語，不要重複題目內容。
 
 分析格式：
 對每個 AI 分別列出：
@@ -3664,6 +3683,7 @@ ${aiAnswer.slice(0, 1500)}
 3. 表達清晰度：（說明是否清晰易應）
 
 **結論：**一句話總結哪家 AI 的回答最完整，如有矛盾請指出应注意的差異。`;
+
       const response = await invokeLLM({
         messages: [
           { role: 'system', content: systemPrompt },

@@ -3252,9 +3252,12 @@ export function PasteNoteTabPanel({
         return `【${aiLabel}】\n${c.content.trim()}`;
       }).join('\n\n---\n\n');
 
+      // 選擇題且有標準答案時，加入對照判斷
+      const finalStandardAnswer = questionType === 'choice' && selectedChoice ? selectedChoice : undefined;
       const result = await compareAiMutation.mutateAsync({
         answers: prompt,
         questionText: questionText || undefined,
+        standardAnswer: finalStandardAnswer,
       });
       setCompareResult(result);
     } catch (e) {
@@ -3442,6 +3445,9 @@ export function PasteNoteTabPanel({
               <div className="flex items-center gap-1.5">
                 <AlignLeft className="w-3 h-3 text-muted-foreground" />
                 <span className="text-[10px] font-medium text-muted-foreground">題目文字（選填，可由截圖自動帶入）</span>
+                {questionType === 'choice' && (
+                  <span className="ml-auto text-[9px] px-1.5 py-0.5 rounded-full font-medium bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">選擇題</span>
+                )}
               </div>
               <textarea
                 value={questionText}
@@ -3450,6 +3456,31 @@ export function PasteNoteTabPanel({
                 className="w-full text-xs p-2 rounded-lg border border-border bg-background resize-y focus:outline-none focus:ring-1 focus:ring-purple-400/50"
                 style={{ minHeight: '120px' }}
               />
+              {/* 選擇題：顯示 ABCDE 標準答案按鈕 */}
+              {questionType === 'choice' && (
+                <div className="pt-1 border-t border-border/50">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[10px] text-muted-foreground font-medium">標準答案：</span>
+                    {['A', 'B', 'C', 'D', 'E'].map(opt => (
+                      <button
+                        key={opt}
+                        onClick={() => setSelectedChoice(prev => prev === opt ? '' : opt)}
+                        className={`w-7 h-7 rounded-full text-xs font-bold transition-colors border-2 ${
+                          selectedChoice === opt
+                            ? 'bg-blue-500 text-white border-blue-500'
+                            : 'bg-background text-muted-foreground border-border hover:border-blue-400 hover:text-blue-500'
+                        }`}
+                      >{opt}</button>
+                    ))}
+                    {selectedChoice && (
+                      <span className="text-[10px] text-blue-600 font-medium ml-1">已選標準答案 {selectedChoice}</span>
+                    )}
+                    {!selectedChoice && (
+                      <span className="text-[10px] text-muted-foreground opacity-60">（選填）</span>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
 
