@@ -1186,6 +1186,36 @@ export default function AdminSmartSolve() {
                               )}
                             </div>
                             {inlineEditData.questionType === "multiple_choice" && (
+                              <div className="flex items-center justify-between mb-1">
+                                <span className="text-xs text-muted-foreground font-medium">選項</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const text = (inlineEditData.questionText ?? '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ');
+                                    const patterns = [
+                                      /[（(][Aa][)）]\s*(.+?)(?=[（(][Bb][)）]|$)/s,
+                                      /[（(][Bb][)）]\s*(.+?)(?=[（(][Cc][)）]|$)/s,
+                                      /[（(][Cc][)）]\s*(.+?)(?=[（(][Dd][)）]|$)/s,
+                                      /[（(][Dd][)）]\s*(.+?)(?=[（(][Ee][)）]|$)/s,
+                                    ];
+                                    const results = patterns.map(p => { const m = text.match(p); return m ? m[1].trim().replace(/[。，、\s]+$/, '') : ''; });
+                                    const updates: any = {};
+                                    if (results[0]) updates.optionA = results[0];
+                                    if (results[1]) updates.optionB = results[1];
+                                    if (results[2]) updates.optionC = results[2];
+                                    if (results[3]) updates.optionD = results[3];
+                                    const answerMatch = text.match(/答案[：:]*\s*[（(]?([ABCD])[)）]?/i) || text.match(/[（(]([ABCD])[)）]\s*(?:正確|答案|✓|✔)/i);
+                                    if (answerMatch) updates.correctAnswer = answerMatch[1].toUpperCase();
+                                    if (Object.keys(updates).length > 0) { setInlineEditData((d: any) => ({ ...d, ...updates })); toast.success('選項已自動填入！'); }
+                                    else toast.error('未找到選項格式，請確認題目文字包含 (A)(B)(C)(D)');
+                                  }}
+                                  className="text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1 px-2 py-0.5 rounded border border-blue-200 hover:bg-blue-50 transition-colors"
+                                >
+                                  🔍 自動解析選項
+                                </button>
+                              </div>
+                            )}
+                            {inlineEditData.questionType === "multiple_choice" && (
                               <div className="grid grid-cols-2 gap-2">
                                 {["A","B","C","D"].map(opt => (
                                   <div key={opt}>
