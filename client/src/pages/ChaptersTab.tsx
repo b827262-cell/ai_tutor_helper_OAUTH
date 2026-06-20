@@ -4246,9 +4246,23 @@ ${base}`;
                 <div className="flex flex-col items-center gap-3">
                   <img src={ocrScreenshotDataUrl} alt="截圖預覽" className="max-w-full max-h-48 rounded-lg border border-border object-contain" />
                   <p className="text-xs text-muted-foreground text-center">
-                    📸 圖片已複製到剪貼簿。選擇 AI 後，輸入框會自動帶入「請辨識圖片並解答」的提示！<br/>
-                    <span className="text-[10px]">(直接貼上圖片送出即可，iOS 長按貼上）</span>
+                    📸 圖片已複製到剪貼簿，選擇 AI 後貼上圖片，再複製 Prompt 貼上送出！
                   </p>
+                  <button
+                    className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors border border-slate-200 dark:border-slate-700"
+                    onClick={async () => {
+                      const ocrPrompt = '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）';
+                      try {
+                        await navigator.clipboard.writeText(ocrPrompt);
+                        toast.success('Prompt 已複製到剪貼簿！貼到 AI 輸入框即可', { duration: 2000 });
+                      } catch {
+                        toast.error('複製失敗，請手動複製');
+                      }
+                    }}
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" /></svg>
+                    複製 Prompt 文字（Meta AI 用）
+                  </button>
                 </div>
               ) : (isFetchingPageText || isOcrLoading) ? (
                 <div className="flex items-center justify-center h-40 text-muted-foreground text-sm">
@@ -4320,11 +4334,9 @@ ${base}`;
                       if (isOcrScreenshot) {
                         // 截圖模式：帶入辨識 prompt 開啟外部 AI
                         const ocrPrompt = '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）';
-                        toast.success(`開啟 ${ai.label}，在輸入框貼上圖片後直接送出！`, { duration: 2500 });
+                        toast.success(`開啟 ${ai.label}，貼上圖片後再貼 Prompt 送出！`, { duration: 2500 });
                         setTimeout(() => { window.open(ai.url(ocrPrompt), '_blank'); }, 300);
-                        setShowPageTextDialog(false);
-                        setIsOcrScreenshot(false);
-                        setOcrScreenshotDataUrl('');
+                        // 截圖模式：不關閉視窗，讓使用者可繼續複製 prompt 或選其他 AI
                         return;
                       }
                       const text = editedPageText.trim();
