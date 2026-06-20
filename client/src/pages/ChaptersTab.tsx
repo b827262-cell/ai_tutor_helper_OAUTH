@@ -1887,8 +1887,8 @@ ${base}`;
                 onClick={() => {
                   if (isOcrMode) { setIsOcrMode(false); setShowOcrChoiceMenu(false); return; }
                   setIsMaskBoxMode(false);
-                  if (lastOcrText) {
-                    // 有上次截圖文字，先顯示選擇提示框
+                  if (lastOcrText || lastOcrScreenshotDataUrl) {
+                    // 有上次截圖文字或截圖圖片，先顯示選擇提示框
                     setShowOcrChoiceMenu(v => !v);
                   } else {
                     // 第一次使用，直接進入框選模式

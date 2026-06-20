@@ -3208,7 +3208,7 @@ export function PasteNoteTabPanel({
       pdfPage: currentPage,
       groupId,
       groupName,
-      noteType: 'ai_answer',
+      // noteType: undefined → 不標記為 ai_answer，讓筆記正常出現在「AI 筆記」資料夾
     }, {
       onSuccess: () => {
         setPasteNoteCards(prev => prev.map(c => c.id === card.id ? { ...c, saving: false, saved: true } : c));

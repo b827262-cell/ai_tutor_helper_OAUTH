@@ -958,8 +958,8 @@ function QuestionCard({
       question: question.questionText?.slice(0, 200) ?? undefined,
       content: card.content.trim(),
       aiSource: card.aiKey as any,
-      folderName: '比較分析',
-      noteType: 'ai_answer',
+      folderName: 'AI 筆記',
+      // noteType: undefined → 單獨儲存時不標記為 ai_answer，讓筆記正常出現在「AI 筆記」資料夾
       groupId,
     }, {
       onSuccess: () => {
