@@ -3649,32 +3649,25 @@ ${aiAnswer.slice(0, 1500)}
     }))
     .mutation(async ({ ctx, input }) => {
       const { invokeLLM } = await import('../_core/llm');
-      // 組合 prompt：若有標準答案和題目，加入比較
+      // 組合 prompt：直接比較各 AI 回答的一致性與完整性，不需要標準答案
       let userPrompt = `以下是同一個問題，來自不同 AI 的回答，請幫我比較分析：\n\n${input.answers}`;
       if (input.questionText) {
-        userPrompt = `【完整題目（含選項）】\n${input.questionText}\n\n${userPrompt}`;
+        userPrompt = `【題目】\n${input.questionText}\n\n${userPrompt}`;
       }
-      if (input.standardAnswer) {
-        userPrompt += `\n\n---\n\n【標準答案】\n${input.standardAnswer}\n\n請對照標準答案，判斷各家 AI 的回答是否正確。`;
-      }
-      const response = await invokeLLM({
-        messages: [
-          {
-            role: 'system',
-            content: `請用繁體中文簡潔回覆，直接輸出分析內容，不要有開頭宣告語，不要重複題目內容。
-輸出格式（直接從各 AI 分析開始，不要加題目標頭）：
+      const systemPrompt = `請用繁體中文簡潔回覆，直接輸出分析內容，不要有開頭宣告語，不要重複題目內容。
 
+分析格式：
 對每個 AI 分別列出：
 【AI名稱】
-1. 答案正確性：正確 / 錯誤（一句話說明）
-2. 重點補充：（若有重要補充則列出，否則寫「無」）
+1. 回答完整性：（是否涵蓋重點）
+2. 與其他 AI 的一致性：（說明與其他 AI 的回答是否一致，若有矛盾請指出）
+3. 表達清晰度：（說明是否清晰易應）
 
-**結論：**一句話總結正確答案。`,
-          },
-          {
-            role: 'user',
-            content: userPrompt,
-          },
+**結論：**一句話總結哪家 AI 的回答最完整，如有矛盾請指出应注意的差異。`;
+      const response = await invokeLLM({
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
         ],
       });
       const content = response?.choices?.[0]?.message?.content ?? '無法取得分析結果';

@@ -3130,16 +3130,20 @@ export function PasteNoteTabPanel({
   }, [lastOcrText]);
 
   // 當 questionText 變更時，AI 自動判斷題型（防抖 500ms）
+  const prevQuestionTypeRef = React.useRef<'choice' | 'essay' | null>(null);
   React.useEffect(() => {
-    if (!questionText.trim()) { setQuestionType(null); return; }
+    if (!questionText.trim()) { setQuestionType(null); prevQuestionTypeRef.current = null; return; }
     const timer = setTimeout(async () => {
       // 簡單規則判斷：含有 (A) (B) (C) 或 A. B. C. 等選項格式 → 選擇題
-      const choicePattern = /[\(（][ABCDE][\)）]|^[ABCDE][.、。]|[ABCDE]\s*[.、。：:]/m;
-      if (choicePattern.test(questionText)) {
-        setQuestionType('choice');
-      } else {
-        setQuestionType('essay');
+      const choicePattern = /[\(\uff08][ABCDE][\)\uff09]|^[ABCDE][.\u3001\u3002]|[ABCDE]\s*[.\u3001\u3002\uff1a:]/m;
+      const newType = choicePattern.test(questionText) ? 'choice' : 'essay';
+      // 題型變更時，清空舊的標準答案和選項
+      if (newType !== prevQuestionTypeRef.current && prevQuestionTypeRef.current !== null) {
+        setStandardAnswer('');
+        setSelectedChoice('');
       }
+      prevQuestionTypeRef.current = newType;
+      setQuestionType(newType);
     }, 500);
     return () => clearTimeout(timer);
   }, [questionText]);
@@ -3234,8 +3238,8 @@ export function PasteNoteTabPanel({
 
   const handleCompare = async () => {
     const cardsWithContent = pasteNoteCards.filter(c => c.content.trim());
-    if (cardsWithContent.length < 2) {
-      toast.error('請至少貼入 2 個 AI 的回答才能比較');
+    if (cardsWithContent.length < 1) {
+      toast.error('請先貼入 AI 的回答');
       return;
     }
     setCompareLoading(true);
@@ -3248,12 +3252,8 @@ export function PasteNoteTabPanel({
         return `【${aiLabel}】\n${c.content.trim()}`;
       }).join('\n\n---\n\n');
 
-      // 標準答案：選擇題用 selectedChoice，申論題用 standardAnswer
-      const finalStandardAnswer = questionType === 'choice' ? selectedChoice : standardAnswer;
-
       const result = await compareAiMutation.mutateAsync({
         answers: prompt,
-        standardAnswer: finalStandardAnswer || undefined,
         questionText: questionText || undefined,
       });
       setCompareResult(result);
@@ -3271,7 +3271,6 @@ export function PasteNoteTabPanel({
     const dateStr = new Date().toLocaleDateString('zh-TW');
     const groupId = getOrCreateGroupId();
     const groupName = getGroupName();
-    const finalStandardAnswer = questionType === 'choice' ? selectedChoice : standardAnswer;
     const cardsWithContent = pasteNoteCards.filter(c => c.content.trim());
 
     try {
@@ -3292,7 +3291,6 @@ export function PasteNoteTabPanel({
             groupName,
             noteType: 'ai_answer',
             questionText: questionText || undefined,
-            standardAnswer: finalStandardAnswer || undefined,
           }, { onSuccess: () => resolve(), onError: () => reject() });
         });
       }
@@ -3312,7 +3310,6 @@ export function PasteNoteTabPanel({
           groupName,
           noteType: 'compare',
           questionText: questionText || undefined,
-          standardAnswer: finalStandardAnswer || undefined,
           compareResult: compareResult || undefined,
         }, { onSuccess: () => resolve(), onError: () => reject() });
       });
@@ -3381,8 +3378,8 @@ export function PasteNoteTabPanel({
             className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/20 rounded-t-lg flex-shrink-0"
             title="從智能筆記叫回"
           ><FolderOpen className="w-3.5 h-3.5" /> 叫回筆記</button> */}
-          {/* 比較分析 Tab */}
-          {pasteNoteCards.filter(c => c.content.trim()).length >= 2 && (
+          {/* 比較分析 Tab：至少 1 張卡片有內容即可進入（單一 AI 分析 or 多 AI 比較） */}
+          {pasteNoteCards.filter(c => c.content.trim()).length >= 1 && (
             <button
               onClick={() => { setShowCompare(true); setActiveCardId(null); }}
               className={`flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-t-lg border border-b-0 mr-1 flex-shrink-0 transition-colors ${
@@ -3444,16 +3441,7 @@ export function PasteNoteTabPanel({
             <div className="rounded-xl border border-border bg-muted/20 p-2.5 space-y-2">
               <div className="flex items-center gap-1.5">
                 <AlignLeft className="w-3 h-3 text-muted-foreground" />
-                <span className="text-[10px] font-medium text-muted-foreground">題目文字（可由截圖自動帶入）</span>
-                {questionType && (
-                  <span className={`ml-auto text-[9px] px-1.5 py-0.5 rounded-full font-medium ${
-                    questionType === 'choice'
-                      ? 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400'
-                      : 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400'
-                  }`}>
-                    {questionType === 'choice' ? '選擇題' : '申論題'}
-                  </span>
-                )}
+                <span className="text-[10px] font-medium text-muted-foreground">題目文字（選填，可由截圖自動帶入）</span>
               </div>
               <textarea
                 value={questionText}
@@ -3464,43 +3452,7 @@ export function PasteNoteTabPanel({
               />
             </div>
 
-            {/* 標準答案輸入區 */}
-            <div className="rounded-xl border border-border bg-muted/20 p-2.5 space-y-2">
-              <div className="flex items-center gap-1.5">
-                <Check className="w-3 h-3 text-muted-foreground" />
-                <span className="text-[10px] font-medium text-muted-foreground">標準答案（選填，加入可讓 AI 對照判斷）</span>
-              </div>
-              {/* 選擇題：顯示 ABCDE 按鈕 */}
-              {(questionType === 'choice' || !questionType) && (
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-[10px] text-muted-foreground">選項：</span>
-                  {['A', 'B', 'C', 'D', 'E'].map(opt => (
-                    <button
-                      key={opt}
-                      onClick={() => setSelectedChoice(prev => prev === opt ? '' : opt)}
-                      className={`w-7 h-7 rounded-full text-xs font-bold transition-colors border-2 ${
-                        selectedChoice === opt
-                          ? 'bg-blue-500 text-white border-blue-500'
-                          : 'bg-background text-muted-foreground border-border hover:border-blue-400 hover:text-blue-500'
-                      }`}
-                    >{opt}</button>
-                  ))}
-                  {selectedChoice && (
-                    <span className="text-[10px] text-blue-600 font-medium ml-1">已選 {selectedChoice}</span>
-                  )}
-                </div>
-              )}
-              {/* 申論題：顯示文字輸入框 */}
-              {questionType === 'essay' && (
-                <textarea
-                  value={standardAnswer}
-                  onChange={e => setStandardAnswer(e.target.value)}
-                  placeholder="請輸入標準答案或重點內容（可由截圖 OCR 辨識）"
-                  className="w-full text-xs p-2 rounded-lg border border-border bg-background resize-none focus:outline-none focus:ring-1 focus:ring-purple-400/50"
-                  rows={3}
-                />
-              )}
-            </div>
+
 
             {compareLoading && (
               <div className="flex items-center gap-2 py-6 justify-center text-muted-foreground">
@@ -3516,8 +3468,8 @@ export function PasteNoteTabPanel({
             {!compareResult && !compareLoading && (
               <div className="text-center py-6 text-muted-foreground">
                 <Sparkles className="w-8 h-8 mx-auto mb-2 opacity-30 text-purple-400" />
-                <p className="text-xs">輸入題目和標準答案（選填），再點「開始分析」</p>
-                <p className="text-[10px] mt-1 opacity-60">AI 將對照標準答案，分析各家 AI 的正確性</p>
+                <p className="text-xs">可輸入題目（選填），再點「開始分析」</p>
+                <p className="text-[10px] mt-1 opacity-60">AI 將比較各家回答的一致性與完整性</p>
               </div>
             )}
           </div>
