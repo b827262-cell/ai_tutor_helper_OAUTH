@@ -74,15 +74,20 @@ export default function OcrSelectionBox({
       // 拖曳時阻止滾動
       if ('touches' in e) e.preventDefault();
       const { clientX, clientY } = getClientXY(e);
-      const dx = ((clientX - dragging.current.startX) / containerWidth) * 100;
-      const dy = ((clientY - dragging.current.startY) / containerHeight) * 100;
-      const o = dragging.current.origRect;
+      // 快照 dragging.current 避免 setRect callback 執行時已被 onEnd 清空
+      const snap = dragging.current;
+      if (!snap) return;
+      const dx = ((clientX - snap.startX) / containerWidth) * 100;
+      const dy = ((clientY - snap.startY) / containerHeight) * 100;
+      const o = snap.origRect;
 
       setRect(() => {
+        // 再次確認 snap 有效（防禦性）
+        if (!snap) return { x: o.x, y: o.y, width: o.width, height: o.height };
         let { x, y, width, height } = o;
         const minSize = 5; // minimum 5%
 
-        switch (dragging.current!.handle) {
+        switch (snap.handle) {
           case 'move':
             x = clamp(o.x + dx, 0, 100 - o.width);
             y = clamp(o.y + dy, 0, 100 - o.height);

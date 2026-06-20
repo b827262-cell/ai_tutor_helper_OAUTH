@@ -1892,7 +1892,7 @@ ${base}`;
                     setIsOcrMode(true);
                   }
                 }}
-                title="框選截圖區域，自動 OCR 辨識文字後問 AI"
+                title="框選截圖區域，AI 直接看圖解析題目並回答答案（圖片同時複製到剪貼簿）"
               >
                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
                 <span>{isOcrMode ? '取消截圖' : '截圖問 AI'}</span>
@@ -2611,12 +2611,8 @@ ${base}`;
             containerHeight={ocrBoxSize.height}
             onConfirm={async (selRect) => {
               setIsOcrMode(false);
-              setIsOcrLoading(true);
-              setShowPageTextDialog(true);
-              setPageTextNextPageAdded(false);
-              setEditedPageText('');
               const fullDataUrl = pdfViewportCaptureFnRef.current?.();
-              if (!fullDataUrl) { setIsOcrLoading(false); toast.error('截圖失敗，請重試'); return; }
+              if (!fullDataUrl) { toast.error('截圖失敗，請重試'); return; }
               try {
                 const img = new Image();
                 img.src = fullDataUrl;
@@ -2630,36 +2626,27 @@ ${base}`;
                 let cropX: number, cropY: number, cropW: number, cropH: number;
 
                 if (pdfCanvas && container) {
-                  // 用 PDF canvas 的螢幕位置和容器位置來換算座標
                   const canvasRect = pdfCanvas.getBoundingClientRect();
                   const containerRect = container.getBoundingClientRect();
-
-                  // selRect 是相對於容器的百分比，轉成螢幕像素座標
                   const selScreenX = containerRect.left + (selRect.x / 100) * containerRect.width;
                   const selScreenY = containerRect.top + (selRect.y / 100) * containerRect.height;
                   const selScreenW = (selRect.width / 100) * containerRect.width;
                   const selScreenH = (selRect.height / 100) * containerRect.height;
-
-                  // 轉成相對於 PDF canvas 螢幕位置的百分比
                   const relX = (selScreenX - canvasRect.left) / canvasRect.width;
                   const relY = (selScreenY - canvasRect.top) / canvasRect.height;
                   const relW = selScreenW / canvasRect.width;
                   const relH = selScreenH / canvasRect.height;
-
-                  // 映射到 canvas 實際像素座標
                   cropX = Math.round(relX * img.width);
                   cropY = Math.round(relY * img.height);
                   cropW = Math.round(relW * img.width);
                   cropH = Math.round(relH * img.height);
                 } else {
-                  // fallback：直接用容器百分比
                   cropX = Math.round(img.width * selRect.x / 100);
                   cropY = Math.round(img.height * selRect.y / 100);
                   cropW = Math.round(img.width * selRect.width / 100);
                   cropH = Math.round(img.height * selRect.height / 100);
                 }
 
-                // 防止超出圖片範圍
                 cropX = Math.max(0, Math.min(cropX, img.width - 1));
                 cropY = Math.max(0, Math.min(cropY, img.height - 1));
                 cropW = Math.max(1, Math.min(cropW, img.width - cropX));
@@ -2673,11 +2660,36 @@ ${base}`;
                 ctx.fillRect(0, 0, cropW, cropH);
                 ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
                 const croppedDataUrl = cropCanvas.toDataURL('image/png');
-                ocrImageMutation.mutate({ imageBase64: croppedDataUrl }, {
-                  onSuccess: (data) => { setEditedPageText(data.text); setLastOcrText(data.text); setIsOcrLoading(false); },
-                  onError: () => { setIsOcrLoading(false); toast.error('OCR 辨識失敗，請重試'); },
-                });
-              } catch { setIsOcrLoading(false); toast.error('截圖處理失敗'); }
+
+                // 1. 嘗試複製圖片到剪貼簿（方便貼到外部 AI）
+                try {
+                  cropCanvas.toBlob(async (blob) => {
+                    if (blob && navigator.clipboard?.write) {
+                      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                      toast.success('截圖已複製到剪貼簿，可直接貼到外部 AI ✂️');
+                    }
+                  }, 'image/png');
+                } catch {
+                  // 剪貼簿複製失敗（部分瀏覽器限制），靜默忽略
+                }
+
+                // 2. 把圖片加到 AI 問答附件，並自動切換到 AI 問答面板
+                setSplitPendingImages(prev => prev.length < 2 ? [...prev, croppedDataUrl] : prev);
+                setShowChat(true);
+                setRightPanelMode('chat');
+
+                // 3. 自動發問：請 AI 先辨識圖片文字再回答答案
+                const autoQuestion = '請先辨識圖片中的題目文字（包含選項），然後解析並告知正確答案與原因。';
+                isAskingRef.current = true;
+                setChatMessages(prev => [...prev,
+                  { role: 'user', content: autoQuestion, imageUrls: [croppedDataUrl], createdAt: Date.now() },
+                  { role: 'assistant', content: '__loading__', createdAt: Date.now() }
+                ]);
+                setIsAsking(true);
+                setSplitPendingImages([]);
+                const history = chatMessages.filter(m => m.content !== '__loading__').slice(-6).map(m => ({ role: m.role, content: m.content }));
+                splitAskMutation.mutate({ bookId, question: autoQuestion, sessionId: chatSessionId, history, chapterId: selectedChapterId, imageUrls: [croppedDataUrl], currentPage });
+              } catch { toast.error('截圖處理失敗'); }
             }}
             onCancel={() => setIsOcrMode(false)}
           />
