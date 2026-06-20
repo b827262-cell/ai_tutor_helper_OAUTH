@@ -930,6 +930,7 @@ function QuestionCard({
   const [pnCompareResult, setPnCompareResult] = useState<string | null>(null);
   const [pnCompareLoading, setPnCompareLoading] = useState(false);
   const [pnCompareSaved, setPnCompareSaved] = useState(false);
+  const [pnCompareQuestionText, setPnCompareQuestionText] = useState('');
   const pnActiveCard = pnCards.find(c => c.id === pnActiveId) ?? pnCards[0] ?? null;
   const compareAiMutation = trpc.tutorChat.compareAiAnswers.useMutation();
   const pasteNoteMutation = trpc.savedNotes.save.useMutation({
@@ -969,7 +970,7 @@ function QuestionCard({
       }).join('\n\n---\n\n');
       const result = await compareAiMutation.mutateAsync({
         answers: prompt,
-        questionText: question.questionText?.slice(0, 500) ?? undefined,
+        questionText: pnCompareQuestionText.slice(0, 500) || question.questionText?.slice(0, 500) || undefined,
         standardAnswer: question.correctAnswer ?? undefined,
       });
       setPnCompareResult(result);
@@ -1523,7 +1524,7 @@ function QuestionCard({
               {/* 比較分析按鈕 */}
               {pnCards.filter(c => c.content.trim()).length >= 2 && (
                 <button
-                  onClick={() => { setPnShowCompare(true); }}
+                  onClick={() => { setPnShowCompare(true); setPnCompareQuestionText(question.questionText ?? ''); setPnCompareResult(null); setPnCompareSaved(false); }}
                   className="flex items-center gap-0.5 text-[10px] px-2 py-1 text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/20 rounded-lg flex-shrink-0"
                 >✨ 比較分析</button>
               )}
@@ -1580,6 +1581,25 @@ function QuestionCard({
           {/* 比較分析內容 */}
           {pnShowCompare && (
             <div className="space-y-2">
+              {/* 題目文字（自動帶入） */}
+              {question.questionText && (
+                <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900/30 p-2">
+                  <div className="text-[10px] text-muted-foreground mb-1">≡ 題目文字（可自行編輯）</div>
+                  <textarea
+                    value={pnCompareQuestionText}
+                    onChange={e => setPnCompareQuestionText(e.target.value)}
+                    className="w-full text-[10px] p-1.5 rounded border border-gray-200 dark:border-gray-700 bg-transparent text-foreground resize-y focus:outline-none focus:ring-1 focus:ring-purple-400"
+                    style={{ minHeight: '60px' }}
+                  />
+                </div>
+              )}
+              {/* 正確答案（自動帶入） */}
+              {question.correctAnswer && (
+                <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-800">
+                  <span className="text-[10px] text-green-700 dark:text-green-400 font-medium">✓ 正確答案：</span>
+                  <span className="text-xs font-bold text-green-700 dark:text-green-300">{question.correctAnswer}</span>
+                </div>
+              )}
               {pnCompareLoading && (
                 <div className="flex items-center gap-2 py-3 text-muted-foreground text-xs">
                   <Loader2 className="w-4 h-4 animate-spin" />比較分析中...
