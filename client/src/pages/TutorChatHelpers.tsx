@@ -3363,12 +3363,12 @@ export function PasteNoteTabPanel({
             className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 rounded-t-lg flex-shrink-0"
             title="新增卡片"
           ><Plus className="w-3.5 h-3.5" /> 新增</button>
-          {/* 叫回筆記按鈕 */}
-          <button
+          {/* 叫回筆記按鈕（暫時關閉） */}
+          {/* <button
             onClick={() => setShowRecall(true)}
             className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/20 rounded-t-lg flex-shrink-0"
             title="從智能筆記叫回"
-          ><FolderOpen className="w-3.5 h-3.5" /> 叫回筆記</button>
+          ><FolderOpen className="w-3.5 h-3.5" /> 叫回筆記</button> */}
           {/* 比較分析 Tab */}
           {pasteNoteCards.filter(c => c.content.trim()).length >= 2 && (
             <button
@@ -3606,22 +3606,12 @@ export function PasteNoteTabPanel({
                 onClick={handleAddCard}
                 className="inline-flex items-center gap-1.5 text-sm px-4 py-2 rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 font-medium"
               ><Plus className="w-4 h-4" /> 新增卡片</button>
-              <button
-                onClick={() => setShowRecall(true)}
-                className="inline-flex items-center gap-1.5 text-sm px-4 py-2 rounded-lg border border-blue-300 text-blue-600 hover:bg-blue-50 font-medium"
-              ><FolderOpen className="w-4 h-4" /> 叫回筆記</button>
+              {/* 叫回筆記按鈕（暫時關閉） */}
             </div>
           </div>
         )}
       </div>
-      {/* 叫回筆記選擇器 */}
-      {showRecall && (
-        <RecallNoteSelector
-          bookId={bookId}
-          onSelect={handleRecallNotes}
-          onClose={() => setShowRecall(false)}
-        />
-      )}
+      {/* 叫回筆記選擇器（暫時關閉） */}
     </div>
   );
 }

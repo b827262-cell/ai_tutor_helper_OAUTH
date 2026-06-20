@@ -46,6 +46,9 @@ import {
   MapPin,
   Shuffle,
   Search,
+  BookmarkPlus,
+  Plus,
+  StickyNote,
 } from "lucide-react";
 const PdfViewer = React.lazy(() => import("@/components/PdfViewer"));
 import ImageEditorModal from "@/components/ImageEditorModal";
@@ -54,6 +57,7 @@ import html2canvas from "html2canvas";
 import { Streamdown } from "streamdown";
 import { RichTextRenderer } from "@/components/RichTextRenderer";
 import { ExternalAIButtons } from "@/components/ExternalAIButtons";
+import { EXTERNAL_AIS } from "@/lib/externalAIs";
 
 type SubView = "books" | "sessions" | "practice" | "wrong-answers" | "timed-setup" | "timed-practice";
 
@@ -485,6 +489,8 @@ function PracticeView({
   const [importToNoteScreenshot, setImportToNoteScreenshot] = useState<string | null>(null);
   // pdfContainerRef 已不需要，改用 PdfViewer 的 onCapture prop
 
+  const practiceUtils = trpc.useUtils();
+
   const saveNote = trpc.savedNotes.save.useMutation({
     onSuccess: () => toast.success("已收藏到智能筆記「智能題庫」資料夾"),
     onError: (e) => toast.error("收藏失敗：" + e.message),
@@ -828,6 +834,8 @@ function PracticeView({
                 chapterMatchMethod={chapterAnalysis?.matchMethod ?? null}
                 chapterAnalyzing={chapterAnalyzing}
                 onSwitchToChapters={onSwitchToChapters}
+                bookId={bookId}
+                utils={practiceUtils}
               />
             )}
             </div>
@@ -865,6 +873,8 @@ function QuestionCard({
   chapterMatchMethod,
   chapterAnalyzing,
   onSwitchToChapters,
+  bookId,
+  utils,
 }: {
   question: any;
   showAnswer: boolean;
@@ -891,6 +901,8 @@ function QuestionCard({
   chapterMatchMethod?: 'page' | 'session' | 'llm' | null;
   chapterAnalyzing?: boolean;
   onSwitchToChapters?: (page: number) => void;
+  bookId?: number;
+  utils?: any;
 }) {
   const record = question.myRecord;
   const hasAnswered = !!record;
@@ -908,6 +920,37 @@ function QuestionCard({
   }, [question.questionText, question.optionA, question.optionB, question.optionC, question.optionD]);
 
   // 切換題目時關閉問 AI 面板（已在上下一題按鈕的 onClick 中處理）
+
+  // ===== 貼回筆記 state =====
+  const [showPasteNote, setShowPasteNote] = useState(false);
+  const [pasteNoteTitle, setPasteNoteTitle] = useState('');
+  const [pasteNoteAiKey, setPasteNoteAiKey] = useState('chatgpt');
+  const [pasteNoteContent, setPasteNoteContent] = useState('');
+  const [pasteNoteSaved, setPasteNoteSaved] = useState(false);
+  const pasteNoteMutation = trpc.savedNotes.save.useMutation({
+    onSuccess: () => {
+      setPasteNoteSaved(true);
+      toast.success('已儲存到智能筆記「AI 筆記」資料夾！', { duration: 2000 });
+      utils?.savedNotes?.list?.invalidate?.();
+      utils?.savedNotes?.totalCount?.invalidate?.();
+    },
+    onError: () => toast.error('儲存失敗，請稍後再試'),
+  });
+  const handleSavePasteNote = () => {
+    if (!pasteNoteContent.trim() || !bookId) return;
+    const aiLabel = EXTERNAL_AIS.find(a => a.key === pasteNoteAiKey)?.label ?? pasteNoteAiKey;
+    const title = pasteNoteTitle.trim() || `AI 筆記（${aiLabel}）：${new Date().toLocaleDateString('zh-TW')}`;
+    pasteNoteMutation.mutate({
+      bookId,
+      title,
+      question: question.questionText?.slice(0, 200) ?? undefined,
+      content: pasteNoteContent.trim(),
+      aiSource: pasteNoteAiKey as any,
+      folderName: 'AI 筆記',
+      noteType: 'ai_answer',
+    });
+  };
+
   // 申論題作答模式：text | drawing | photo
   // 申論題：文字為主，可附加繪圖/拍照輔助
   const [showDrawingCanvas, setShowDrawingCanvas] = useState(false);
@@ -1325,7 +1368,7 @@ function QuestionCard({
         <Button
           variant="outline"
           size="sm"
-          onClick={() => { setShowAiPopup(false); setAiPopupText(''); onPrev(); }}
+          onClick={() => { setShowAiPopup(false); setAiPopupText(''); setShowPasteNote(false); setPasteNoteContent(''); setPasteNoteTitle(''); setPasteNoteSaved(false); onPrev(); }}
           disabled={isFirst}
           className="flex-1 gap-1"
         >
@@ -1334,7 +1377,7 @@ function QuestionCard({
         <Button
           variant="outline"
           size="sm"
-          onClick={() => { setShowAiPopup(false); setAiPopupText(''); onNext(); }}
+          onClick={() => { setShowAiPopup(false); setAiPopupText(''); setShowPasteNote(false); setPasteNoteContent(''); setPasteNoteTitle(''); setPasteNoteSaved(false); onNext(); }}
           disabled={isLast}
           className="flex-1 gap-1"
         >
@@ -1374,6 +1417,85 @@ function QuestionCard({
               <ExternalAIButtons prompt={aiPopupText} layout="row" size="xs" showAllDefault={true} />
             </div>
           </div>
+          {/* 貼回筆記按鈕 */}
+          {bookId && (
+            <button
+              className={`w-full text-xs py-1.5 rounded-lg border font-medium transition-colors ${
+                showPasteNote
+                  ? 'bg-emerald-500 text-white border-emerald-500'
+                  : 'border-emerald-400 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20'
+              }`}
+              onClick={() => { setShowPasteNote(prev => !prev); if (!showPasteNote) setPasteNoteSaved(false); }}
+            >
+              📝 貼回筆記
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 貼回筆記面板 */}
+      {showAiPopup && showPasteNote && bookId && (
+        <div className="bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">📝 貼回 AI 筆記</p>
+            <button className="text-xs text-muted-foreground hover:text-foreground px-1" onClick={() => setShowPasteNote(false)}>✕</button>
+          </div>
+          {/* 標題 */}
+          <input
+            type="text"
+            value={pasteNoteTitle}
+            onChange={e => { setPasteNoteTitle(e.target.value); setPasteNoteSaved(false); }}
+            placeholder="筆記標題（如：第1題、重點觀念...）"
+            className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-700 bg-white dark:bg-emerald-950/40 text-foreground focus:outline-none focus:ring-1 focus:ring-emerald-400"
+          />
+          {/* AI 來源選擇 */}
+          <div>
+            <div className="text-[10px] text-muted-foreground mb-1">來源 AI</div>
+            <div className="flex flex-wrap gap-1">
+              {EXTERNAL_AIS.filter(a => a.key !== 'google_search' && !a.hidden).map(ai => (
+                <button
+                  key={ai.key}
+                  className={`text-[10px] px-2 py-0.5 rounded-full font-medium transition-colors border ${
+                    pasteNoteAiKey === ai.key
+                      ? `${ai.color} text-white border-transparent`
+                      : 'bg-muted text-muted-foreground border-transparent hover:border-border'
+                  }`}
+                  onClick={() => { setPasteNoteAiKey(ai.key); setPasteNoteSaved(false); }}
+                >{ai.label}</button>
+              ))}
+              <button
+                className={`text-[10px] px-2 py-0.5 rounded-full font-medium transition-colors border ${
+                  pasteNoteAiKey === 'other'
+                    ? 'bg-gray-500 text-white border-transparent'
+                    : 'bg-muted text-muted-foreground border-transparent hover:border-border'
+                }`}
+                onClick={() => { setPasteNoteAiKey('other'); setPasteNoteSaved(false); }}
+              >其他</button>
+            </div>
+          </div>
+          {/* AI 回答內容 */}
+          <textarea
+            value={pasteNoteContent}
+            onChange={e => { setPasteNoteContent(e.target.value); setPasteNoteSaved(false); }}
+            placeholder="將 AI 回答貼入這裡..."
+            className="w-full text-xs p-2 rounded-lg border border-emerald-200 dark:border-emerald-700 bg-white dark:bg-emerald-950/40 text-foreground resize-y focus:outline-none focus:ring-1 focus:ring-emerald-400"
+            style={{ minHeight: '120px' }}
+          />
+          {/* 儲存按鈕 */}
+          <button
+            className={`w-full py-2 text-sm rounded-lg font-medium transition-colors ${
+              pasteNoteSaved
+                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                : 'bg-emerald-500 text-white hover:bg-emerald-600 disabled:opacity-50'
+            }`}
+            disabled={!pasteNoteContent.trim() || pasteNoteMutation.isPending || pasteNoteSaved}
+            onClick={handleSavePasteNote}
+          >
+            {pasteNoteMutation.isPending
+              ? <><Loader2 className="w-3.5 h-3.5 animate-spin inline mr-1.5" />儲存中...</>
+              : pasteNoteSaved ? '✓ 已儲存到智能筆記'
+              : '儲存此筆記'}
+          </button>
         </div>
       )}
 
