@@ -925,7 +925,7 @@ function QuestionCard({
   // ===== 貼回筆記 state（多卡片模式）=====
   type PNCard = { id: string; title: string; aiKey: string; content: string; saving: boolean; saved: boolean; };
   const [showPasteNote, setShowPasteNote] = useState(false);
-  const [pnCards, setPnCards] = useState<PNCard[]>(() => [{ id: '1', title: '', aiKey: 'chatgpt', content: '', saving: false, saved: false }]);
+  const [pnCards, setPnCards] = useState<PNCard[]>(() => [{ id: '1', title: '', aiKey: 'google_ai', content: '', saving: false, saved: false }]);
   const [pnActiveId, setPnActiveId] = useState<string>('1');
   const pnGroupIdRef = React.useRef<string | null>(null);
   const getOrCreatePnGroupId = () => {
@@ -1454,7 +1454,7 @@ function QuestionCard({
         <Button
           variant="outline"
           size="sm"
-          onClick={() => { setShowAiPopup(false); setAiPopupText(''); setShowPasteNote(false); setPnCards([{ id: '1', title: '', aiKey: 'chatgpt', content: '', saving: false, saved: false }]); setPnActiveId('1'); setPnShowCompare(false); setPnCompareResult(null); resetPnGroupId(); onPrev(); }}
+          onClick={() => { setShowAiPopup(false); setAiPopupText(''); setShowPasteNote(false); setPnCards([{ id: '1', title: '', aiKey: 'google_ai', content: '', saving: false, saved: false }]); setPnActiveId('1'); setPnShowCompare(false); setPnCompareResult(null); resetPnGroupId(); onPrev(); }}
           disabled={isFirst}
           className="flex-1 gap-1"
         >
@@ -1463,7 +1463,7 @@ function QuestionCard({
         <Button
           variant="outline"
           size="sm"
-          onClick={() => { setShowAiPopup(false); setAiPopupText(''); setShowPasteNote(false); setPnCards([{ id: '1', title: '', aiKey: 'chatgpt', content: '', saving: false, saved: false }]); setPnActiveId('1'); setPnShowCompare(false); setPnCompareResult(null); resetPnGroupId(); onNext(); }}
+          onClick={() => { setShowAiPopup(false); setAiPopupText(''); setShowPasteNote(false); setPnCards([{ id: '1', title: '', aiKey: 'google_ai', content: '', saving: false, saved: false }]); setPnActiveId('1'); setPnShowCompare(false); setPnCompareResult(null); resetPnGroupId(); onNext(); }}
           disabled={isLast}
           className="flex-1 gap-1"
         >
@@ -1555,7 +1555,7 @@ function QuestionCard({
               <button
                 onClick={() => {
                   const newId = Date.now().toString();
-                  setPnCards(prev => [...prev, { id: newId, title: '', aiKey: 'chatgpt', content: '', saving: false, saved: false }]);
+                  setPnCards(prev => [...prev, { id: newId, title: '', aiKey: 'google_ai', content: '', saving: false, saved: false }]);
                   setPnActiveId(newId);
                 }}
                 className="flex items-center gap-0.5 text-[10px] px-2 py-1 text-emerald-600 hover:bg-emerald-100 dark:hover:bg-emerald-900/30 rounded-lg flex-shrink-0"
