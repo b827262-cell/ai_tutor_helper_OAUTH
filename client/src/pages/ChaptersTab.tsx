@@ -4480,7 +4480,7 @@ ${base}`;
                         const ocrPrompt = isQuizPromptMode === 'choice'
                           ? `請辨識圖片中的選擇題，只處理題目和四個選項都完整的題目，忽略不完整的題目。請回傳 JSON 陣列格式（不要有其他說明文字）：\n[{"q":"題目文字","opts":["A. 選項一","B. 選項二","C. 選項三","D. 選項四"],"ans":"A","explain":"解析說明","_token":"${tokenStr}"}]\n注意：1) ans 只填選項字母（A/B/C/D），explain 請給出詳細解析。2) 每一題都必須包含 _token 欄位，內容不變。`
                           : isQuizPromptMode === 'essay'
-                          ? '請將圖片中的內容完整辨識為文字，保留原始排版與段落結構。若圖片包含表格，請用 HTML <table> 格式輸出。只輸出辨識後的文字，不要加入任何說明或註解。'
+                          ? '請將圖片中的所有文字與表格完整辨識，規則如下：\n1. 【純文字段落】：完整保留原文，不增刪任何文字。\n2. 【表格】：必須使用 HTML 格式輸出，格式如下：\n<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px;">\n  <thead><tr style="background:#f0f0f0;"><th>欄位一</th><th>欄位二</th></tr></thead>\n  <tbody><tr><td>資料</td><td>資料</td></tr></tbody>\n</table>\n3. 禁止用空格或 Tab 模擬表格對齊，所有表格一律用 HTML <table> 輸出。\n4. 只輸出辨識後的文字與 HTML 表格，不要加任何說明、標題或前言。'
                           : '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）';
                         // 先同步開視窗（iOS Safari 不攔截）
                         const newWin = window.open(ai.url(ocrPrompt), '_blank');

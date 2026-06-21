@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 
@@ -55,13 +55,108 @@ function HtmlContent({ html, className = '' }: { html: string; className?: strin
   return <div className={`${className} whitespace-pre-wrap`}>{html}</div>;
 }
 
+// ─── 選擇題練習設定元件 ─────────────────────────────────────────────────────────
+interface QuizSettings {
+  questionCount: number;
+  randomOrder: boolean;
+  shuffleOptions: boolean;
+  timerMinutes: number;
+}
+
+function QuizSettingsScreen({
+  totalCount,
+  onStart,
+  onClose,
+}: {
+  totalCount: number;
+  onStart: (s: QuizSettings) => void;
+  onClose: () => void;
+}) {
+  const [questionCount, setQuestionCount] = useState(0);
+  const [countInput, setCountInput] = useState('');
+  const [randomOrder, setRandomOrder] = useState(false);
+  const [shuffleOptions, setShuffleOptions] = useState(false);
+  const [timerMinutes, setTimerMinutes] = useState(0);
+  const effectiveCount = questionCount === 0 ? totalCount : Math.min(questionCount, totalCount);
+
+  return (
+    <div className="p-6 max-w-lg mx-auto">
+      <div className="mb-5">
+        <h2 className="text-xl font-bold text-foreground mb-1">練習設定</h2>
+        <p className="text-sm text-muted-foreground">題庫共 {totalCount} 題</p>
+      </div>
+      <div className="space-y-4">
+        {/* 出題數量 */}
+        <div className="bg-card border border-border rounded-xl p-4">
+          <div className="font-medium text-sm text-foreground mb-3">出題數量</div>
+          <div className="flex gap-2">
+            <button
+              className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${
+                questionCount === 0 ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-muted-foreground border-border hover:border-primary'
+              }`}
+              onClick={() => { setQuestionCount(0); setCountInput(''); }}
+            >全部 ({totalCount} 題)</button>
+            <input
+              type="number" min={1} max={totalCount}
+              placeholder={`自訂 1–${totalCount}`}
+              value={countInput}
+              onChange={e => {
+                setCountInput(e.target.value);
+                const v = parseInt(e.target.value);
+                setQuestionCount(!isNaN(v) && v > 0 ? v : 0);
+              }}
+              className="flex-1 px-3 py-2 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
+            />
+          </div>
+          {questionCount > 0 && <p className="text-xs text-muted-foreground mt-1.5">將出 {effectiveCount} 題</p>}
+        </div>
+        {/* 出題順序 */}
+        <div className="bg-card border border-border rounded-xl p-4">
+          <div className="font-medium text-sm text-foreground mb-3">出題順序</div>
+          <div className="flex gap-2">
+            <button className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${!randomOrder ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-muted-foreground border-border hover:border-primary'}`} onClick={() => setRandomOrder(false)}>📊 依序出題</button>
+            <button className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${randomOrder ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-muted-foreground border-border hover:border-primary'}`} onClick={() => setRandomOrder(true)}>🎲 隨機出題</button>
+          </div>
+        </div>
+        {/* 選項順序 */}
+        <div className="bg-card border border-border rounded-xl p-4">
+          <div className="font-medium text-sm text-foreground mb-3">選項順序</div>
+          <div className="flex gap-2">
+            <button className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${!shuffleOptions ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-muted-foreground border-border hover:border-primary'}`} onClick={() => setShuffleOptions(false)}>📊 保持原順序</button>
+            <button className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${shuffleOptions ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-muted-foreground border-border hover:border-primary'}`} onClick={() => setShuffleOptions(true)}>🎲 隨機打亂</button>
+          </div>
+        </div>
+        {/* 計時 */}
+        <div className="bg-card border border-border rounded-xl p-4">
+          <div className="font-medium text-sm text-foreground mb-3">計時作答</div>
+          <div className="flex gap-2 flex-wrap">
+            {[0, 10, 20, 30, 45, 60].map(m => (
+              <button key={m} className={`px-4 py-2 rounded-lg text-sm font-medium border transition-colors ${timerMinutes === m ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-muted-foreground border-border hover:border-primary'}`} onClick={() => setTimerMinutes(m)}>
+                {m === 0 ? '不計時' : `${m} 分鐘`}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="flex gap-3 mt-6">
+        <button className="flex-1 py-3 rounded-xl border border-border text-foreground font-medium text-sm hover:bg-muted transition-colors" onClick={onClose}>返回題庫</button>
+        <button className="flex-[2] py-3 rounded-xl bg-primary text-primary-foreground font-bold text-sm hover:bg-primary/90 transition-colors" onClick={() => onStart({ questionCount: effectiveCount, randomOrder, shuffleOptions, timerMinutes })}>▶ 開始練習（{effectiveCount} 題）</button>
+      </div>
+    </div>
+  );
+}
+
 // ─── 選擇題測驗元件 ──────────────────────────────────────────────────────────
 function ChoiceQuizPlayer({
   questions,
+  settings,
   onClose,
+  onSaveWrong,
 }: {
   questions: BankQuestion[];
+  settings: QuizSettings;
   onClose: () => void;
+  onSaveWrong?: (wrongQuestions: BankQuestion[]) => void;
 }) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
@@ -69,17 +164,43 @@ function ChoiceQuizPlayer({
   const [score, setScore] = useState(0);
   const [finished, setFinished] = useState(false);
   const [wrongList, setWrongList] = useState<number[]>([]);
-  const [shuffleOptions, setShuffleOptions] = useState(false);
+  // 計時器：剩餘秒數
+  const totalSeconds = settings.timerMinutes * 60;
+  const [timeLeft, setTimeLeft] = useState(totalSeconds);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // 計時器效果
+  useEffect(() => {
+    if (settings.timerMinutes <= 0 || finished) return;
+    timerRef.current = setInterval(() => {
+      setTimeLeft(t => {
+        if (t <= 1) {
+          clearInterval(timerRef.current!);
+          setFinished(true);
+          return 0;
+        }
+        return t - 1;
+      });
+    }, 1000);
+    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const formatTime = (s: number) => {
+    const m = Math.floor(s / 60);
+    const sec = s % 60;
+    return `${m}:${sec.toString().padStart(2, '0')}`;
+  };
 
   const q = questions[currentIndex];
 
-  // 打亂選項（依 shuffleOptions）
+  // 打亂選項（依 settings.shuffleOptions）
   const shuffledOpts = useMemo(() => {
     if (!q?.optionsJson) return [];
-    if (!shuffleOptions) return q.optionsJson;
+    if (!settings.shuffleOptions) return q.optionsJson;
     return [...q.optionsJson].sort(() => Math.random() - 0.5);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentIndex, shuffleOptions, q?.id]);
+  }, [currentIndex, settings.shuffleOptions, q?.id]);
 
   // 正確答案字母 → 對應 shuffledOpts 中的文字
   const correctOptText = useMemo(() => {
@@ -127,32 +248,58 @@ function ChoiceQuizPlayer({
     setScore(0);
     setFinished(false);
     setWrongList([]);
+    setTimeLeft(totalSeconds);
+    // 重新啟動計時器
+    if (timerRef.current) clearInterval(timerRef.current);
+    if (settings.timerMinutes > 0) {
+      timerRef.current = setInterval(() => {
+        setTimeLeft(t => {
+          if (t <= 1) {
+            clearInterval(timerRef.current!);
+            setFinished(true);
+            return 0;
+          }
+          return t - 1;
+        });
+      }, 1000);
+    }
   };
 
   if (finished) {
+    const wrongQuestions = wrongList.map(idx => questions[idx]);
+    const pct = questions.length > 0 ? Math.round(score / questions.length * 100) : 0;
+    const timeUsed = settings.timerMinutes > 0 ? totalSeconds - timeLeft : null;
     return (
       <div className="p-6 max-w-2xl mx-auto">
-        <div className="text-center mb-8">
-          <div className="text-5xl mb-3">{score === questions.length ? '🎉' : score >= questions.length * 0.6 ? '👍' : '📚'}</div>
-          <h2 className="text-2xl font-bold text-foreground mb-1">測驗完成！</h2>
+        <div className="text-center mb-6">
+          <div className="text-5xl mb-3">{pct === 100 ? '🎉' : pct >= 60 ? '👍' : '📚'}</div>
+          <h2 className="text-2xl font-bold text-foreground mb-1">練習完成！</h2>
           <p className="text-muted-foreground">答對 {score} / {questions.length} 題</p>
-          <div className="mt-3 text-3xl font-bold text-primary">
-            {Math.round(score / questions.length * 100)}分
-          </div>
+          <div className="mt-3 text-3xl font-bold text-primary">{pct}分</div>
+          {timeUsed !== null && (
+            <p className="text-xs text-muted-foreground mt-2">用時 {formatTime(timeUsed)}</p>
+          )}
         </div>
-        {wrongList.length > 0 && (
-          <div className="mb-6 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 rounded-xl p-4">
-            <h3 className="font-semibold text-red-700 dark:text-red-300 mb-3">答錯的題目：</h3>
+        {wrongQuestions.length > 0 && (
+          <div className="mb-5 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 rounded-xl p-4">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="font-semibold text-red-700 dark:text-red-300">答錯的題目（{wrongQuestions.length} 題）</h3>
+              {onSaveWrong && (
+                <button
+                  className="text-xs px-3 py-1.5 rounded-lg bg-orange-500 text-white font-medium hover:bg-orange-600 transition-colors"
+                  onClick={() => onSaveWrong(wrongQuestions)}
+                >
+                  📚 加入錯題本
+                </button>
+              )}
+            </div>
             <div className="space-y-3">
-              {wrongList.map(idx => {
-                const wq = questions[idx];
+              {wrongQuestions.map((wq, i) => {
                 const origIdx = (wq.answer ?? '').trim().toUpperCase().charCodeAt(0) - 65;
                 const correctText = wq.optionsJson?.[origIdx] ?? wq.answer ?? '';
                 return (
-                  <div key={idx} className="text-sm">
-                    <div className="font-medium text-red-800 dark:text-red-200 mb-1">
-                      第 {wq.seqNo} 題
-                    </div>
+                  <div key={i} className="text-sm">
+                    <div className="font-medium text-red-800 dark:text-red-200 mb-1">第 {wq.seqNo} 題</div>
                     <HtmlContent html={wq.questionText} className="text-red-700 dark:text-red-300 text-xs mb-1" />
                     <div className="text-green-700 dark:text-green-300 text-xs">
                       ✅ 正確答案：{wq.answer}. <HtmlContent html={correctText} className="inline" />
@@ -164,18 +311,8 @@ function ChoiceQuizPlayer({
           </div>
         )}
         <div className="flex gap-3">
-          <button
-            className="flex-1 py-3 rounded-xl bg-primary text-primary-foreground font-medium text-sm hover:bg-primary/90 transition-colors"
-            onClick={handleRestart}
-          >
-            再做一次
-          </button>
-          <button
-            className="flex-1 py-3 rounded-xl border border-border text-foreground font-medium text-sm hover:bg-muted transition-colors"
-            onClick={onClose}
-          >
-            返回題庫
-          </button>
+          <button className="flex-1 py-3 rounded-xl bg-primary text-primary-foreground font-medium text-sm hover:bg-primary/90 transition-colors" onClick={handleRestart}>再做一次</button>
+          <button className="flex-1 py-3 rounded-xl border border-border text-foreground font-medium text-sm hover:bg-muted transition-colors" onClick={onClose}>返回題庫</button>
         </div>
       </div>
     );
@@ -188,16 +325,11 @@ function ChoiceQuizPlayer({
         <span>第 {currentIndex + 1} 題 / 共 {questions.length} 題</span>
         <div className="flex items-center gap-3">
           <span>答對 {score} 題</span>
-          <button
-            className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg border font-medium transition-colors ${
-              shuffleOptions
-                ? 'bg-emerald-500 text-white border-emerald-500'
-                : 'bg-card text-muted-foreground border-border hover:border-primary hover:text-primary'
-            }`}
-            onClick={() => setShuffleOptions(v => !v)}
-          >
-            {shuffleOptions ? '🎲 隨機' : '📊 原順序'}
-          </button>
+          {settings.timerMinutes > 0 && (
+            <span className={`text-xs font-mono font-bold px-2.5 py-1 rounded-lg border ${
+              timeLeft <= 60 ? 'text-red-500 border-red-400 bg-red-50 dark:bg-red-950/30' : 'text-foreground border-border bg-card'
+            }`}>⏱ {formatTime(timeLeft)}</span>
+          )}
         </div>
       </div>
       <div className="w-full bg-muted rounded-full h-1.5">
@@ -555,6 +687,13 @@ export function MyQuestionBankTab() {
     onSuccess: () => { toast.success('題庫已刪除'); utils.questionBanks.list.invalidate(); },
     onError: (e) => toast.error(e.message),
   });
+  const saveToWrongBookMutation = trpc.questionBanks.saveToWrongBook.useMutation({
+    onSuccess: (res) => {
+      toast.success(`已將 ${res.addedCount} 題加入「錯題本」`);
+      utils.questionBanks.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
 
   const [showCreate, setShowCreate] = useState(false);
   const [appendBank, setAppendBank] = useState<QuestionBank | null>(null);
@@ -563,13 +702,22 @@ export function MyQuestionBankTab() {
 
   const banks: QuestionBank[] = (data?.data as any[]) || [];
 
-  // ─── 測驗/複習介面 ───────────────────────────────────────────────────────
+  // ─── 測驗/複習介面 ───────────────────────────────────────────────────────────────────
   if (playingBank) {
     return (
       <PlayingView
         bank={playingBank}
         onClose={() => setPlayingBank(null)}
         onAppend={() => setAppendBank(playingBank)}
+        onSaveWrong={(wrongQs) => saveToWrongBookMutation.mutate({
+          bookId: playingBank.id,
+          questions: wrongQs.map(q => ({
+            questionText: q.questionText,
+            optionsJson: q.optionsJson ?? undefined,
+            answer: q.answer ?? undefined,
+            explanation: q.explanation ?? undefined,
+          })),
+        })}
       />
     );
   }
@@ -828,38 +976,56 @@ function PlayingView({
   bank,
   onClose,
   onAppend,
+  onSaveWrong,
 }: {
   bank: QuestionBank;
   onClose: () => void;
   onAppend: () => void;
+  onSaveWrong?: (wrongQuestions: BankQuestion[]) => void;
 }) {
   const { data, isLoading } = trpc.questionBanks.getQuestions.useQuery({ bankId: bank.id });
-  const questions: BankQuestion[] = (data?.data as any[]) || [];
+  const rawQuestions: BankQuestion[] = (data?.data as any[]) || [];
+  const [quizSettings, setQuizSettings] = useState<QuizSettings | null>(null);
+
+  // 依設定準備題目列表（隨機順序 + 題數限制）
+  const preparedQuestions = useMemo(() => {
+    if (!quizSettings) return rawQuestions;
+    let qs = [...rawQuestions];
+    if (quizSettings.randomOrder) qs = qs.sort(() => Math.random() - 0.5);
+    if (quizSettings.questionCount > 0 && quizSettings.questionCount < qs.length) qs = qs.slice(0, quizSettings.questionCount);
+    return qs;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quizSettings]);
 
   return (
     <div className="flex flex-col h-full">
       <div className="flex items-center gap-3 px-4 py-3 border-b border-border bg-background/95 backdrop-blur sticky top-0 z-10">
         <button
           className="text-sm text-muted-foreground hover:text-foreground flex items-center gap-1"
-          onClick={onClose}
+          onClick={() => {
+            if (quizSettings) setQuizSettings(null);
+            else onClose();
+          }}
         >
-          ← 返回題庫
+          ← {quizSettings ? '返回設定' : '返回題庫'}
         </button>
         <span className="text-sm font-medium text-foreground flex-1 truncate">{bank.title}</span>
         <span className="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
           {bank.questionType === 'choice' ? '☑️ 選擇題' : '📝 申論題'}
         </span>
-        <button
-          className="text-xs px-3 py-1.5 rounded-lg border border-emerald-400 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors"
-          onClick={onAppend}
-        >
-          + 加入題目
-        </button>
+        {!quizSettings && (
+          <button
+            className="text-xs px-3 py-1.5 rounded-lg border border-emerald-400 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors"
+            onClick={onAppend}
+          >
+            + 加入題目
+          </button>
+        )}
       </div>
       <div className="flex-1 overflow-y-auto">
         {isLoading ? (
           <div className="flex items-center justify-center py-16 text-muted-foreground text-sm">載入題目中...</div>
-        ) : questions.length === 0 ? (
+        ) : rawQuestions.length === 0 ? (
           <div className="text-center py-16">
             <div className="text-4xl mb-3">📭</div>
             <p className="text-muted-foreground text-sm">此題庫尚無題目</p>
@@ -868,9 +1034,22 @@ function PlayingView({
             </button>
           </div>
         ) : bank.questionType === 'choice' ? (
-          <ChoiceQuizPlayer questions={questions} onClose={onClose} />
+          quizSettings ? (
+            <ChoiceQuizPlayer
+              questions={preparedQuestions}
+              settings={quizSettings}
+              onClose={() => setQuizSettings(null)}
+              onSaveWrong={onSaveWrong}
+            />
+          ) : (
+            <QuizSettingsScreen
+              totalCount={rawQuestions.length}
+              onStart={s => setQuizSettings(s)}
+              onClose={onClose}
+            />
+          )
         ) : (
-          <EssayReviewPlayer questions={questions} onClose={onClose} />
+          <EssayReviewPlayer questions={rawQuestions} onClose={onClose} />
         )}
       </div>
     </div>

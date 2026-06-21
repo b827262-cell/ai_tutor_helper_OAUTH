@@ -15183,6 +15183,43 @@ ${contentSummary}`;
           throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '批次刪除失敗' });
         }
       }),
+
+    /** 將錯題存入「錯題本」（自動建立如果不存在） */
+    saveToWrongBook: protectedProcedure
+      .input(z.object({
+        bookId: z.number(),
+        questions: z.array(z.object({
+          questionText: z.string(),
+          optionsJson: z.array(z.string()).optional(),
+          answer: z.string().optional(),
+          explanation: z.string().optional(),
+        })),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          // 找到或建立「錯題本」
+          const banks = await db.getQuestionBanks(ctx.user.id);
+          let wrongBook = banks.find(b => b.title === '錯題本' && (b as any).questionType === 'choice');
+          if (!wrongBook) {
+            wrongBook = await db.createQuestionBank({
+              userId: ctx.user.id,
+              title: '錯題本',
+              questionType: 'choice',
+              description: '自動儲存答錯的題目',
+            });
+          }
+          const result = await db.appendQuestionsToBank({
+            bankId: wrongBook.id,
+            userId: ctx.user.id,
+            questions: input.questions,
+          });
+          return { success: true, bankId: wrongBook.id, bankTitle: wrongBook.title, ...result };
+        } catch (error) {
+          if (error instanceof TRPCError) throw error;
+          console.error('[questionBanks.saveToWrongBook] 錯誤:', error);
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '儲存錯題本失敗' });
+        }
+      }),
   }),
 
 });
