@@ -3448,7 +3448,7 @@ export function PasteNoteTabPanel({
                 <span className="text-sm">💡</span>
                 <span className="text-xs font-medium text-orange-700 dark:text-orange-300">複製比較 Prompt，貼到另一家 AI 分析</span>
               </div>
-              <p className="text-[10px] text-orange-600 dark:text-orange-400">將各家 AI 的回答整理成 Prompt，用分割畫面貼到右邊另一家 AI（如 Gemini）比較，完全不消耗自家 Token！</p>
+              <p className="text-[10px] text-orange-600 dark:text-orange-400">將各家 AI 的回答整理成 Prompt，貼到另一家 AI，讓 AI 評論 AI！</p>
               <button
                 className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium bg-orange-500 hover:bg-orange-600 text-white transition-colors w-full justify-center"
                 onClick={async () => {
