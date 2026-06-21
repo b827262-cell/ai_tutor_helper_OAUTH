@@ -402,18 +402,20 @@ function AppendQuestionsModal({
               </div>
               <div>
                 <label className="text-sm font-medium text-foreground mb-1.5 block">題目 <span className="text-red-500">*</span></label>
+                <div className="text-xs text-muted-foreground mb-1.5">💡 截圖題目區善 AI 解析模式，AI 回傳文字後複製貼入此處</div>
                 <textarea
-                  className="w-full h-32 bg-muted border border-border rounded-xl p-3 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-primary/40"
-                  placeholder="貼入題目文字（支援 HTML）"
+                  className="w-full h-44 bg-muted border border-border rounded-xl p-3 text-sm resize-y focus:outline-none focus:ring-2 focus:ring-primary/40"
+                  placeholder="貼入 AI 辨識的題目文字（支援 HTML 格式）"
                   value={essayQ}
                   onChange={e => setEssayQ(e.target.value)}
                 />
               </div>
               <div>
                 <label className="text-sm font-medium text-foreground mb-1.5 block">參考解答</label>
+                <div className="text-xs text-muted-foreground mb-1.5">💡 截圖解答區善 AI 解析模式，AI 回傳文字後複製貼入此處</div>
                 <textarea
-                  className="w-full h-32 bg-muted border border-border rounded-xl p-3 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-primary/40"
-                  placeholder="貼入解答文字（支援 HTML）"
+                  className="w-full h-44 bg-muted border border-border rounded-xl p-3 text-sm resize-y focus:outline-none focus:ring-2 focus:ring-primary/40"
+                  placeholder="貼入 AI 辨識的解答文字（支援 HTML 格式）"
                   value={essayA}
                   onChange={e => setEssayA(e.target.value)}
                 />
