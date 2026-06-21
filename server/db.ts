@@ -10035,7 +10035,8 @@ export async function consumeImportToken(
 
 // ─── 申論題 AI 解析 ──────────────────────────────────────────────────────────
 export async function getEssayAiAnalyses(questionId: number, userId: number): Promise<EssayAiAnalysis[]> {
-  const db = getDb();
+  const db = await getDb();
+  if (!db) return [];
   return db.select().from(essayAiAnalyses)
     .where(and(eq(essayAiAnalyses.questionId, questionId), eq(essayAiAnalyses.userId, userId)))
     .orderBy(essayAiAnalyses.createdAt);
@@ -10048,13 +10049,15 @@ export async function saveEssayAiAnalysis(data: {
   aiLabel: string;
   analysisText: string;
 }): Promise<{ id: number }> {
-  const db = getDb();
+  const db = await getDb();
+  if (!db) throw new Error('Database not available');
   const [result] = await db.insert(essayAiAnalyses).values(data);
   return { id: (result as any).insertId };
 }
 
 export async function deleteEssayAiAnalysis(id: number, userId: number): Promise<void> {
-  const db = getDb();
+  const db = await getDb();
+  if (!db) throw new Error('Database not available');
   await db.delete(essayAiAnalyses)
     .where(and(eq(essayAiAnalyses.id, id), eq(essayAiAnalyses.userId, userId)));
 }
