@@ -4359,7 +4359,9 @@ ${base}`;
                     const promptText = isQuizPromptMode === 'choice'
                       ? `請辨識圖片中的選擇題，只處理題目和四個選項都完整的題目，忽略不完整的題目。請回傳 JSON 陣列格式（不要有其他說明文字）：\n[{"q":"題目文字（不含選項），如有表格用 HTML <table> 輸出","opts":["選項一的內容","選項二的內容","選項三的內容","選項四的內容"],"ans":"A","explain":"解析說明","_token":"${tokenStr}"}]\n注意：1) opts 陣列中每個選項只寫選項內容，不要包含 A. B. C. D. 前綴。 2) ans 只填選項字母（A/B/C/D），explain 請給出詳細解析。3) 每一題都必須包含 _token 欄位，內容不變。4) 題目中如有表格，必須用 HTML <table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px;"> 格式輸出，禁止用空格模擬對齊。`
                       : isQuizPromptMode === 'essay'
-                      ? '請將圖片中的所有文字與表格完整辨識，規則如下：\n1. 【純文字段落】：完整保留原文，不增刪任何文字。\n2. 【表格】：必須使用 HTML 格式輸出，格式如下：\n<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px;">\n  <thead><tr style="background:#f0f0f0;"><th>欄位一</th><th>欄位二</th></tr></thead>\n  <tbody><tr><td>資料</td><td>資料</td></tr></tbody>\n</table>\n3. 禁止用空格或 Tab 模擬表格對齊，所有表格一律用 HTML <table> 輸出。\n4. 只輸出辨識後的文字與 HTML 表格，不要加任何說明、標題或前言。'
+                      ? '請將圖片中的所有文字與表格完整辨識，規則如下：\n1. 【純文字段落】：完整保留原文，不増刪任何文字。\n2. 【表格】：必須使用 HTML 格式輸出，格式如下：\n<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px;">\n  <thead><tr style="background:#f0f0f0;"><th>欄位一</th><th>欄位二</th></tr></thead>\n  <tbody><tr><td>資料</td><td>資料</td></tr></tbody>\n</table>\n3. 禁止用空格或 Tab 模擬表格對齊，所有表格一律用 HTML <table> 輸出。\n4. 只輸出辨識後的文字與 HTML 表格，不要加任何說明、標題或前言。'
+                      : analyzePromptDetail === 'brief'
+                      ? '請先辨識圖片中的文字內容，將辨識結果完整列出。再精簡給出解答或觀念重點，不需要長篇說明，直接條列關鍵步驟或結論。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（精簡條列解答）'
                       : '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）';
                     const modeColor = isQuizPromptMode === 'choice'
                       ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
@@ -4370,7 +4372,26 @@ ${base}`;
                     return (
                       <div className={`w-full rounded-lg border px-3 py-2 text-xs ${modeColor}`}>
                         <div className="flex items-center justify-between mb-1.5">
-                          <span className="font-semibold">{isQuizPromptMode === 'choice' ? '☑️' : isQuizPromptMode === 'essay' ? '📝' : '📖'} {modeLabel}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold">{isQuizPromptMode === 'choice' ? '☑️' : isQuizPromptMode === 'essay' ? '📝' : '📖'} {modeLabel}</span>
+                            {/* 解析模式才顯示精簡/詳細切換 */}
+                            {isQuizPromptMode === false && (
+                              <div className="flex rounded border border-current/20 overflow-hidden text-[10px] font-medium">
+                                <button
+                                  onClick={() => setAnalyzePromptDetail('brief')}
+                                  className={`px-2 py-0.5 transition-colors ${
+                                    analyzePromptDetail === 'brief' ? 'bg-violet-500 text-white' : 'bg-white/50 dark:bg-black/20 text-current hover:bg-white/80'
+                                  }`}
+                                >精簡</button>
+                                <button
+                                  onClick={() => setAnalyzePromptDetail('detail')}
+                                  className={`px-2 py-0.5 transition-colors ${
+                                    analyzePromptDetail === 'detail' ? 'bg-violet-500 text-white' : 'bg-white/50 dark:bg-black/20 text-current hover:bg-white/80'
+                                  }`}
+                                >詳細</button>
+                              </div>
+                            )}
+                          </div>
                           <div className="flex gap-1.5">
                             <button
                               className="flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-blue-500 hover:bg-blue-600 text-white font-medium transition-colors"
