@@ -4324,3 +4324,42 @@ export const personalQuestions = mysqlTable("personal_questions", {
 ]);
 export type PersonalQuestion = typeof personalQuestions.$inferSelect;
 export type InsertPersonalQuestion = typeof personalQuestions.$inferInsert;
+
+// ─── 題庫集（大標題）───────────────────────────────────────────────────────────
+export const questionBanks = mysqlTable("question_banks", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  title: varchar("title", { length: 255 }).notNull(),          // 大標題
+  questionType: mysqlEnum("question_type", ['choice', 'essay']).default('choice').notNull(), // 選擇題 or 申論題
+  description: text("description"),                             // 說明（可選）
+  questionCount: int("question_count").default(0).notNull(),   // 題數（快取）
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+  index("qb_userId_idx").on(table.userId),
+  index("qb_createdAt_idx").on(table.createdAt),
+]);
+export type QuestionBank = typeof questionBanks.$inferSelect;
+export type InsertQuestionBank = typeof questionBanks.$inferInsert;
+
+// ─── 單題（屬於某個題庫集）────────────────────────────────────────────────────
+export const bankQuestions = mysqlTable("bank_questions", {
+  id: int("id").autoincrement().primaryKey(),
+  bankId: int("bank_id").notNull(),                            // 所屬題庫
+  userId: int("user_id").notNull(),
+  seqNo: int("seq_no").notNull(),                              // 在此題庫中的序號（1,2,3...）
+  // 選擇題欄位
+  questionText: text("question_text").notNull(),               // 題目文字
+  optionsJson: json("options_json"),                           // 選擇題選項 ["A. ...", "B. ..."]
+  answer: varchar("answer", { length: 10 }),                   // 正確答案字母（選擇題）
+  explanation: text("explanation"),                            // 解析
+  // 申論題欄位
+  referenceAnswer: text("reference_answer"),                   // 申論參考答案
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+  index("bq_bankId_idx").on(table.bankId),
+  index("bq_userId_idx").on(table.userId),
+  index("bq_seqNo_idx").on(table.seqNo),
+]);
+export type BankQuestion = typeof bankQuestions.$inferSelect;
+export type InsertBankQuestion = typeof bankQuestions.$inferInsert;

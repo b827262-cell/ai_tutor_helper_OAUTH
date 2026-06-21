@@ -15027,6 +15027,112 @@ ${contentSummary}`;
       }),
   }),
 
+  // ─── 題庫集 CRUD ──────────────────────────────────────────────────────────────────────
+  questionBanks: router({
+    /** 列出使用者所有題庫 */
+    list: protectedProcedure.query(async ({ ctx }) => {
+      try {
+        const banks = await db.getQuestionBanks(ctx.user.id);
+        return { success: true, data: banks };
+      } catch (error) {
+        console.error('[questionBanks.list] 錯誤:', error);
+        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '載入題庫失敗' });
+      }
+    }),
+
+    /** 建立新題庫 */
+    create: protectedProcedure
+      .input(z.object({
+        title: z.string().min(1, '請輸入題庫標題'),
+        questionType: z.enum(['choice', 'essay']),
+        description: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          const bank = await db.createQuestionBank({
+            userId: ctx.user.id,
+            title: input.title,
+            questionType: input.questionType,
+            description: input.description,
+          });
+          return { success: true, data: bank };
+        } catch (error) {
+          console.error('[questionBanks.create] 錯誤:', error);
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '建立題庫失敗' });
+        }
+      }),
+
+    /** 刪除題庫 */
+    delete: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          const ok = await db.deleteMyQuestionBank(input.id, ctx.user.id);
+          if (!ok) throw new TRPCError({ code: 'NOT_FOUND', message: '題庫不存在' });
+          return { success: true };
+        } catch (error) {
+          if (error instanceof TRPCError) throw error;
+          console.error('[questionBanks.delete] 錯誤:', error);
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '刪除題庫失敗' });
+        }
+      }),
+
+    /** 取得題庫的所有題目 */
+    getQuestions: protectedProcedure
+      .input(z.object({ bankId: z.number() }))
+      .query(async ({ ctx, input }) => {
+        try {
+          const questions = await db.getBankQuestions(input.bankId, ctx.user.id);
+          return { success: true, data: questions };
+        } catch (error) {
+          console.error('[questionBanks.getQuestions] 錯誤:', error);
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '載入題目失敗' });
+        }
+      }),
+
+    /** 追加題目（選擇題：JSON、申論題：單題） */
+    appendQuestions: protectedProcedure
+      .input(z.object({
+        bankId: z.number(),
+        questions: z.array(z.object({
+          questionText: z.string(),
+          optionsJson: z.array(z.string()).optional(),
+          answer: z.string().optional(),
+          explanation: z.string().optional(),
+          referenceAnswer: z.string().optional(),
+        })),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          const result = await db.appendQuestionsToBank({
+            bankId: input.bankId,
+            userId: ctx.user.id,
+            questions: input.questions,
+          });
+          return { success: true, ...result };
+        } catch (error) {
+          if (error instanceof TRPCError) throw error;
+          console.error('[questionBanks.appendQuestions] 錯誤:', error);
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '新增題目失敗' });
+        }
+      }),
+
+    /** 刪除單題 */
+    deleteQuestion: protectedProcedure
+      .input(z.object({ questionId: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          const ok = await db.deleteBankQuestion(input.questionId, ctx.user.id);
+          if (!ok) throw new TRPCError({ code: 'NOT_FOUND', message: '題目不存在' });
+          return { success: true };
+        } catch (error) {
+          if (error instanceof TRPCError) throw error;
+          console.error('[questionBanks.deleteQuestion] 錯誤:', error);
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '刪除題目失敗' });
+        }
+      }),
+  }),
+
 });
 
 export type AppRouter = typeof appRouter;

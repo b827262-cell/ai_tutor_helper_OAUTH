@@ -1,67 +1,109 @@
-import React, { useState, useRef } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
-import { BookOpen, Trash2, Play, Plus, ChevronDown, ChevronUp, Info } from "lucide-react";
 
-// 題目格式
-interface QuizQuestion {
-  q: string;
-  opts: string[];
-  ans: string;
-  explain: string;
-}
-
-// 個人題庫項目
-interface PersonalQuestionItem {
+// ─── 型別 ─────────────────────────────────────────────────────────────────────
+interface QuestionBank {
   id: number;
-  title: string | null;
-  questionsJson: QuizQuestion[];
-  questionCount: number | null;
+  title: string;
+  questionType: 'choice' | 'essay';
+  description?: string | null;
+  questionCount: number;
   createdAt: string;
 }
 
-// ─── 互動測驗元件 ─────────────────────────────────────────────────────────────
-function QuizPlayer({ questions, onClose, shuffleOptions }: { questions: QuizQuestion[]; onClose: () => void; shuffleOptions: boolean }) {
+interface BankQuestion {
+  id: number;
+  bankId: number;
+  seqNo: number;
+  questionText: string;
+  optionsJson?: string[] | null;
+  answer?: string | null;
+  explanation?: string | null;
+  referenceAnswer?: string | null;
+  createdAt: string;
+}
+
+// ─── 選擇題 JSON 解析（AI 回傳格式） ────────────────────────────────────────
+interface RawChoiceQ {
+  q?: string; question?: string; questionText?: string;
+  opts?: string[]; options?: string[]; choices?: string[];
+  ans?: string; answer?: string;
+  explain?: string; explanation?: string; analysis?: string;
+}
+
+function parseChoiceJson(raw: string): Array<{
+  questionText: string; optionsJson: string[]; answer: string; explanation: string;
+}> {
+  const parsed: RawChoiceQ[] = JSON.parse(raw);
+  if (!Array.isArray(parsed)) throw new Error('JSON 必須是陣列');
+  return parsed.map((item, i) => {
+    const q = item.q || item.question || item.questionText || `第 ${i + 1} 題`;
+    const opts = item.opts || item.options || item.choices || [];
+    const ans = item.ans || item.answer || '';
+    const exp = item.explain || item.explanation || item.analysis || '';
+    return { questionText: q, optionsJson: opts, answer: ans, explanation: exp };
+  });
+}
+
+// ─── HTML 安全渲染 ────────────────────────────────────────────────────────────
+function HtmlContent({ html, className = '' }: { html: string; className?: string }) {
+  const isHtml = /<[a-z][\s\S]*>/i.test(html);
+  if (isHtml) {
+    return <div className={className} dangerouslySetInnerHTML={{ __html: html }} />;
+  }
+  return <div className={`${className} whitespace-pre-wrap`}>{html}</div>;
+}
+
+// ─── 選擇題測驗元件 ──────────────────────────────────────────────────────────
+function ChoiceQuizPlayer({
+  questions,
+  onClose,
+}: {
+  questions: BankQuestion[];
+  onClose: () => void;
+}) {
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [shuffledOpts, setShuffledOpts] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [showResult, setShowResult] = useState(false);
   const [score, setScore] = useState(0);
   const [finished, setFinished] = useState(false);
   const [wrongList, setWrongList] = useState<number[]>([]);
-
-  // 初始化：依 shuffleOptions 決定是否打亂選項
-  React.useEffect(() => {
-    if (questions.length === 0) return;
-    const q = questions[currentIndex];
-    const opts = shuffleOptions ? [...q.opts].sort(() => Math.random() - 0.5) : [...q.opts];
-    setShuffledOpts(opts);
-    setSelected(null);
-    setShowResult(false);
-  }, [currentIndex, questions, shuffleOptions]);
-
-  if (questions.length === 0) return null;
+  const [shuffleOptions, setShuffleOptions] = useState(false);
 
   const q = questions[currentIndex];
 
-  // 判斷選擇的選項是否正確（比對原始選項文字對應的原始字母）
-  const isCorrect = (opt: string) => {
-    const ansLetter = q.ans.trim().toUpperCase();
-    // 找出這個 opt 在原始 opts 中的索引，再比對對應字母
-    const origIdx = q.opts.findIndex(o => o === opt);
-    if (origIdx !== -1 && ansLetter.length === 1 && "ABCD".includes(ansLetter)) {
-      const origLetter = String.fromCharCode(65 + origIdx); // 0->A, 1->B...
-      return origLetter === ansLetter;
-    }
-    // fallback: 比對完整文字
-    return opt.trim() === q.ans.trim();
+  // 打亂選項（依 shuffleOptions）
+  const shuffledOpts = useMemo(() => {
+    if (!q?.optionsJson) return [];
+    if (!shuffleOptions) return q.optionsJson;
+    return [...q.optionsJson].sort(() => Math.random() - 0.5);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentIndex, shuffleOptions, q?.id]);
+
+  // 正確答案字母 → 對應 shuffledOpts 中的文字
+  const correctOptText = useMemo(() => {
+    if (!q?.optionsJson || !q.answer) return null;
+    const origIdx = q.answer.trim().toUpperCase().charCodeAt(0) - 65;
+    return q.optionsJson[origIdx] ?? null;
+  }, [q]);
+
+  const correctNewLabel = useMemo(() => {
+    if (!correctOptText) return q?.answer ?? '';
+    const idx = shuffledOpts.findIndex(o => o === correctOptText);
+    return idx !== -1 ? String.fromCharCode(65 + idx) : (q?.answer ?? '');
+  }, [shuffledOpts, correctOptText, q]);
+
+  const isCorrect = (sel: string) => {
+    const selText = shuffledOpts[sel.charCodeAt(0) - 65];
+    return selText === correctOptText;
   };
 
-  const handleSelect = (opt: string) => {
+  const handleSelect = (label: string) => {
     if (showResult) return;
-    setSelected(opt);
+    setSelected(label);
     setShowResult(true);
-    if (isCorrect(opt)) {
+    if (isCorrect(label)) {
       setScore(s => s + 1);
     } else {
       setWrongList(w => [...w, currentIndex]);
@@ -73,39 +115,63 @@ function QuizPlayer({ questions, onClose, shuffleOptions }: { questions: QuizQue
       setFinished(true);
     } else {
       setCurrentIndex(i => i + 1);
+      setSelected(null);
+      setShowResult(false);
     }
   };
 
+  const handleRestart = () => {
+    setCurrentIndex(0);
+    setSelected(null);
+    setShowResult(false);
+    setScore(0);
+    setFinished(false);
+    setWrongList([]);
+  };
+
   if (finished) {
-    const total = questions.length;
-    const pct = Math.round((score / total) * 100);
     return (
-      <div className="flex flex-col items-center justify-center gap-6 py-10 px-4">
-        <div className="text-5xl">{pct >= 80 ? "🎉" : pct >= 60 ? "😊" : "📚"}</div>
-        <div className="text-2xl font-bold text-foreground">測驗完成！</div>
-        <div className="text-lg text-muted-foreground">
-          答對 <span className="text-primary font-bold text-2xl">{score}</span> / {total} 題
-          （{pct}%）
+      <div className="p-6 max-w-2xl mx-auto">
+        <div className="text-center mb-8">
+          <div className="text-5xl mb-3">{score === questions.length ? '🎉' : score >= questions.length * 0.6 ? '👍' : '📚'}</div>
+          <h2 className="text-2xl font-bold text-foreground mb-1">測驗完成！</h2>
+          <p className="text-muted-foreground">答對 {score} / {questions.length} 題</p>
+          <div className="mt-3 text-3xl font-bold text-primary">
+            {Math.round(score / questions.length * 100)}分
+          </div>
         </div>
         {wrongList.length > 0 && (
-          <div className="w-full max-w-md bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 rounded-xl p-4">
-            <div className="text-sm font-medium text-red-700 dark:text-red-300 mb-2">答錯的題目：</div>
-            {wrongList.map(idx => (
-              <div key={idx} className="text-sm text-red-600 dark:text-red-400 mb-1">
-                第 {idx + 1} 題：{questions[idx].q.slice(0, 40)}...
-              </div>
-            ))}
+          <div className="mb-6 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 rounded-xl p-4">
+            <h3 className="font-semibold text-red-700 dark:text-red-300 mb-3">答錯的題目：</h3>
+            <div className="space-y-3">
+              {wrongList.map(idx => {
+                const wq = questions[idx];
+                const origIdx = (wq.answer ?? '').trim().toUpperCase().charCodeAt(0) - 65;
+                const correctText = wq.optionsJson?.[origIdx] ?? wq.answer ?? '';
+                return (
+                  <div key={idx} className="text-sm">
+                    <div className="font-medium text-red-800 dark:text-red-200 mb-1">
+                      第 {wq.seqNo} 題
+                    </div>
+                    <HtmlContent html={wq.questionText} className="text-red-700 dark:text-red-300 text-xs mb-1" />
+                    <div className="text-green-700 dark:text-green-300 text-xs">
+                      ✅ 正確答案：{wq.answer}. <HtmlContent html={correctText} className="inline" />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
         <div className="flex gap-3">
           <button
-            className="px-5 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors"
-            onClick={() => { setCurrentIndex(0); setScore(0); setFinished(false); setWrongList([]); }}
+            className="flex-1 py-3 rounded-xl bg-primary text-primary-foreground font-medium text-sm hover:bg-primary/90 transition-colors"
+            onClick={handleRestart}
           >
             再做一次
           </button>
           <button
-            className="px-5 py-2 rounded-lg bg-muted text-muted-foreground text-sm font-medium hover:bg-muted/80 transition-colors"
+            className="flex-1 py-3 rounded-xl border border-border text-foreground font-medium text-sm hover:bg-muted transition-colors"
             onClick={onClose}
           >
             返回題庫
@@ -116,11 +182,23 @@ function QuizPlayer({ questions, onClose, shuffleOptions }: { questions: QuizQue
   }
 
   return (
-    <div className="flex flex-col gap-4 py-4 px-2 max-w-2xl mx-auto">
-      {/* 進度 */}
+    <div className="p-4 max-w-2xl mx-auto space-y-4">
+      {/* 進度列 */}
       <div className="flex items-center justify-between text-sm text-muted-foreground">
         <span>第 {currentIndex + 1} 題 / 共 {questions.length} 題</span>
-        <span className="text-primary font-medium">答對 {score} 題</span>
+        <div className="flex items-center gap-3">
+          <span>答對 {score} 題</span>
+          <button
+            className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg border font-medium transition-colors ${
+              shuffleOptions
+                ? 'bg-emerald-500 text-white border-emerald-500'
+                : 'bg-card text-muted-foreground border-border hover:border-primary hover:text-primary'
+            }`}
+            onClick={() => setShuffleOptions(v => !v)}
+          >
+            {shuffleOptions ? '🎲 隨機' : '📊 原順序'}
+          </button>
+        </div>
       </div>
       <div className="w-full bg-muted rounded-full h-1.5">
         <div
@@ -130,34 +208,29 @@ function QuizPlayer({ questions, onClose, shuffleOptions }: { questions: QuizQue
       </div>
 
       {/* 題目 */}
-      <div className="bg-card border border-border rounded-xl p-5">
-        <p className="text-base font-medium text-foreground leading-relaxed whitespace-pre-wrap">{q.q}</p>
+      <div className="bg-card border border-border rounded-xl p-4">
+        <div className="text-xs text-muted-foreground mb-2">第 {q.seqNo} 題</div>
+        <HtmlContent html={q.questionText} className="text-foreground text-sm leading-relaxed" />
       </div>
 
       {/* 選項 */}
-      <div className="flex flex-col gap-2">
-        {shuffledOpts.map((opt, i) => {
-          const correct = isCorrect(opt);
-          const isSelected = selected === opt;
-          const newLabel = String.fromCharCode(65 + i); // 打亂後重新編號 A/B/C/D
-          // 將選項文字中的原始 (A)/(B)/(C)/(D) 或 A. B. 前置字母去除，改用新標籤
-          const optText = opt.replace(/^[A-Da-d][.)]\.?\s*/, '').replace(/^\([A-Da-d]\)\s*/, '');
-          let cls = "w-full text-left px-4 py-3 rounded-xl border text-sm font-medium transition-all ";
+      <div className="space-y-2">
+        {shuffledOpts.map((opt, idx) => {
+          const label = String.fromCharCode(65 + idx);
+          let btnClass = 'w-full text-left px-4 py-3 rounded-xl border text-sm transition-colors ';
           if (!showResult) {
-            cls += "border-border bg-card hover:border-primary hover:bg-primary/5 text-foreground";
-          } else if (correct) {
-            cls += "border-green-500 bg-green-50 dark:bg-green-950/30 text-green-700 dark:text-green-300";
-          } else if (isSelected) {
-            cls += "border-red-500 bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300";
+            btnClass += 'border-border bg-card text-foreground hover:border-primary hover:bg-primary/5 cursor-pointer';
+          } else if (label === correctNewLabel) {
+            btnClass += 'border-green-500 bg-green-50 dark:bg-green-950/30 text-green-700 dark:text-green-300';
+          } else if (label === selected) {
+            btnClass += 'border-red-500 bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300';
           } else {
-            cls += "border-border bg-muted/30 text-muted-foreground";
+            btnClass += 'border-border bg-card text-muted-foreground opacity-60';
           }
           return (
-            <button key={i} className={cls} onClick={() => handleSelect(opt)}>
-              <span className="font-bold mr-2">{newLabel}.</span>
-              {showResult && correct && <span className="mr-1">✅</span>}
-              {showResult && isSelected && !correct && <span className="mr-1">❌</span>}
-              {optText}
+            <button key={idx} className={btnClass} onClick={() => handleSelect(label)}>
+              <span className="font-semibold mr-2">{label}.</span>
+              <HtmlContent html={opt} className="inline" />
             </button>
           );
         })}
@@ -165,304 +238,558 @@ function QuizPlayer({ questions, onClose, shuffleOptions }: { questions: QuizQue
 
       {/* 解析 */}
       {showResult && (() => {
-        // 找出正確選項在打亂後的新標籤
-        const correctOptText = q.opts.find((_, idx) => String.fromCharCode(65 + idx) === q.ans.trim().toUpperCase());
-        const correctNewIdx = correctOptText ? shuffledOpts.findIndex(o => o === correctOptText) : -1;
-        const correctNewLabel = correctNewIdx !== -1 ? String.fromCharCode(65 + correctNewIdx) : q.ans;
         return (
           <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl p-4 text-sm">
-            <div className="font-medium text-amber-700 dark:text-amber-300 mb-1">
-              {isCorrect(selected!) ? "✅ 答對了！" : `❌ 答錯了，正確答案是 ${correctNewLabel}`}
+            <div className="font-medium text-amber-700 dark:text-amber-300 mb-2">
+              {selected && isCorrect(selected) ? '✅ 答對了！' : `❌ 答錯了，正確答案是 ${correctNewLabel}`}
             </div>
-            {q.explain && (
-              <p className="text-amber-600 dark:text-amber-400 leading-relaxed whitespace-pre-wrap">{q.explain}</p>
+            {q.explanation && (
+              <HtmlContent html={q.explanation} className="text-amber-600 dark:text-amber-400 leading-relaxed" />
             )}
           </div>
         );
       })()}
 
-      {/* 下一題按鈕 */}
+      {/* 下一題 */}
       {showResult && (
         <button
           className="w-full py-3 rounded-xl bg-primary text-primary-foreground font-medium text-sm hover:bg-primary/90 transition-colors"
           onClick={handleNext}
         >
-          {currentIndex + 1 >= questions.length ? "查看結果" : "下一題 →"}
+          {currentIndex + 1 >= questions.length ? '查看結果' : '下一題 →'}
         </button>
       )}
     </div>
   );
 }
 
-// ─── 主元件 ─────────────────────────────────────────────────────────────────────────────────
-export function MyQuestionBankTab() {
+// ─── 申論題複習元件 ──────────────────────────────────────────────────────────
+function EssayReviewPlayer({
+  questions,
+  onClose,
+}: {
+  questions: BankQuestion[];
+  onClose: () => void;
+}) {
+  const [showAnswer, setShowAnswer] = useState<Record<number, boolean>>({});
+
+  return (
+    <div className="p-4 max-w-3xl mx-auto space-y-4">
+      <div className="text-sm text-muted-foreground">共 {questions.length} 題申論題</div>
+      {questions.map(q => (
+        <div key={q.id} className="bg-card border border-border rounded-xl overflow-hidden">
+          <div className="p-4 border-b border-border">
+            <div className="text-xs text-muted-foreground mb-2">第 {q.seqNo} 題</div>
+            <HtmlContent html={q.questionText} className="text-foreground text-sm leading-relaxed" />
+          </div>
+          <div className="p-3">
+            <button
+              className="text-sm text-primary hover:underline font-medium"
+              onClick={() => setShowAnswer(s => ({ ...s, [q.id]: !s[q.id] }))}
+            >
+              {showAnswer[q.id] ? '▲ 收起解答' : '▼ 展開解答'}
+            </button>
+            {showAnswer[q.id] && q.referenceAnswer && (
+              <div className="mt-3 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
+                <div className="text-xs font-semibold text-blue-700 dark:text-blue-300 mb-2">參考解答</div>
+                <HtmlContent html={q.referenceAnswer} className="text-blue-800 dark:text-blue-200 text-sm leading-relaxed" />
+              </div>
+            )}
+          </div>
+        </div>
+      ))}
+      <button
+        className="w-full py-3 rounded-xl border border-border text-foreground font-medium text-sm hover:bg-muted transition-colors"
+        onClick={onClose}
+      >
+        返回題庫
+      </button>
+    </div>
+  );
+}
+
+// ─── 追加題目對話框 ──────────────────────────────────────────────────────────
+function AppendQuestionsModal({
+  bank,
+  onClose,
+  onSuccess,
+}: {
+  bank: QuestionBank;
+  onClose: () => void;
+  onSuccess: () => void;
+}) {
   const utils = trpc.useUtils();
-  const { data, isLoading, error } = trpc.personalQuestions.list.useQuery();
-  const addMutation = trpc.personalQuestions.add.useMutation({
+  const [jsonInput, setJsonInput] = useState('');
+  const [essayQ, setEssayQ] = useState('');
+  const [essayA, setEssayA] = useState('');
+  const [parseError, setParseError] = useState('');
+
+  const appendMutation = trpc.questionBanks.appendQuestions.useMutation({
     onSuccess: (res) => {
-      utils.personalQuestions.list.invalidate();
-      const saved = res.savedCount ?? 0;
-      const total = res.totalCount ?? 0;
-      if (saved < total) {
-        toast.success(`已儲存 ${saved} 題（${total - saved} 題格式不完整已略過）`);
-      } else {
-        toast.success(`成功儲存 ${saved} 題！`);
-      }
-      setJsonInput("");
-      setTitleInput("");
-      setShowAddForm(false);
+      toast.success(`已新增 ${res.addedCount} 題，題庫共 ${res.newTotal} 題`);
+      utils.questionBanks.list.invalidate();
+      utils.questionBanks.getQuestions.invalidate({ bankId: bank.id });
+      onSuccess();
     },
-    onError: (err) => {
-      toast.error(err.message || "儲存失敗");
-    },
-  });
-  const deleteMutation = trpc.personalQuestions.delete.useMutation({
-    onSuccess: () => {
-      utils.personalQuestions.list.invalidate();
-      toast.success("已刪除題庫");
-    },
-    onError: () => toast.error("刪除失敗"),
+    onError: (e) => toast.error(e.message),
   });
 
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [jsonInput, setJsonInput] = useState("");
-  const [titleInput, setTitleInput] = useState("");
-  const [playingId, setPlayingId] = useState<number | null>(null);
-  const [expandedId, setExpandedId] = useState<number | null>(null);
-  const [shuffleOptions, setShuffleOptions] = useState(false); // 預設保持原選項順序
-
-  const items: PersonalQuestionItem[] = (data?.data as any[]) || [];
-
-  // 正在測驗的題目
-  const playingItem = items.find(i => i.id === playingId);
-
-  const handleAdd = () => {
-    let parsed: QuizQuestion[];
+  const handleSubmitChoice = () => {
+    setParseError('');
     try {
-      parsed = JSON.parse(jsonInput.trim());
-      if (!Array.isArray(parsed)) throw new Error("需要是陣列格式");
-    } catch {
-      toast.error("JSON 格式錯誤，請確認格式正確");
-      return;
+      const questions = parseChoiceJson(jsonInput.trim());
+      if (questions.length === 0) throw new Error('未解析到任何題目');
+      appendMutation.mutate({ bankId: bank.id, questions });
+    } catch (e: any) {
+      setParseError(e.message || 'JSON 格式錯誤');
     }
-    addMutation.mutate({
-      title: titleInput.trim() || undefined,
-      questionsJson: parsed,
+  };
+
+  const handleSubmitEssay = () => {
+    if (!essayQ.trim()) { toast.error('請輸入題目'); return; }
+    appendMutation.mutate({
+      bankId: bank.id,
+      questions: [{ questionText: essayQ.trim(), referenceAnswer: essayA.trim() || undefined }],
     });
   };
 
-  // 如果正在測驗，顯示測驗介面
-  if (playingId !== null && playingItem) {
-    return (
-      <div className="flex flex-col h-full">
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-border bg-background/95 backdrop-blur sticky top-0 z-10">
-          <button
-            className="text-sm text-muted-foreground hover:text-foreground flex items-center gap-1"
-            onClick={() => setPlayingId(null)}
-          >
-            ← 返回題庫
-          </button>
-          <span className="text-sm font-medium text-foreground flex-1 truncate">
-            {playingItem.title || "未命名題組"}
-          </span>
-          {/* 選項順序切換 */}
-          <button
-            className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border font-medium transition-colors ${
-              shuffleOptions
-                ? 'bg-emerald-500 text-white border-emerald-500'
-                : 'bg-card text-muted-foreground border-border hover:border-primary hover:text-primary'
-            }`}
-            onClick={() => setShuffleOptions(v => !v)}
-            title="切換選項順序"
-          >
-            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h7" /></svg>
-            {shuffleOptions ? '🎲 隨機順序' : '📊 原始順序'}
-          </button>
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+      <div className="bg-background border border-border rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+          <div>
+            <h3 className="font-semibold text-foreground">加入題目</h3>
+            <p className="text-xs text-muted-foreground mt-0.5">題庫：{bank.title}</p>
+          </div>
+          <button onClick={onClose} className="text-muted-foreground hover:text-foreground text-xl leading-none">×</button>
         </div>
-        <div className="flex-1 overflow-y-auto">
-          <QuizPlayer
-            questions={(playingItem.questionsJson as QuizQuestion[]) || []}
-            onClose={() => setPlayingId(null)}
-            shuffleOptions={shuffleOptions}
-          />
+        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          {bank.questionType === 'choice' ? (
+            <>
+              <div className="text-sm text-muted-foreground bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
+                <p className="font-medium text-blue-700 dark:text-blue-300 mb-1">📋 選擇題 JSON 格式</p>
+                <p className="text-xs">貼入 AI 回傳的 JSON 陣列，每題包含 q（題目）、opts（選項）、ans（答案）、explain（解析）</p>
+              </div>
+              <textarea
+                className="w-full h-52 bg-muted border border-border rounded-xl p-3 text-sm font-mono resize-none focus:outline-none focus:ring-2 focus:ring-primary/40"
+                placeholder={'[\n  {\n    "q": "題目文字",\n    "opts": ["A. 選項一", "B. 選項二", "C. 選項三", "D. 選項四"],\n    "ans": "A",\n    "explain": "解析文字"\n  }\n]'}
+                value={jsonInput}
+                onChange={e => setJsonInput(e.target.value)}
+              />
+              {parseError && <p className="text-red-500 text-xs">{parseError}</p>}
+              <button
+                className="w-full py-3 rounded-xl bg-primary text-primary-foreground font-medium text-sm hover:bg-primary/90 disabled:opacity-50 transition-colors"
+                onClick={handleSubmitChoice}
+                disabled={!jsonInput.trim() || appendMutation.isPending}
+              >
+                {appendMutation.isPending ? '新增中...' : '✅ 解析並加入題庫'}
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="text-sm text-muted-foreground bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800 rounded-lg p-3">
+                <p className="font-medium text-purple-700 dark:text-purple-300 mb-1">📝 申論題輸入</p>
+                <p className="text-xs">題目與解答均支援 HTML 格式（可含表格、粗體等）</p>
+              </div>
+              <div>
+                <label className="text-sm font-medium text-foreground mb-1.5 block">題目 <span className="text-red-500">*</span></label>
+                <textarea
+                  className="w-full h-32 bg-muted border border-border rounded-xl p-3 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-primary/40"
+                  placeholder="貼入題目文字（支援 HTML）"
+                  value={essayQ}
+                  onChange={e => setEssayQ(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium text-foreground mb-1.5 block">參考解答</label>
+                <textarea
+                  className="w-full h-32 bg-muted border border-border rounded-xl p-3 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-primary/40"
+                  placeholder="貼入解答文字（支援 HTML）"
+                  value={essayA}
+                  onChange={e => setEssayA(e.target.value)}
+                />
+              </div>
+              <button
+                className="w-full py-3 rounded-xl bg-purple-600 text-white font-medium text-sm hover:bg-purple-700 disabled:opacity-50 transition-colors"
+                onClick={handleSubmitEssay}
+                disabled={!essayQ.trim() || appendMutation.isPending}
+              >
+                {appendMutation.isPending ? '新增中...' : '✅ 加入題庫'}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── 建立題庫對話框 ──────────────────────────────────────────────────────────
+function CreateBankModal({
+  onClose,
+  onSuccess,
+}: {
+  onClose: () => void;
+  onSuccess: (bank: QuestionBank) => void;
+}) {
+  const utils = trpc.useUtils();
+  const [step, setStep] = useState<'type' | 'form'>('type');
+  const [questionType, setQuestionType] = useState<'choice' | 'essay'>('choice');
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+
+  const createMutation = trpc.questionBanks.create.useMutation({
+    onSuccess: (res) => {
+      toast.success('題庫建立成功！');
+      utils.questionBanks.list.invalidate();
+      onSuccess(res.data as QuestionBank);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  if (step === 'type') {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div className="bg-background border border-border rounded-2xl shadow-xl w-full max-w-md">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+            <h3 className="font-semibold text-foreground">新增題庫</h3>
+            <button onClick={onClose} className="text-muted-foreground hover:text-foreground text-xl leading-none">×</button>
+          </div>
+          <div className="p-5">
+            <p className="text-sm text-muted-foreground mb-4">請選擇題庫類型：</p>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                className="p-5 rounded-xl border-2 border-primary bg-primary/5 text-left hover:bg-primary/10 transition-colors"
+                onClick={() => { setQuestionType('choice'); setStep('form'); }}
+              >
+                <div className="text-2xl mb-2">☑️</div>
+                <div className="font-semibold text-foreground">選擇題</div>
+                <div className="text-xs text-muted-foreground mt-1">貼入 AI JSON，互動測驗</div>
+              </button>
+              <button
+                className="p-5 rounded-xl border-2 border-purple-400 bg-purple-50 dark:bg-purple-950/30 text-left hover:bg-purple-100 dark:hover:bg-purple-950/50 transition-colors"
+                onClick={() => { setQuestionType('essay'); setStep('form'); }}
+              >
+                <div className="text-2xl mb-2">📝</div>
+                <div className="font-semibold text-foreground">申論題</div>
+                <div className="text-xs text-muted-foreground mt-1">貼入題目與解答，複習用</div>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col h-full overflow-y-auto">
-        <div className="max-w-4xl mx-auto w-full px-4 py-6 flex flex-col gap-5">
-
-        {/* 標題列 */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <BookOpen className="w-5 h-5 text-primary" />
-            <h2 className="text-lg font-bold text-foreground">我的題庫</h2>
-            {items.length > 0 && (
-              <span className="text-xs bg-primary/10 text-primary rounded-full px-2 py-0.5 font-medium">
-                {items.reduce((sum, i) => sum + (i.questionCount || 0), 0)} 題
-              </span>
-            )}
-          </div>
-          <button
-            className="flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg bg-primary text-primary-foreground font-medium hover:bg-primary/90 transition-colors"
-            onClick={() => setShowAddForm(v => !v)}
-          >
-            <Plus className="w-4 h-4" />
-            新增題庫
-          </button>
-        </div>
-
-        {/* 新增題庫表單 */}
-        {showAddForm && (
-          <div className="bg-card border border-border rounded-xl p-4 flex flex-col gap-3">
-            <div className="text-sm font-medium text-foreground">貼入 AI 回傳的 JSON</div>
-
-            {/* 建庫說明 */}
-            <div className="bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-lg p-3 text-xs text-blue-700 dark:text-blue-300 flex flex-col gap-1.5">
-              <div className="font-medium flex items-center gap-1.5"><Info className="w-3.5 h-3.5" />如何建立個人題庫？</div>
-              <ol className="list-decimal list-inside space-y-1 leading-relaxed">
-                <li>在「智能書本」頁面截圖選擇題</li>
-                <li>點「📝 生成測驗 Prompt」複製 Prompt</li>
-                <li>開啟任一 AI（ChatGPT、Claude 等），貼上 Prompt 後再貼上截圖圖片</li>
-                <li>AI 回傳 JSON 後，複製貼到下方輸入框</li>
-                <li>填寫題組標題（可選），點「儲存」</li>
-              </ol>
-            </div>
-
-            <input
-              className="w-full text-sm px-3 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/40"
-              placeholder="題組標題（選填，如：第三章 刑法總則）"
-              value={titleInput}
-              onChange={e => setTitleInput(e.target.value)}
-            />
-            <textarea
-              className="w-full h-48 text-xs font-mono px-3 py-2 rounded-lg border border-border bg-background resize-none focus:outline-none focus:ring-2 focus:ring-primary/40"
-              placeholder={`貼入 AI 回傳的 JSON，格式如下：\n[{"q":"題目文字","opts":["A. 選項一","B. 選項二","C. 選項三","D. 選項四"],"ans":"A","explain":"解析說明"}]`}
-              value={jsonInput}
-              onChange={e => setJsonInput(e.target.value)}
-            />
-            <div className="flex gap-2 justify-end">
-              <button
-                className="text-sm px-4 py-2 rounded-lg border border-border text-muted-foreground hover:bg-muted/50 transition-colors"
-                onClick={() => { setShowAddForm(false); setJsonInput(""); setTitleInput(""); }}
-              >
-                取消
-              </button>
-              <button
-                className="text-sm px-4 py-2 rounded-lg bg-primary text-primary-foreground font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
-                onClick={handleAdd}
-                disabled={!jsonInput.trim() || addMutation.isPending}
-              >
-                {addMutation.isPending ? "儲存中..." : "儲存題庫"}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* 載入中 */}
-        {isLoading && (
-          <div className="flex items-center justify-center py-16 text-muted-foreground text-sm gap-2">
-            <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-            載入中...
-          </div>
-        )}
-
-        {/* 空狀態 */}
-        {!isLoading && items.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-16 gap-5 text-center">
-            <div className="text-6xl">📚</div>
-            <div className="text-lg font-bold text-foreground">尚未有個人題庫</div>
-            <div className="text-sm text-muted-foreground max-w-sm leading-relaxed">
-              個人題庫讓你把截圖中的選擇題，透過外部 AI 轉成可互動練習的題目，完全不消耗自家 Token！
-            </div>
-            <div className="bg-muted/50 rounded-xl p-4 text-sm text-left max-w-sm w-full">
-              <div className="font-medium text-foreground mb-2">📋 建庫步驟：</div>
-              <ol className="list-decimal list-inside space-y-1.5 text-muted-foreground leading-relaxed">
-                <li>在「智能書本」截圖選擇題</li>
-                <li>點「📝 生成測驗 Prompt」</li>
-                <li>貼到 ChatGPT / Claude 等 AI</li>
-                <li>複製 AI 回傳的 JSON</li>
-                <li>點上方「新增題庫」貼入儲存</li>
-              </ol>
-            </div>
-            <button
-              className="flex items-center gap-1.5 text-sm px-4 py-2 rounded-lg bg-primary text-primary-foreground font-medium hover:bg-primary/90 transition-colors"
-              onClick={() => setShowAddForm(true)}
-            >
-              <Plus className="w-4 h-4" />
-              立即新增第一組題庫
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+      <div className="bg-background border border-border rounded-2xl shadow-xl w-full max-w-md">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+          <div>
+            <h3 className="font-semibold text-foreground">
+              {questionType === 'choice' ? '☑️ 選擇題題庫' : '📝 申論題題庫'}
+            </h3>
+            <button className="text-xs text-primary hover:underline mt-0.5" onClick={() => setStep('type')}>
+              ← 重新選擇類型
             </button>
           </div>
-        )}
-
-        {/* 題庫列表 */}
-        {!isLoading && items.length > 0 && (
-          <div className="flex flex-col gap-3">
-            {items.map(item => {
-              const isExpanded = expandedId === item.id;
-              const questions = (item.questionsJson as QuizQuestion[]) || [];
-              return (
-                <div key={item.id} className="bg-card border border-border rounded-xl overflow-hidden">
-                  <div className="flex items-center gap-3 p-4">
-                    <div className="flex-1 min-w-0">
-                      <div className="font-medium text-foreground text-sm truncate">
-                        {item.title || "未命名題組"}
-                      </div>
-                      <div className="text-xs text-muted-foreground mt-0.5">
-                        {item.questionCount || questions.length} 題 ·{" "}
-                        {new Date(item.createdAt).toLocaleDateString("zh-TW")}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 flex-shrink-0">
-                      {/* 展開預覽 */}
-                      <button
-                        className="text-xs px-2.5 py-1.5 rounded-lg border border-border text-muted-foreground hover:bg-muted/50 transition-colors flex items-center gap-1"
-                        onClick={() => setExpandedId(isExpanded ? null : item.id)}
-                      >
-                        {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                        預覽
-                      </button>
-                      {/* 開始測驗 */}
-                      <button
-                        className="text-xs px-3 py-1.5 rounded-lg bg-primary text-primary-foreground font-medium hover:bg-primary/90 transition-colors flex items-center gap-1"
-                        onClick={() => setPlayingId(item.id)}
-                      >
-                        <Play className="w-3.5 h-3.5" />
-                        開始測驗
-                      </button>
-                      {/* 刪除 */}
-                      <button
-                        className="text-xs p-1.5 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
-                        onClick={() => {
-                          if (confirm(`確定要刪除「${item.title || "未命名題組"}」？`)) {
-                            deleteMutation.mutate({ id: item.id });
-                          }
-                        }}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                  {/* 展開預覽 */}
-                  {isExpanded && (
-                    <div className="border-t border-border px-4 py-3 bg-muted/20">
-                      <div className="text-xs text-muted-foreground mb-2">題目預覽（共 {questions.length} 題）：</div>
-                      <div className="flex flex-col gap-2 max-h-60 overflow-y-auto">
-                        {questions.map((q, idx) => (
-                          <div key={idx} className="text-xs text-foreground bg-background border border-border rounded-lg px-3 py-2">
-                            <span className="text-muted-foreground mr-1">{idx + 1}.</span>
-                            {q.q.slice(0, 80)}{q.q.length > 80 ? "..." : ""}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+          <button onClick={onClose} className="text-muted-foreground hover:text-foreground text-xl leading-none">×</button>
+        </div>
+        <div className="p-5 space-y-4">
+          <div>
+            <label className="text-sm font-medium text-foreground mb-1.5 block">
+              題庫標題 <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="text"
+              className="w-full bg-muted border border-border rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
+              placeholder="例：中會114年解題全攻略 選擇題"
+              value={title}
+              onChange={e => setTitle(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && title.trim() && createMutation.mutate({ title: title.trim(), questionType, description: description.trim() || undefined })}
+            />
           </div>
+          <div>
+            <label className="text-sm font-medium text-foreground mb-1.5 block">說明（選填）</label>
+            <input
+              type="text"
+              className="w-full bg-muted border border-border rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
+              placeholder="例：第一章到第五章"
+              value={description}
+              onChange={e => setDescription(e.target.value)}
+            />
+          </div>
+          <button
+            className={`w-full py-3 rounded-xl font-medium text-sm disabled:opacity-50 transition-colors ${
+              questionType === 'choice'
+                ? 'bg-primary text-primary-foreground hover:bg-primary/90'
+                : 'bg-purple-600 text-white hover:bg-purple-700'
+            }`}
+            onClick={() => createMutation.mutate({ title: title.trim(), questionType, description: description.trim() || undefined })}
+            disabled={!title.trim() || createMutation.isPending}
+          >
+            {createMutation.isPending ? '建立中...' : '✅ 建立題庫'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── 主元件 ─────────────────────────────────────────────────────────────────
+export function MyQuestionBankTab() {
+  const utils = trpc.useUtils();
+  const { data, isLoading } = trpc.questionBanks.list.useQuery();
+  const deleteMutation = trpc.questionBanks.delete.useMutation({
+    onSuccess: () => { toast.success('題庫已刪除'); utils.questionBanks.list.invalidate(); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const [showCreate, setShowCreate] = useState(false);
+  const [appendBank, setAppendBank] = useState<QuestionBank | null>(null);
+  const [playingBank, setPlayingBank] = useState<QuestionBank | null>(null);
+  const [expandedId, setExpandedId] = useState<number | null>(null);
+
+  const banks: QuestionBank[] = (data?.data as any[]) || [];
+
+  // ─── 測驗/複習介面 ───────────────────────────────────────────────────────
+  if (playingBank) {
+    return (
+      <PlayingView
+        bank={playingBank}
+        onClose={() => setPlayingBank(null)}
+        onAppend={() => setAppendBank(playingBank)}
+      />
+    );
+  }
+
+  return (
+    <div className="p-4 max-w-4xl mx-auto">
+      {/* 標題列 */}
+      <div className="flex items-center justify-between mb-5">
+        <div className="flex items-center gap-2">
+          <span className="text-lg font-bold text-foreground">🗂 我的題庫</span>
+          {banks.length > 0 && (
+            <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-medium">
+              {banks.length} 個
+            </span>
+          )}
+        </div>
+        <button
+          className="flex items-center gap-1.5 bg-primary text-primary-foreground text-sm font-medium px-4 py-2 rounded-xl hover:bg-primary/90 transition-colors"
+          onClick={() => setShowCreate(true)}
+        >
+          + 新增題庫
+        </button>
+      </div>
+
+      {/* 空狀態 */}
+      {!isLoading && banks.length === 0 && (
+        <div className="text-center py-16">
+          <div className="text-6xl mb-4">🗂</div>
+          <h3 className="text-lg font-semibold text-foreground mb-2">尚未建立任何題庫</h3>
+          <p className="text-muted-foreground text-sm mb-6 max-w-sm mx-auto">
+            點「新增題庫」建立大標題，再持續追加題目累積練習！
+          </p>
+          <div className="bg-muted/50 rounded-xl p-5 text-left max-w-md mx-auto">
+            <p className="text-sm font-semibold text-foreground mb-3">📖 建庫步驟：</p>
+            <ol className="text-sm text-muted-foreground space-y-2">
+              <li>1. 點「新增題庫」→ 選題型（選擇/申論）→ 輸入大標題</li>
+              <li>2. 在「智能書本」截圖，點「📝 測驗模式」→ 用外部 AI 轉 JSON</li>
+              <li>3. 回到題庫點「加入題目」→ 貼入 JSON 累積題目</li>
+              <li>4. 點「開始練習」互動測驗！</li>
+            </ol>
+          </div>
+        </div>
+      )}
+
+      {/* 題庫列表 */}
+      {isLoading ? (
+        <div className="space-y-3">
+          {[1, 2, 3].map(i => (
+            <div key={i} className="h-20 bg-muted rounded-xl animate-pulse" />
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {banks.map(bank => (
+            <BankCard
+              key={bank.id}
+              bank={bank}
+              expanded={expandedId === bank.id}
+              onToggleExpand={() => setExpandedId(expandedId === bank.id ? null : bank.id)}
+              onPlay={() => setPlayingBank(bank)}
+              onAppend={() => setAppendBank(bank)}
+              onDelete={() => {
+                if (confirm(`確定刪除「${bank.title}」及其所有題目？`)) {
+                  deleteMutation.mutate({ id: bank.id });
+                }
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* 建立題庫 Modal */}
+      {showCreate && (
+        <CreateBankModal
+          onClose={() => setShowCreate(false)}
+          onSuccess={(bank) => {
+            setShowCreate(false);
+            // 建立後立即開啟追加題目
+            setAppendBank(bank);
+          }}
+        />
+      )}
+
+      {/* 追加題目 Modal */}
+      {appendBank && (
+        <AppendQuestionsModal
+          bank={appendBank}
+          onClose={() => setAppendBank(null)}
+          onSuccess={() => setAppendBank(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+// ─── 題庫卡片 ────────────────────────────────────────────────────────────────
+function BankCard({
+  bank,
+  expanded,
+  onToggleExpand,
+  onPlay,
+  onAppend,
+  onDelete,
+}: {
+  bank: QuestionBank;
+  expanded: boolean;
+  onToggleExpand: () => void;
+  onPlay: () => void;
+  onAppend: () => void;
+  onDelete: () => void;
+}) {
+  const { data: qData } = trpc.questionBanks.getQuestions.useQuery(
+    { bankId: bank.id },
+    { enabled: expanded }
+  );
+  const questions: BankQuestion[] = (qData?.data as any[]) || [];
+
+  return (
+    <div className="bg-card border border-border rounded-xl overflow-hidden">
+      <div className="flex items-center gap-3 px-4 py-3">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-muted text-muted-foreground">
+              {bank.questionType === 'choice' ? '☑️ 選擇題' : '📝 申論題'}
+            </span>
+            <span className="font-medium text-foreground text-sm truncate">{bank.title}</span>
+          </div>
+          <div className="text-xs text-muted-foreground mt-0.5">
+            {bank.questionCount} 題 · {bank.createdAt?.slice(0, 10)}
+            {bank.description && ` · ${bank.description}`}
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            className="text-xs px-3 py-1.5 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:border-foreground/30 transition-colors"
+            onClick={onToggleExpand}
+          >
+            {expanded ? '▲ 收起' : '▼ 預覽'}
+          </button>
+          <button
+            className="text-xs px-3 py-1.5 rounded-lg border border-emerald-400 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors"
+            onClick={onAppend}
+          >
+            + 加入題目
+          </button>
+          <button
+            className="text-xs px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors font-medium"
+            onClick={onPlay}
+            disabled={bank.questionCount === 0}
+          >
+            ▶ 開始練習
+          </button>
+          <button
+            className="text-muted-foreground hover:text-red-500 transition-colors p-1"
+            onClick={onDelete}
+            title="刪除題庫"
+          >
+            🗑
+          </button>
+        </div>
+      </div>
+
+      {/* 展開預覽 */}
+      {expanded && (
+        <div className="border-t border-border bg-muted/30 px-4 py-3">
+          {questions.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-4">尚無題目，點「+ 加入題目」開始累積</p>
+          ) : (
+            <div className="space-y-2 max-h-64 overflow-y-auto">
+              {questions.map(q => (
+                <div key={q.id} className="text-sm">
+                  <span className="text-muted-foreground font-mono text-xs mr-2">#{q.seqNo}</span>
+                  <HtmlContent html={q.questionText} className="inline text-foreground" />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── 練習介面（含題目載入） ──────────────────────────────────────────────────
+function PlayingView({
+  bank,
+  onClose,
+  onAppend,
+}: {
+  bank: QuestionBank;
+  onClose: () => void;
+  onAppend: () => void;
+}) {
+  const { data, isLoading } = trpc.questionBanks.getQuestions.useQuery({ bankId: bank.id });
+  const questions: BankQuestion[] = (data?.data as any[]) || [];
+
+  return (
+    <div className="flex flex-col h-full">
+      <div className="flex items-center gap-3 px-4 py-3 border-b border-border bg-background/95 backdrop-blur sticky top-0 z-10">
+        <button
+          className="text-sm text-muted-foreground hover:text-foreground flex items-center gap-1"
+          onClick={onClose}
+        >
+          ← 返回題庫
+        </button>
+        <span className="text-sm font-medium text-foreground flex-1 truncate">{bank.title}</span>
+        <span className="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+          {bank.questionType === 'choice' ? '☑️ 選擇題' : '📝 申論題'}
+        </span>
+        <button
+          className="text-xs px-3 py-1.5 rounded-lg border border-emerald-400 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors"
+          onClick={onAppend}
+        >
+          + 加入題目
+        </button>
+      </div>
+      <div className="flex-1 overflow-y-auto">
+        {isLoading ? (
+          <div className="flex items-center justify-center py-16 text-muted-foreground text-sm">載入題目中...</div>
+        ) : questions.length === 0 ? (
+          <div className="text-center py-16">
+            <div className="text-4xl mb-3">📭</div>
+            <p className="text-muted-foreground text-sm">此題庫尚無題目</p>
+            <button className="mt-4 text-sm text-primary hover:underline" onClick={onAppend}>
+              + 立即加入第一題
+            </button>
+          </div>
+        ) : bank.questionType === 'choice' ? (
+          <ChoiceQuizPlayer questions={questions} onClose={onClose} />
+        ) : (
+          <EssayReviewPlayer questions={questions} onClose={onClose} />
         )}
       </div>
     </div>

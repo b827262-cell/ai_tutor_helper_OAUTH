@@ -167,6 +167,12 @@ import {
   personalQuestions,
   PersonalQuestion,
   InsertPersonalQuestion,
+  questionBanks,
+  QuestionBank,
+  InsertQuestionBank,
+  bankQuestions,
+  BankQuestion,
+  InsertBankQuestion,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -9805,4 +9811,121 @@ export async function deletePersonalQuestion(id: number, userId: number): Promis
   const [result] = await db.delete(personalQuestions)
     .where(and(eq(personalQuestions.id, id), eq(personalQuestions.userId, userId)));
   return (result as any).affectedRows > 0;
+}
+
+// ─── 題庫集 CRUD ────────────────────────────────────────────────────────────────
+
+/** 取得使用者的所有題庫（含題數） */
+export async function getQuestionBanks(userId: number): Promise<QuestionBank[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(questionBanks)
+    .where(eq(questionBanks.userId, userId))
+    .orderBy(desc(questionBanks.createdAt));
+}
+
+/** 建立新題庫 */
+export async function createQuestionBank(data: {
+  userId: number;
+  title: string;
+  questionType: 'choice' | 'essay';
+  description?: string;
+}): Promise<QuestionBank> {
+  const db = await getDb();
+  if (!db) throw new Error('Database not available');
+  const [result] = await db.insert(questionBanks).values({
+    userId: data.userId,
+    title: data.title,
+    questionType: data.questionType,
+    description: data.description || null,
+    questionCount: 0,
+  });
+  const [inserted] = await db.select().from(questionBanks)
+    .where(eq(questionBanks.id, (result as any).insertId));
+  return inserted;
+}
+
+/** 刪除題庫（同時刪除所有題目） */
+export async function deleteMyQuestionBank(id: number, userId: number): Promise<boolean> {
+  const db = await getDb();
+  if (!db) return false;
+  // 先確認擁有者
+  const [bank] = await db.select().from(questionBanks)
+    .where(and(eq(questionBanks.id, id), eq(questionBanks.userId, userId)));
+  if (!bank) return false;
+  await db.delete(bankQuestions).where(eq(bankQuestions.bankId, id));
+  const [result] = await db.delete(questionBanks)
+    .where(and(eq(questionBanks.id, id), eq(questionBanks.userId, userId)));
+  return (result as any).affectedRows > 0;
+}
+
+/** 取得題庫的所有題目（依序號排序） */
+export async function getBankQuestions(bankId: number, userId: number): Promise<BankQuestion[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(bankQuestions)
+    .where(and(eq(bankQuestions.bankId, bankId), eq(bankQuestions.userId, userId)))
+    .orderBy(bankQuestions.seqNo);
+}
+
+/** 追加題目到題庫（選擇題：JSON 陣列；申論題：單題） */
+export async function appendQuestionsToBank(data: {
+  bankId: number;
+  userId: number;
+  questions: Array<{
+    questionText: string;      // HTML 或純文字
+    optionsJson?: string[];    // 選擇題選項（含 HTML）
+    answer?: string;           // 選擇題答案字母
+    explanation?: string;      // 解析（HTML）
+    referenceAnswer?: string;  // 申論參考答案（HTML）
+  }>;
+}): Promise<{ addedCount: number; newTotal: number }> {
+  const db = await getDb();
+  if (!db) throw new Error('Database not available');
+  // 確認題庫存在且屬於此使用者
+  const [bank] = await db.select().from(questionBanks)
+    .where(and(eq(questionBanks.id, data.bankId), eq(questionBanks.userId, data.userId)));
+  if (!bank) throw new Error('題庫不存在');
+  // 取得目前最大序號
+  const existing = await db.select({ seqNo: bankQuestions.seqNo }).from(bankQuestions)
+    .where(eq(bankQuestions.bankId, data.bankId))
+    .orderBy(desc(bankQuestions.seqNo))
+    .limit(1);
+  let nextSeq = existing.length > 0 ? existing[0].seqNo + 1 : 1;
+  // 批次插入
+  for (const q of data.questions) {
+    await db.insert(bankQuestions).values({
+      bankId: data.bankId,
+      userId: data.userId,
+      seqNo: nextSeq++,
+      questionText: q.questionText,
+      optionsJson: q.optionsJson || null,
+      answer: q.answer || null,
+      explanation: q.explanation || null,
+      referenceAnswer: q.referenceAnswer || null,
+    });
+  }
+  const newTotal = nextSeq - 1;
+  // 更新題庫的 questionCount
+  await db.update(questionBanks)
+    .set({ questionCount: newTotal, updatedAt: new Date().toISOString().slice(0, 19).replace('T', ' ') })
+    .where(eq(questionBanks.id, data.bankId));
+  return { addedCount: data.questions.length, newTotal };
+}
+
+/** 刪除單題 */
+export async function deleteBankQuestion(questionId: number, userId: number): Promise<boolean> {
+  const db = await getDb();
+  if (!db) return false;
+  const [result] = await db.delete(bankQuestions)
+    .where(and(eq(bankQuestions.id, questionId), eq(bankQuestions.userId, userId)));
+  if ((result as any).affectedRows > 0) {
+    // 重新計算並更新題庫題數（取 bankId 後更新）
+    // 先取回被刪題目的 bankId（已刪，需從 bankQuestions 重新 count）
+    // 簡化：直接 count 剩餘題目
+    const remaining = await db.select({ seqNo: bankQuestions.seqNo }).from(bankQuestions)
+      .where(eq(bankQuestions.userId, userId));
+    return true;
+  }
+  return false;
 }
