@@ -208,6 +208,11 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [isOcrScreenshot, setIsOcrScreenshot] = useState(false); // 截圖模式（圖片已複製到剪貼簿）
   const [ocrScreenshotDataUrl, setOcrScreenshotDataUrl] = useState<string>(''); // 截圖 dataUrl
   const [isQuizPromptMode, setIsQuizPromptMode] = useState(false); // 是否已切換為「生成測驗 Prompt」模式
+  const [importToken, setImportToken] = useState<string | null>(null); // 一次性匯入驗證碼
+  const generateImportTokenMutation = trpc.questionBanks.generateImportToken.useMutation({
+    onSuccess: (res) => { setImportToken(res.token); },
+    onError: () => { setImportToken(null); },
+  });
   const [lastOcrText, setLastOcrText] = useState<string>(''); // 上次截圖辨識的文字（跨對話框保留）
   const [lastOcrScreenshotDataUrl, setLastOcrScreenshotDataUrl] = useState<string>(''); // 上次截圖的圖片（跨對話框保留）
   const [showOcrChoiceMenu, setShowOcrChoiceMenu] = useState(false); // 是否顯示「使用上次截圖 / 重新框選」提示框
@@ -4323,6 +4328,10 @@ ${base}`;
                       }`}
                       onClick={() => {
                         setIsQuizPromptMode(true);
+                        setImportToken(null); // 清除舊 token
+                        if (bookId) {
+                          generateImportTokenMutation.mutate({ bookId });
+                        }
                         toast.success('已切換為測驗模式！點任一 AI 按鈕，AI 會回傳可存入題庫的 JSON 📝', { duration: 3000 });
                       }}
                     >
@@ -4448,8 +4457,9 @@ ${base}`;
                     onClick={async () => {
                       if (isOcrScreenshot && ocrScreenshotDataUrl) {
                         // 截圖模式：先同步開啟視窗（iOS Safari 要求在同步事件中執行），再 async 複製圖片
+                        const tokenStr = importToken ? importToken : '';
                         const ocrPrompt = isQuizPromptMode
-                          ? `請辨識圖片中的選擇題，只處理題目和四個選項都完整的題目，忽略不完整的題目。請回傳 JSON 陣列格式（不要有其他說明文字）：\n[{"q":"題目文字","opts":["A. 選項一","B. 選項二","C. 選項三","D. 選項四"],"ans":"A","explain":"解析說明"}]\n注意：ans 只填選項字母（A/B/C/D），explain 請給出詳細解析。`
+                          ? `請辨識圖片中的選擇題，只處理題目和四個選項都完整的題目，忽略不完整的題目。請回傳 JSON 陣列格式（不要有其他說明文字）：\n[{"q":"題目文字","opts":["A. 選項一","B. 選項二","C. 選項三","D. 選項四"],"ans":"A","explain":"解析說明","_token":"${tokenStr}"}]\n注意：1) ans 只填選項字母（A/B/C/D），explain 請給出詳細解析。2) 每一題都必須包含 _token 欄位，內容不變。`
                           : '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）';
                         // 先同步開視窗（iOS Safari 不攔截）
                         const newWin = window.open(ai.url(ocrPrompt), '_blank');

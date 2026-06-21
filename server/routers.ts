@@ -15090,7 +15090,20 @@ ${contentSummary}`;
         }
       }),
 
-    /** 追加題目（選擇題：JSON、申論題：單題） */
+    /** 產生一次性匯入驗證碼（綁定 bookId，30分鐘有效） */
+    generateImportToken: protectedProcedure
+      .input(z.object({ bookId: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          const token = await db.generateImportToken(ctx.user.id, input.bookId);
+          return { success: true, token };
+        } catch (error) {
+          console.error('[questionBanks.generateImportToken] 錯誤:', error);
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '產生驗證碼失敗' });
+        }
+      }),
+
+    /** 追加題目（選擇題：JSON、申論題：單題），選擇題需帶 importToken 驗證 */ 
     appendQuestions: protectedProcedure
       .input(z.object({
         bankId: z.number(),
@@ -15101,9 +15114,35 @@ ${contentSummary}`;
           explanation: z.string().optional(),
           referenceAnswer: z.string().optional(),
         })),
+        importToken: z.string().optional(), // 選擇題必填，申論題不需要
+        bookId: z.number().optional(),      // 搭配 importToken 使用
       }))
       .mutation(async ({ ctx, input }) => {
         try {
+          // 取得題庫資訊，確認題型
+          const banks = await db.getQuestionBanks(ctx.user.id);
+          const bank = banks.find(b => b.id === input.bankId);
+          if (!bank) throw new TRPCError({ code: 'NOT_FOUND', message: '題庫不存在' });
+
+          // 選擇題必須驗證 importToken
+          if ((bank as any).questionType === 'choice') {
+            if (!input.importToken) {
+              throw new TRPCError({ code: 'FORBIDDEN', message: '選擇題需要驗證碼，請從「截圖問 AI」的「📝 測驗模式」取得 Prompt，再請 AI 回傳 JSON' });
+            }
+            // bookId=0 表示從 token 記錄自行取得 bookId
+            // 從 token 表取得實際 bookId，不依賴前端傳入
+            const dbConn = await getDb();
+            if (!dbConn) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'DB not available' });
+            const { importTokens } = await import('../drizzle/schema');
+            const { eq } = await import('drizzle-orm');
+            const [tokenRow] = await dbConn.select().from(importTokens).where(eq(importTokens.token, input.importToken));
+            if (!tokenRow) throw new TRPCError({ code: 'FORBIDDEN', message: '驗證碼無效' });
+            const verify = await db.consumeImportToken(input.importToken, ctx.user.id, tokenRow.bookId);
+            if (!verify.valid) {
+              throw new TRPCError({ code: 'FORBIDDEN', message: verify.reason || '驗證碼無效' });
+            }
+          }
+
           const result = await db.appendQuestionsToBank({
             bankId: input.bankId,
             userId: ctx.user.id,

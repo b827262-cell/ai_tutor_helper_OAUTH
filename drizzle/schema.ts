@@ -4363,3 +4363,19 @@ export const bankQuestions = mysqlTable("bank_questions", {
 ]);
 export type BankQuestion = typeof bankQuestions.$inferSelect;
 export type InsertBankQuestion = typeof bankQuestions.$inferInsert;
+
+// ─── 一次性匯入驗證碼（防止外部偽造 JSON 貼入題庫） ─────────────────────────
+export const importTokens = mysqlTable("import_tokens", {
+  id: int("id").autoincrement().primaryKey(),
+  token: varchar("token", { length: 64 }).notNull().unique(),  // 隨機 token
+  userId: int("user_id").notNull(),
+  bookId: int("book_id").notNull(),                            // 綁定書本
+  expiresAt: timestamp("expires_at", { mode: 'string' }).notNull(), // 30分鐘後過期
+  usedAt: timestamp("used_at", { mode: 'string' }),            // 使用時間（null = 未使用）
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+  index("it_token_idx").on(table.token),
+  index("it_userId_idx").on(table.userId),
+]);
+export type ImportToken = typeof importTokens.$inferSelect;
+export type InsertImportToken = typeof importTokens.$inferInsert;

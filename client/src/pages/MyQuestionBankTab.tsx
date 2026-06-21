@@ -337,9 +337,18 @@ function AppendQuestionsModal({
   const handleSubmitChoice = () => {
     setParseError('');
     try {
+      const rawParsed = JSON.parse(jsonInput.trim());
+      if (!Array.isArray(rawParsed) || rawParsed.length === 0) throw new Error('JSON 必須是陣列');
+      // 提取 _token（從第一題取）
+      const importToken: string | undefined = rawParsed[0]?._token;
+      if (!importToken) {
+        throw new Error('缺少驗證碼！請從「截圖問 AI」的「📝 測驗模式」取得 Prompt，再請 AI 回傳 JSON。');
+      }
       const questions = parseChoiceJson(jsonInput.trim());
       if (questions.length === 0) throw new Error('未解析到任何題目');
-      appendMutation.mutate({ bankId: bank.id, questions });
+      // bookId 從 token 驗證後端取得，前端傳入 bookId=0 讓後端自行比對
+      // 實際 bookId 已經嵌入在 token 紀錄中，後端會自行比對
+      appendMutation.mutate({ bankId: bank.id, questions, importToken, bookId: 0 });
     } catch (e: any) {
       setParseError(e.message || 'JSON 格式錯誤');
     }

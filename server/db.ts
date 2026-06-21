@@ -173,6 +173,9 @@ import {
   bankQuestions,
   BankQuestion,
   InsertBankQuestion,
+  importTokens,
+  ImportToken,
+  InsertImportToken,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -9928,4 +9931,41 @@ export async function deleteBankQuestion(questionId: number, userId: number): Pr
     return true;
   }
   return false;
+}
+
+// ─── Import Token helpers（一次性驗證碼） ────────────────────────────────────
+import { randomBytes } from "crypto";
+
+/** 產生一次性驗證碼（30分鐘有效，綁定 userId + bookId） */
+export async function generateImportToken(userId: number, bookId: number): Promise<string> {
+  const db = await getDb();
+  if (!db) throw new Error("DB not available");
+  const token = randomBytes(24).toString("hex"); // 48 hex chars
+  const expiresAt = new Date(Date.now() + 30 * 60 * 1000); // 30 分鐘後
+  const expiresAtStr = expiresAt.toISOString().slice(0, 19).replace("T", " ");
+  await db.insert(importTokens).values({ token, userId, bookId, expiresAt: expiresAtStr });
+  return token;
+}
+
+/** 驗證並消耗一次性驗證碼（驗證後立即標記為已用） */
+export async function consumeImportToken(
+  token: string,
+  userId: number,
+  bookId: number
+): Promise<{ valid: boolean; reason?: string }> {
+  const db = await getDb();
+  if (!db) return { valid: false, reason: "DB not available" };
+  const [row] = await db.select().from(importTokens)
+    .where(eq(importTokens.token, token));
+  if (!row) return { valid: false, reason: "驗證碼無效" };
+  if (row.userId !== userId) return { valid: false, reason: "驗證碼不屬於此用戶" };
+  if (row.bookId !== bookId) return { valid: false, reason: "驗證碼與書本不符" };
+  if (row.usedAt) return { valid: false, reason: "驗證碼已使用過" };
+  const now = new Date();
+  const expires = new Date(row.expiresAt);
+  if (now > expires) return { valid: false, reason: "驗證碼已過期（超過30分鐘）" };
+  // 標記為已用
+  const usedAtStr = now.toISOString().slice(0, 19).replace("T", " ");
+  await db.update(importTokens).set({ usedAt: usedAtStr }).where(eq(importTokens.id, row.id));
+  return { valid: true };
 }
