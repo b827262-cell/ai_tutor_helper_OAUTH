@@ -2,6 +2,10 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Streamdown } from "streamdown";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 
 // ─── 型別 ─────────────────────────────────────────────────────────────────────
 interface QuestionBank {
@@ -870,6 +874,41 @@ function BankCard({
   const toggleAll = () => setSelected(allSelected ? new Set() : new Set(questions.map(q => q.id)));
   const toggleOne = (id: number) => setSelected(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s; });
 
+  // 編輯題目
+  const [editingQ, setEditingQ] = useState<BankQuestion | null>(null);
+  const [editText, setEditText] = useState('');
+  const [editOpts, setEditOpts] = useState<string[]>([]);
+  const [editAnswer, setEditAnswer] = useState('');
+  const [editExplain, setEditExplain] = useState('');
+  const [editRefAnswer, setEditRefAnswer] = useState('');
+  const updateMutation = trpc.questionBanks.updateQuestion.useMutation({
+    onSuccess: () => {
+      toast.success('題目已更新');
+      setEditingQ(null);
+      utils.questionBanks.getQuestions.invalidate({ bankId: bank.id });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const openEdit = (q: BankQuestion) => {
+    setEditingQ(q);
+    setEditText(q.questionText);
+    setEditOpts(q.optionsJson ? [...q.optionsJson] : []);
+    setEditAnswer(q.answer || '');
+    setEditExplain(q.explanation || '');
+    setEditRefAnswer(q.referenceAnswer || '');
+  };
+  const saveEdit = () => {
+    if (!editingQ) return;
+    updateMutation.mutate({
+      questionId: editingQ.id,
+      questionText: editText,
+      optionsJson: editOpts.length > 0 ? editOpts : null,
+      answer: editAnswer || null,
+      explanation: editExplain || null,
+      referenceAnswer: editRefAnswer || null,
+    });
+  };
+
   return (
     <div className="bg-card border border-border rounded-xl overflow-hidden">
       <div className="flex items-center gap-3 px-4 py-3">
@@ -963,6 +1002,13 @@ function BankCard({
                       <HtmlContent html={q.questionText} className="text-foreground text-xs line-clamp-2" />
                     </div>
                     <button
+                      className="shrink-0 opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-blue-500 transition-all p-0.5 text-xs"
+                      title="編輯此題"
+                      onClick={() => openEdit(q)}
+                    >
+                      ✏️
+                    </button>
+                    <button
                       className="shrink-0 opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-red-500 transition-all p-0.5 text-xs"
                       title="刪除此題"
                       disabled={deleteOneMutation.isPending}
@@ -981,6 +1027,91 @@ function BankCard({
           )}
         </div>
       )}
+
+      {/* 編輯題目對話框 */}
+      <Dialog open={!!editingQ} onOpenChange={open => { if (!open) setEditingQ(null); }}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>編輯題目 #{editingQ?.seqNo}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            {/* 題目文字 */}
+            <div>
+              <label className="text-sm font-medium block mb-1">題目文字</label>
+              <p className="text-xs text-muted-foreground mb-1">支援純文字或 HTML 格式（如含表格）</p>
+              <Textarea
+                value={editText}
+                onChange={e => setEditText(e.target.value)}
+                rows={6}
+                className="font-mono text-sm"
+                placeholder="題目內容，支援 HTML 表格格式"
+              />
+            </div>
+            {/* 選項（選擇題） */}
+            {editOpts.length > 0 && (
+              <div className="space-y-2">
+                <label className="text-sm font-medium block">選項</label>
+                {editOpts.map((opt, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <button
+                      className={`shrink-0 w-7 h-7 rounded-full text-xs font-bold border-2 transition-colors ${
+                        editAnswer === ['A','B','C','D'][i]
+                          ? 'bg-primary text-primary-foreground border-primary'
+                          : 'bg-background text-muted-foreground border-border hover:border-primary/50'
+                      }`}
+                      onClick={() => setEditAnswer(['A','B','C','D'][i])}
+                      title="設為正確答案"
+                    >
+                      {['A','B','C','D'][i]}
+                    </button>
+                    <Input
+                      value={opt}
+                      onChange={e => {
+                        const opts = [...editOpts];
+                        opts[i] = e.target.value;
+                        setEditOpts(opts);
+                      }}
+                      className="flex-1 text-sm"
+                      placeholder={`選項 ${['A','B','C','D'][i]}`}
+                    />
+                  </div>
+                ))}
+                <p className="text-xs text-muted-foreground">點擊左側字母按鈕可設定正確答案（目前：{editAnswer || '未設定'}）</p>
+              </div>
+            )}
+            {/* 解析 */}
+            <div>
+              <label className="text-sm font-medium block mb-1">解析</label>
+              <Textarea
+                value={editExplain}
+                onChange={e => setEditExplain(e.target.value)}
+                rows={3}
+                className="text-sm"
+                placeholder="解析說明（可留空）"
+              />
+            </div>
+            {/* 申論題參考解答 */}
+            {editOpts.length === 0 && (
+              <div>
+                <label className="text-sm font-medium block mb-1">參考解答</label>
+                <Textarea
+                  value={editRefAnswer}
+                  onChange={e => setEditRefAnswer(e.target.value)}
+                  rows={4}
+                  className="text-sm"
+                  placeholder="參考解答（支援 HTML 格式）"
+                />
+              </div>
+            )}
+          </div>
+          <DialogFooter className="mt-4">
+            <Button variant="outline" onClick={() => setEditingQ(null)}>取消</Button>
+            <Button onClick={saveEdit} disabled={updateMutation.isPending || !editText.trim()}>
+              {updateMutation.isPending ? '儲存中…' : '儲存'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

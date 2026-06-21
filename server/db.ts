@@ -9945,6 +9945,30 @@ export async function deleteBankQuestion(questionId: number, userId: number): Pr
   return false;
 }
 
+/** 更新單題內容 */
+export async function updateBankQuestion(data: {
+  questionId: number;
+  userId: number;
+  questionText: string;
+  optionsJson?: string[] | null;
+  answer?: string | null;
+  explanation?: string | null;
+  referenceAnswer?: string | null;
+}): Promise<boolean> {
+  const db = await getDb();
+  if (!db) return false;
+  const [result] = await db.update(bankQuestions)
+    .set({
+      questionText: data.questionText,
+      optionsJson: data.optionsJson ?? null,
+      answer: data.answer ?? null,
+      explanation: data.explanation ?? null,
+      referenceAnswer: data.referenceAnswer ?? null,
+    })
+    .where(and(eq(bankQuestions.id, data.questionId), eq(bankQuestions.userId, data.userId)));
+  return (result as any).affectedRows > 0;
+}
+
 /** 批次刪除多題題目 */
 export async function deleteBankQuestions(questionIds: number[], userId: number, bankId: number): Promise<number> {
   const db = await getDb();

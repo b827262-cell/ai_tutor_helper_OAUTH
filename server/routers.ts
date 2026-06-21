@@ -15220,6 +15220,35 @@ ${contentSummary}`;
           throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '儲存錯題本失敗' });
         }
       }),
+
+    updateQuestion: protectedProcedure
+      .input(z.object({
+        questionId: z.number(),
+        questionText: z.string().min(1),
+        optionsJson: z.array(z.string()).nullable().optional(),
+        answer: z.string().nullable().optional(),
+        explanation: z.string().nullable().optional(),
+        referenceAnswer: z.string().nullable().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          const ok = await db.updateBankQuestion({
+            questionId: input.questionId,
+            userId: ctx.user.id,
+            questionText: input.questionText,
+            optionsJson: input.optionsJson,
+            answer: input.answer,
+            explanation: input.explanation,
+            referenceAnswer: input.referenceAnswer,
+          });
+          if (!ok) throw new TRPCError({ code: 'NOT_FOUND', message: '題目不存在或無權限' });
+          return { success: true };
+        } catch (error) {
+          if (error instanceof TRPCError) throw error;
+          console.error('[questionBanks.updateQuestion] 錯誤:', error);
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '更新題目失敗' });
+        }
+      }),
   }),
 
 });
