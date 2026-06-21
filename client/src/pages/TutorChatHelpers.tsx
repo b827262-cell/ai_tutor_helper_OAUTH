@@ -3449,9 +3449,8 @@ export function PasteNoteTabPanel({
                 <span className="text-xs font-medium text-orange-700 dark:text-orange-300">複製比較 Prompt，貼到另一家 AI 分析</span>
               </div>
               <p className="text-[10px] text-orange-600 dark:text-orange-400">將各家 AI 的回答整理成 Prompt，貼到另一家 AI，讓 AI 評論 AI！</p>
-              <button
-                className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium bg-orange-500 hover:bg-orange-600 text-white transition-colors w-full justify-center"
-                onClick={async () => {
+              {(() => {
+                const buildPrompt = () => {
                   const cardsWithContent = pasteNoteCards.filter(c => c.content.trim());
                   const aiAnswers = cardsWithContent.map(c => {
                     const aiLabel = EXTERNAL_AIS.find(a => a.key === c.aiKey)?.label ?? (c.aiKey === 'other' ? '其他 AI' : c.aiKey);
@@ -3459,18 +3458,53 @@ export function PasteNoteTabPanel({
                     if (c.content2?.trim()) parts.push(`\n【${aiLabel} 第二次回答】`, c.content2.trim());
                     return parts.join('\n');
                   }).join('\n\n---\n\n');
-                  const prompt = `以下是不同 AI 對同一題目的回答，請比較各家回答的正確性，指出哪個答案正確、哪個有誤，並說明理由：\n\n${aiAnswers}\n\n請給出：1. 哪個 AI 的答案最正確 2. 各家回答的差異與錯誤之處`;
-                  try {
-                    await navigator.clipboard.writeText(prompt);
-                    toast.success('比較 Prompt 已複製！貼到另一家 AI 即可分析 📋', { duration: 2500 });
-                  } catch {
-                    toast.error('複製失敗，請稍後再試');
-                  }
-                }}
-              >
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" /></svg>
-                複製比較 Prompt（貼到另一家 AI）
-              </button>
+                  return `以下是不同 AI 對同一題目的回答，請比較各家回答的正確性，指出哪個答案正確、哪個有誤，並說明理由：\n\n${aiAnswers}\n\n請給出：1. 哪個 AI 的答案最正確 2. 各家回答的差異與錯誤之處`;
+                };
+                return (
+                  <>
+                    {/* 複製按鈕 */}
+                    <button
+                      className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium bg-orange-500 hover:bg-orange-600 text-white transition-colors w-full justify-center"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(buildPrompt());
+                          toast.success('比較 Prompt 已複製！貼到另一家 AI 即可分析 📋', { duration: 2500 });
+                        } catch {
+                          toast.error('複製失敗，請稍後再試');
+                        }
+                      }}
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" /></svg>
+                      複製比較 Prompt
+                    </button>
+                    {/* 各家 AI 按鈕：複製後開啟對應 AI */}
+                    <div className="pt-1">
+                      <p className="text-[10px] text-orange-600 dark:text-orange-400 mb-1.5">點任一 AI 按鈕，自動複製並開啟，再將 Prompt 貼上即可：</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {EXTERNAL_AIS.map(ai => (
+                          <button
+                            key={ai.key}
+                            className={`flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg font-medium text-white transition-colors ${ai.color} ${ai.hoverColor}`}
+                            onClick={async () => {
+                              const prompt = buildPrompt();
+                              const win = window.open(ai.baseUrl, '_blank');
+                              try {
+                                await navigator.clipboard.writeText(prompt);
+                                toast.success(`已複製並開啟 ${ai.label}！請將 Prompt 貼上 📋`, { duration: 2500 });
+                              } catch {
+                                if (!win) window.location.href = ai.baseUrl;
+                              }
+                            }}
+                          >
+                            <svg className="w-3 h-3 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d={ai.icon} /></svg>
+                            {ai.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
             </div>
           </div>
         )}
