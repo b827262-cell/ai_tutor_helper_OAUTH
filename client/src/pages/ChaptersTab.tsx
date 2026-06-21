@@ -4363,17 +4363,17 @@ ${base}`;
                             <span className="font-semibold">{isQuizPromptMode === 'choice' ? '☑️' : isQuizPromptMode === 'essay' ? '📝' : '📖'} {modeLabel}</span>
                             {/* 解析模式才顯示精簡/詳細切換 */}
                             {isQuizPromptMode === false && (
-                              <div className="flex rounded border border-current/20 overflow-hidden text-[10px] font-medium">
+                              <div className="flex rounded border border-border overflow-hidden text-xs font-medium">
                                 <button
                                   onClick={() => setAnalyzePromptDetail('brief')}
-                                  className={`px-2 py-0.5 transition-colors ${
-                                    analyzePromptDetail === 'brief' ? 'bg-violet-500 text-white' : 'bg-white/50 dark:bg-black/20 text-current hover:bg-white/80'
+                                  className={`px-3 py-1 transition-colors ${
+                                    analyzePromptDetail === 'brief' ? 'bg-blue-500 text-white' : 'bg-muted text-muted-foreground hover:bg-muted/80'
                                   }`}
                                 >精簡</button>
                                 <button
                                   onClick={() => setAnalyzePromptDetail('detail')}
-                                  className={`px-2 py-0.5 transition-colors ${
-                                    analyzePromptDetail === 'detail' ? 'bg-violet-500 text-white' : 'bg-white/50 dark:bg-black/20 text-current hover:bg-white/80'
+                                  className={`px-3 py-1 transition-colors ${
+                                    analyzePromptDetail === 'detail' ? 'bg-blue-500 text-white' : 'bg-muted text-muted-foreground hover:bg-muted/80'
                                   }`}
                                 >詳細</button>
                               </div>
