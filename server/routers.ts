@@ -15208,12 +15208,19 @@ ${contentSummary}`;
               description: '自動儲存答錯的題目',
             });
           }
+          // 去重：取得錯題本現有題目，比對 questionText 避免重複儲存
+          const existingQs = await db.getBankQuestions(wrongBook.id, ctx.user.id);
+          const existingTexts = new Set(existingQs.map((q: any) => (q.questionText || '').trim()));
+          const newQuestions = input.questions.filter(q => !existingTexts.has((q.questionText || '').trim()));
+          if (newQuestions.length === 0) {
+            return { success: true, bankId: wrongBook.id, bankTitle: wrongBook.title, addedCount: 0, newTotal: existingQs.length, skipped: input.questions.length };
+          }
           const result = await db.appendQuestionsToBank({
             bankId: wrongBook.id,
             userId: ctx.user.id,
-            questions: input.questions,
+            questions: newQuestions,
           });
-          return { success: true, bankId: wrongBook.id, bankTitle: wrongBook.title, ...result };
+          return { success: true, bankId: wrongBook.id, bankTitle: wrongBook.title, ...result, skipped: input.questions.length - newQuestions.length };
         } catch (error) {
           if (error instanceof TRPCError) throw error;
           console.error('[questionBanks.saveToWrongBook] 錯誤:', error);
