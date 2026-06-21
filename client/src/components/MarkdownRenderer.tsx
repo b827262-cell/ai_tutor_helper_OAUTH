@@ -84,17 +84,17 @@ export function MarkdownRenderer({ children, className = '' }: MarkdownRendererP
             );
           },
           thead({ children }: any) {
-            return <thead className="bg-muted">{children}</thead>;
+            return <thead style={{ backgroundColor: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--foreground))' }}>{children}</thead>;
           },
           th({ children }: any) {
             return (
-              <th className="border border-border px-4 py-3 text-left font-semibold">
+              <th className="border border-border px-4 py-3 text-left font-semibold" style={{ color: 'hsl(var(--foreground))' }}>
                 {children}
               </th>
             );
           },
           td({ children }: any) {
-            return <td className="border border-border px-4 py-3">{children}</td>;
+            return <td className="border border-border px-4 py-3" style={{ color: 'hsl(var(--foreground))' }}>{children}</td>;
           },
           // 自定義連結樣式
           a({ href, children }: any) {
@@ -168,7 +168,7 @@ export function MarkdownRenderer({ children, className = '' }: MarkdownRendererP
           // details/summary 折疊區塊
           details({ children }: any) {
             return (
-              <details style={{ margin: '0.75rem 0', padding: '0.5rem 0.75rem', border: '1px solid var(--border)', borderRadius: '6px', backgroundColor: 'var(--muted)' }}>
+              <details style={{ margin: '0.75rem 0', padding: '0.5rem 0.75rem', border: '1px solid var(--border)', borderRadius: '6px', backgroundColor: 'hsl(var(--muted) / 0.3)', color: 'hsl(var(--foreground))' }}>
                 {children}
               </details>
             );
