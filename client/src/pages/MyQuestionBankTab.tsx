@@ -443,14 +443,24 @@ function EssayQuestionAnalysis({ q }: { q: BankQuestion }) {
     onError: (e) => toast.error(e.message),
   });
 
+  // Prompt 模式：精簡 or 詳細
+  const [promptMode, setPromptMode] = useState<'brief' | 'detail'>('detail');
+
   // 組成 AI 解析 Prompt（題目 + 參考解答）
-  const buildAnalysisPrompt = () => {
+  const buildAnalysisPrompt = (mode: 'brief' | 'detail' = promptMode) => {
     const qText = q.questionText.replace(/<[^>]+>/g, '').trim();
     const aText = q.referenceAnswer ? q.referenceAnswer.replace(/<[^>]+>/g, '').trim() : '';
-    let prompt = `請對以下申論題進行詳細解析，包含：解題思路、各小題計算過程、關鍵會計原則說明。\n\n【題目】\n${qText}`;
-    if (aText) prompt += `\n\n【參考解答】\n${aText}`;
-    prompt += `\n\n請用繁體中文，條理清晰地解析每個步驟。`;
-    return prompt;
+    if (mode === 'brief') {
+      let prompt = `請精簡解析以下申論題，直接給出各小題答案與關鍵計算步驟，不需要長篇說明。\n\n【題目】\n${qText}`;
+      if (aText) prompt += `\n\n【參考解答】\n${aText}`;
+      prompt += `\n\n請用繁體中文，條列式精簡回答。`;
+      return prompt;
+    } else {
+      let prompt = `請對以下申論題進行詳細解析，包含：解題思路、各小題計算過程、關鍵會計原則說明。\n\n【題目】\n${qText}`;
+      if (aText) prompt += `\n\n【參考解答】\n${aText}`;
+      prompt += `\n\n請用繁體中文，條理清晰地解析每個步驟。`;
+      return prompt;
+    }
   };
 
   const essayAIs = EXTERNAL_AIS.filter(ai => ['grok', 'claude', 'chatgpt'].includes(ai.key));
@@ -493,7 +503,24 @@ function EssayQuestionAnalysis({ q }: { q: BankQuestion }) {
       {/* 請 AI 解析面板 */}
       {showAiPanel && (
         <div className="mx-4 mb-3 bg-muted/50 border border-border rounded-xl p-3">
-          <div className="text-xs font-medium text-foreground mb-2">⭐ 複製 Prompt 後，選擇 AI 開始解析</div>
+          <div className="flex items-center justify-between mb-2">
+            <div className="text-xs font-medium text-foreground">⭐ 複製 Prompt 後，選擇 AI 開始解析</div>
+            {/* 精簡/詳細切換 */}
+            <div className="flex rounded-lg border border-border overflow-hidden text-[10px] font-medium">
+              <button
+                onClick={() => setPromptMode('brief')}
+                className={`px-2.5 py-1 transition-colors ${
+                  promptMode === 'brief' ? 'bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:bg-muted'
+                }`}
+              >精簡</button>
+              <button
+                onClick={() => setPromptMode('detail')}
+                className={`px-2.5 py-1 transition-colors ${
+                  promptMode === 'detail' ? 'bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:bg-muted'
+                }`}
+              >詳細</button>
+            </div>
+          </div>
           <div className="bg-background border border-border rounded-lg p-2 mb-2 max-h-24 overflow-y-auto">
             <pre className="text-[10px] text-muted-foreground whitespace-pre-wrap">{buildAnalysisPrompt()}</pre>
           </div>
