@@ -15249,6 +15249,54 @@ ${contentSummary}`;
           throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '更新題目失敗' });
         }
       }),
+
+    // ─── AI 解析 ──────────────────────────────────────────────────────────────
+    getEssayAnalyses: protectedProcedure
+      .input(z.object({ questionId: z.number() }))
+      .query(async ({ ctx, input }) => {
+        try {
+          const analyses = await db.getEssayAiAnalyses(input.questionId, ctx.user.id);
+          return { data: analyses };
+        } catch (error) {
+          console.error('[questionBanks.getEssayAnalyses] 錯誤:', error);
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '取得解析失敗' });
+        }
+      }),
+
+    saveEssayAnalysis: protectedProcedure
+      .input(z.object({
+        questionId: z.number(),
+        aiProvider: z.string(),
+        aiLabel: z.string(),
+        analysisText: z.string().min(1),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          const result = await db.saveEssayAiAnalysis({
+            questionId: input.questionId,
+            userId: ctx.user.id,
+            aiProvider: input.aiProvider,
+            aiLabel: input.aiLabel,
+            analysisText: input.analysisText,
+          });
+          return { success: true, id: result.id };
+        } catch (error) {
+          console.error('[questionBanks.saveEssayAnalysis] 錯誤:', error);
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '儲存解析失敗' });
+        }
+      }),
+
+    deleteEssayAnalysis: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          await db.deleteEssayAiAnalysis(input.id, ctx.user.id);
+          return { success: true };
+        } catch (error) {
+          console.error('[questionBanks.deleteEssayAnalysis] 錯誤:', error);
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '刪除解析失敗' });
+        }
+      }),
   }),
 
 });

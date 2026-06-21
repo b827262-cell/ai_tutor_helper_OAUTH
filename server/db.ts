@@ -176,6 +176,8 @@ import {
   importTokens,
   ImportToken,
   InsertImportToken,
+  essayAiAnalyses,
+  EssayAiAnalysis,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -10029,4 +10031,30 @@ export async function consumeImportToken(
   const usedAtStr = now.toISOString().slice(0, 19).replace("T", " ");
   await db.update(importTokens).set({ usedAt: usedAtStr }).where(eq(importTokens.id, row.id));
   return { valid: true };
+}
+
+// ─── 申論題 AI 解析 ──────────────────────────────────────────────────────────
+export async function getEssayAiAnalyses(questionId: number, userId: number): Promise<EssayAiAnalysis[]> {
+  const db = getDb();
+  return db.select().from(essayAiAnalyses)
+    .where(and(eq(essayAiAnalyses.questionId, questionId), eq(essayAiAnalyses.userId, userId)))
+    .orderBy(essayAiAnalyses.createdAt);
+}
+
+export async function saveEssayAiAnalysis(data: {
+  questionId: number;
+  userId: number;
+  aiProvider: string;
+  aiLabel: string;
+  analysisText: string;
+}): Promise<{ id: number }> {
+  const db = getDb();
+  const [result] = await db.insert(essayAiAnalyses).values(data);
+  return { id: (result as any).insertId };
+}
+
+export async function deleteEssayAiAnalysis(id: number, userId: number): Promise<void> {
+  const db = getDb();
+  await db.delete(essayAiAnalyses)
+    .where(and(eq(essayAiAnalyses.id, id), eq(essayAiAnalyses.userId, userId)));
 }

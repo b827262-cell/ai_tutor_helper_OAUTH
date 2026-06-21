@@ -4379,3 +4379,19 @@ export const importTokens = mysqlTable("import_tokens", {
 ]);
 export type ImportToken = typeof importTokens.$inferSelect;
 export type InsertImportToken = typeof importTokens.$inferInsert;
+
+// ─── 申論題 AI 解析記錄 ──────────────────────────────────────────────────────
+export const essayAiAnalyses = mysqlTable("essay_ai_analyses", {
+  id: int("id").autoincrement().primaryKey(),
+  questionId: int("question_id").notNull(),                    // 關聯 bank_questions.id
+  userId: int("user_id").notNull(),
+  aiProvider: varchar("ai_provider", { length: 50 }).notNull(), // 'grok' | 'chatgpt' | 'claude' | 'perplexity' | 'gemini' | 'meta' | 'other'
+  aiLabel: varchar("ai_label", { length: 100 }).notNull(),     // 顯示名稱，如 "Grok"
+  analysisText: text("analysis_text").notNull(),               // AI 回傳的解析文字
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+  index("eaa_questionId_idx").on(table.questionId),
+  index("eaa_userId_idx").on(table.userId),
+]);
+export type EssayAiAnalysis = typeof essayAiAnalyses.$inferSelect;
+export type InsertEssayAiAnalysis = typeof essayAiAnalyses.$inferInsert;

@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
+import { EXTERNAL_AIS } from "@/lib/externalAIs";
 
 // ─── 型別 ─────────────────────────────────────────────────────────────────────
 interface QuestionBank {
@@ -412,6 +413,203 @@ function ChoiceQuizPlayer({
 }
 
 // ─── 申論題複習元件 ──────────────────────────────────────────────────────────
+// ─── 單題 AI 解析區塊 ──────────────────────────────────────────────────────────
+function EssayQuestionAnalysis({ q }: { q: BankQuestion }) {
+  const utils = trpc.useUtils();
+  const { data: analysesData } = trpc.questionBanks.getEssayAnalyses.useQuery({ questionId: q.id });
+  const analyses = (analysesData?.data as any[]) || [];
+  const [activeTab, setActiveTab] = useState<number | null>(null);
+  const [showAiPanel, setShowAiPanel] = useState(false);
+  const [showSavePanel, setShowSavePanel] = useState(false);
+  const [saveText, setSaveText] = useState('');
+  const [saveProvider, setSaveProvider] = useState('grok');
+
+  const saveMutation = trpc.questionBanks.saveEssayAnalysis.useMutation({
+    onSuccess: (res) => {
+      toast.success('解析已儲存！');
+      utils.questionBanks.getEssayAnalyses.invalidate({ questionId: q.id });
+      setShowSavePanel(false);
+      setSaveText('');
+      setActiveTab(res.id);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const deleteMutation = trpc.questionBanks.deleteEssayAnalysis.useMutation({
+    onSuccess: () => {
+      toast.success('解析已刪除');
+      utils.questionBanks.getEssayAnalyses.invalidate({ questionId: q.id });
+      setActiveTab(null);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  // 組成 AI 解析 Prompt（題目 + 參考解答）
+  const buildAnalysisPrompt = () => {
+    const qText = q.questionText.replace(/<[^>]+>/g, '').trim();
+    const aText = q.referenceAnswer ? q.referenceAnswer.replace(/<[^>]+>/g, '').trim() : '';
+    let prompt = `請對以下申論題進行詳細解析，包含：解題思路、各小題計算過程、關鍵會計原則說明。\n\n【題目】\n${qText}`;
+    if (aText) prompt += `\n\n【參考解答】\n${aText}`;
+    prompt += `\n\n請用繁體中文，條理清晰地解析每個步驟。`;
+    return prompt;
+  };
+
+  const essayAIs = EXTERNAL_AIS.filter(ai => ['grok', 'claude', 'chatgpt'].includes(ai.key));
+  const activeAnalysis = analyses.find((a: any) => a.id === activeTab);
+
+  return (
+    <div className="border-t border-border">
+      {/* AI 解析標籤列 */}
+      <div className="px-4 pt-3 pb-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-xs font-medium text-muted-foreground">🤖 AI 解析：</span>
+          {analyses.map((a: any) => (
+            <button
+              key={a.id}
+              onClick={() => setActiveTab(activeTab === a.id ? null : a.id)}
+              className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
+                activeTab === a.id
+                  ? 'bg-primary text-primary-foreground border-primary'
+                  : 'border-border text-muted-foreground hover:border-primary hover:text-primary'
+              }`}
+            >
+              {a.aiLabel}
+            </button>
+          ))}
+          <button
+            onClick={() => { setShowAiPanel(!showAiPanel); setShowSavePanel(false); }}
+            className="text-xs px-2.5 py-1 rounded-full border border-dashed border-primary/50 text-primary hover:bg-primary/10 transition-colors"
+          >
+            + 請 AI 解析
+          </button>
+          <button
+            onClick={() => { setShowSavePanel(!showSavePanel); setShowAiPanel(false); }}
+            className="text-xs px-2.5 py-1 rounded-full border border-dashed border-emerald-500/50 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors"
+          >
+            📋 貼入解析
+          </button>
+        </div>
+      </div>
+
+      {/* 請 AI 解析面板 */}
+      {showAiPanel && (
+        <div className="mx-4 mb-3 bg-muted/50 border border-border rounded-xl p-3">
+          <div className="text-xs font-medium text-foreground mb-2">⭐ 複製 Prompt 後，選擇 AI 開始解析</div>
+          <div className="bg-background border border-border rounded-lg p-2 mb-2 max-h-24 overflow-y-auto">
+            <pre className="text-[10px] text-muted-foreground whitespace-pre-wrap">{buildAnalysisPrompt()}</pre>
+          </div>
+          <div className="flex gap-2 mb-2">
+            <button
+              onClick={() => { navigator.clipboard.writeText(buildAnalysisPrompt()); toast.success('Prompt 已複製！'); }}
+              className="flex-1 text-xs py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+            >
+              📋 複製 Prompt
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {essayAIs.map(ai => (
+              <button
+                key={ai.key}
+                onClick={() => {
+                  navigator.clipboard.writeText(buildAnalysisPrompt());
+                  window.open(ai.url(buildAnalysisPrompt()), '_blank');
+                }}
+                className={`flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg font-medium text-white ${ai.color} ${ai.hoverColor} transition-colors`}
+              >
+                <svg viewBox="0 0 24 24" className="w-3 h-3 fill-current flex-shrink-0">
+                  <path d={ai.icon} />
+                </svg>
+                {ai.label}
+              </button>
+            ))}
+          </div>
+          <div className="text-[10px] text-muted-foreground mt-2">AI 解析完後，點「📋 貼入解析」儲存結果</div>
+        </div>
+      )}
+
+      {/* 貼入解析面板 */}
+      {showSavePanel && (
+        <div className="mx-4 mb-3 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3">
+          <div className="text-xs font-medium text-emerald-700 dark:text-emerald-300 mb-2">📋 貼入 AI 解析結果</div>
+          <div className="mb-2">
+            <label className="text-xs text-muted-foreground mb-1 block">選擇 AI</label>
+            <div className="flex flex-wrap gap-1.5">
+              {essayAIs.map(ai => (
+                <button
+                  key={ai.key}
+                  onClick={() => setSaveProvider(ai.key)}
+                  className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
+                    saveProvider === ai.key
+                      ? 'bg-primary text-primary-foreground border-primary'
+                      : 'border-border text-muted-foreground hover:border-primary'
+                  }`}
+                >
+                  {ai.label}
+                </button>
+              ))}
+              <button
+                onClick={() => setSaveProvider('other')}
+                className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
+                  saveProvider === 'other'
+                    ? 'bg-primary text-primary-foreground border-primary'
+                    : 'border-border text-muted-foreground hover:border-primary'
+                }`}
+              >
+                其他
+              </button>
+            </div>
+          </div>
+          <textarea
+            className="w-full h-32 bg-background border border-border rounded-lg p-2 text-sm resize-y focus:outline-none focus:ring-2 focus:ring-primary/40 mb-2"
+            placeholder="貼入 AI 回傳的解析文字..."
+            value={saveText}
+            onChange={e => setSaveText(e.target.value)}
+          />
+          <div className="flex gap-2">
+            <button
+              onClick={() => {
+                if (!saveText.trim()) { toast.error('請貼入解析文字'); return; }
+                const ai = EXTERNAL_AIS.find(a => a.key === saveProvider);
+                saveMutation.mutate({
+                  questionId: q.id,
+                  aiProvider: saveProvider,
+                  aiLabel: ai?.label || '其他 AI',
+                  analysisText: saveText.trim(),
+                });
+              }}
+              disabled={saveMutation.isPending}
+              className="flex-1 text-xs py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors"
+            >
+              {saveMutation.isPending ? '儲存中...' : '✅ 儲存解析'}
+            </button>
+            <button
+              onClick={() => { setShowSavePanel(false); setSaveText(''); }}
+              className="text-xs px-3 py-1.5 rounded-lg border border-border text-muted-foreground hover:bg-muted transition-colors"
+            >
+              取消
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 顯示選中的解析內容 */}
+      {activeAnalysis && (
+        <div className="mx-4 mb-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl p-4">
+          <div className="flex items-center justify-between mb-2">
+            <div className="text-xs font-semibold text-amber-700 dark:text-amber-300">🤖 {activeAnalysis.aiLabel} 解析</div>
+            <button
+              onClick={() => { if (confirm('確定刪除此解析？')) deleteMutation.mutate({ id: activeAnalysis.id }); }}
+              className="text-xs text-red-400 hover:text-red-600 transition-colors"
+            >
+              刪除
+            </button>
+          </div>
+          <HtmlContent html={activeAnalysis.analysisText} className="text-amber-800 dark:text-amber-200 text-sm leading-relaxed" />
+        </div>
+      )}
+    </div>
+  );
+}
+
 function EssayReviewPlayer({
   questions,
   onClose,
@@ -444,6 +642,7 @@ function EssayReviewPlayer({
               </div>
             )}
           </div>
+          <EssayQuestionAnalysis q={q} />
         </div>
       ))}
       <button
@@ -942,7 +1141,7 @@ function BankCard({
             onClick={onPlay}
             disabled={bank.questionCount === 0}
           >
-            ▶ 開始練習
+            {bank.questionType === 'essay' ? '📖 查看題目' : '▶ 開始練習'}
           </button>
           <button
             className="text-muted-foreground hover:text-red-500 transition-colors p-1"
