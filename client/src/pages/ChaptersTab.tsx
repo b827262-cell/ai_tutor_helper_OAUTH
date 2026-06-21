@@ -1411,6 +1411,40 @@ ${base}`;
   // 頁碼變化時同步輸入框顯示値（鍵盤翹頁、外部跳頁等）
   useEffect(() => { setPageInputValue(String(currentPage)); }, [currentPage]);
 
+  // 頁碼變化時自動偵測對應章節（子章節優先，再找主章節）
+  const autoChapterDetectRef = React.useRef(true); // 是否允許自動偵測（手動點擊後暫停 3 秒）
+  const autoChapterTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (!chapters || chapters.length === 0 || !currentPage) return;
+    if (!autoChapterDetectRef.current) return;
+    // 優先找子章節（parentChapterId 不為 null）
+    const subChapters = chapters.filter(c => c.parentChapterId != null);
+    const matchedSub = subChapters.find(c => {
+      const s = c.startPage ?? 1;
+      const e = c.endPage ?? s;
+      return currentPage >= s && currentPage <= e;
+    });
+    if (matchedSub) {
+      if (matchedSub.id !== selectedChapterId) {
+        setSelectedChapterId(matchedSub.id);
+        setSelectedChapterTitle(matchedSub.title);
+      }
+      return;
+    }
+    // 再找主章節
+    const topChs = chapters.filter(c => c.parentChapterId == null);
+    const matchedTop = topChs.find(c => {
+      const s = c.startPage ?? 1;
+      const e = c.endPage ?? s;
+      return currentPage >= s && currentPage <= e;
+    });
+    if (matchedTop && matchedTop.id !== selectedChapterId) {
+      setSelectedChapterId(matchedTop.id);
+      setSelectedChapterTitle(matchedTop.title);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPage, chapters]);
+
   // 頁碼變化時自動靈默預擷取前後頁快取
   useEffect(() => {
     if (!bookId || !currentPage) return;
@@ -1617,12 +1651,16 @@ ${base}`;
                   <div key={chapter.id}>
                     <button
                       className={`w-full text-left px-2 py-2 rounded-md transition-colors hover:bg-primary/10 hover:text-primary ${
-                        currentPage === (chapter.startPage ?? 1) ? 'bg-primary/10 text-primary font-semibold' : ''
+                        (currentPage >= (chapter.startPage ?? 1) && currentPage <= (chapter.endPage ?? chapter.startPage ?? 1)) ? 'bg-primary/10 text-primary font-semibold' : ''
                       }`}
                       onClick={() => {
                         if (chapter.startPage) jumpToPage(chapter.startPage);
                         setSelectedChapterId(chapter.id);
                         setSelectedChapterTitle(chapter.title);
+                        // 手動點擊後暫停自動偵測 3 秒，避免跳頁後被覆蓋
+                        autoChapterDetectRef.current = false;
+                        if (autoChapterTimerRef.current) clearTimeout(autoChapterTimerRef.current);
+                        autoChapterTimerRef.current = setTimeout(() => { autoChapterDetectRef.current = true; }, 3000);
                       }}
                     >
                       <div className="flex items-center justify-between gap-1">
@@ -1638,8 +1676,17 @@ ${base}`;
                     {chapters.filter(c => c.parentChapterId === chapter.id).map(sub => (
                       <button
                         key={sub.id}
-                        className="w-full text-left pl-4 pr-2 py-1.5 rounded-md text-muted-foreground hover:text-primary hover:bg-primary/5 transition-colors"
-                        onClick={() => { if (sub.startPage) jumpToPage(sub.startPage); setSelectedChapterId(sub.id); setSelectedChapterTitle(sub.title); }}
+                        className={`w-full text-left pl-4 pr-2 py-1.5 rounded-md hover:text-primary hover:bg-primary/5 transition-colors ${
+                          (currentPage >= (sub.startPage ?? 1) && currentPage <= (sub.endPage ?? sub.startPage ?? 1)) ? 'text-primary font-medium' : 'text-muted-foreground'
+                        }`}
+                        onClick={() => {
+                          if (sub.startPage) jumpToPage(sub.startPage);
+                          setSelectedChapterId(sub.id);
+                          setSelectedChapterTitle(sub.title);
+                          autoChapterDetectRef.current = false;
+                          if (autoChapterTimerRef.current) clearTimeout(autoChapterTimerRef.current);
+                          autoChapterTimerRef.current = setTimeout(() => { autoChapterDetectRef.current = true; }, 3000);
+                        }}
                       >
                         <span className="block break-words whitespace-normal leading-relaxed" style={{ fontSize: `${Math.max(10, fontSize - 3)}px` }}>▸ {sub.title}</span>
                       </button>
