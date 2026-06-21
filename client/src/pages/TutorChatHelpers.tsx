@@ -3481,7 +3481,7 @@ export function PasteNoteTabPanel({
                     <div className="pt-1">
                       <p className="text-[10px] text-orange-600 dark:text-orange-400 mb-1.5">點任一 AI 按鈕，自動複製並開啟，再將 Prompt 貼上即可：</p>
                       <div className="flex flex-wrap gap-1.5">
-                        {EXTERNAL_AIS.map(ai => (
+                        {EXTERNAL_AIS.filter(a => !a.hidden).map(ai => (
                           <button
                             key={ai.key}
                             className={`flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg font-medium text-white transition-colors ${ai.color} ${ai.hoverColor}`}
