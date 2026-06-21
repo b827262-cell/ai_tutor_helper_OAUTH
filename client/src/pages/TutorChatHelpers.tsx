@@ -3410,8 +3410,8 @@ export function PasteNoteTabPanel({
             className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/20 rounded-t-lg flex-shrink-0"
             title="從智能筆記叫回"
           ><FolderOpen className="w-3.5 h-3.5" /> 叫回筆記</button> */}
-          {/* 比較分析 Tab：至少 1 張卡片有內容即可進入（單一 AI 分析 or 多 AI 比較） */}
-          {pasteNoteCards.filter(c => c.content.trim()).length >= 1 && (
+          {/* 比較分析 Tab：至少 2 個不同 AI 來源才顯示 */}
+          {new Set(pasteNoteCards.filter(c => c.content.trim()).map(c => c.aiKey)).size >= 2 && (
             <button
               onClick={() => { setShowCompare(true); setActiveCardId(null); }}
               className={`flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-t-lg border border-b-0 mr-1 flex-shrink-0 transition-colors ${
@@ -3526,10 +3526,41 @@ export function PasteNoteTabPanel({
               </div>
             )}
             {!compareResult && !compareLoading && (
-              <div className="text-center py-6 text-muted-foreground">
-                <Sparkles className="w-8 h-8 mx-auto mb-2 opacity-30 text-purple-400" />
-                <p className="text-xs">可輸入題目（選填），再點「開始分析」</p>
-                <p className="text-[10px] mt-1 opacity-60">AI 將比較各家回答的一致性與完整性</p>
+              <div className="space-y-3">
+                {/* 複製比較 Prompt 按鈕：貼到另一家 AI 分析，不消耗自家 token */}
+                <div className="rounded-xl border border-orange-200 dark:border-orange-800 bg-orange-50/50 dark:bg-orange-950/20 p-3 space-y-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-sm">💡</span>
+                    <span className="text-xs font-medium text-orange-700 dark:text-orange-300">省 Token 方案：複製比較 Prompt，貼到另一家 AI 分析</span>
+                  </div>
+                  <p className="text-[10px] text-orange-600 dark:text-orange-400">將各家 AI 的回答整理成 Prompt，用分割畫面貼到右邊另一家 AI（如 Gemini）比較，完全不消耗自家 Token！</p>
+                  <button
+                    className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium bg-orange-500 hover:bg-orange-600 text-white transition-colors w-full justify-center"
+                    onClick={async () => {
+                      const cardsWithContent = pasteNoteCards.filter(c => c.content.trim());
+                      const aiAnswers = cardsWithContent.map(c => {
+                        const aiLabel = EXTERNAL_AIS.find(a => a.key === c.aiKey)?.label ?? (c.aiKey === 'other' ? '其他 AI' : c.aiKey);
+                        const parts = [`【${aiLabel} 的回答】`, c.content.trim()];
+                        if (c.content2?.trim()) parts.push(`\n【${aiLabel} 第二次回答】`, c.content2.trim());
+                        return parts.join('\n');
+                      }).join('\n\n---\n\n');
+                      const questionPart = questionText?.trim() ? `【題目】\n${questionText.trim()}\n\n` : '';
+                      const prompt = `${questionPart}以下是不同 AI 對同一題目的回答，請比較各家回答的正確性，指出哪個答案正確、哪個有誤，並說明理由：\n\n${aiAnswers}\n\n請給出：1. 哪個 AI 的答案最正確 2. 各家回答的差異與錯誤之處`;
+                      try {
+                        await navigator.clipboard.writeText(prompt);
+                        toast.success('比較 Prompt 已複製！貼到另一家 AI 即可分析 📋', { duration: 2500 });
+                      } catch {
+                        toast.error('複製失敗，請稍後再試');
+                      }
+                    }}
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" /></svg>
+                    複製比較 Prompt（貼到另一家 AI）
+                  </button>
+                </div>
+                <div className="text-center py-3 text-muted-foreground">
+                  <p className="text-[10px] opacity-60">或點「開始分析」使用自家 AI 比較（消耗 Token）</p>
+                </div>
               </div>
             )}
           </div>
