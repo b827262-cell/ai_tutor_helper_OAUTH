@@ -1894,7 +1894,7 @@ ${base}`;
                         setPasteNoteSplitView(isTouchDevice ? 'notes' : 'split');
                       }
                       if (pasteNoteCards.length === 0) {
-                        setPasteNoteCards([{ id: Date.now().toString(), title: '', aiKey: 'chatgpt', content: '', saving: false, saved: false }]);
+                        setPasteNoteCards([{ id: Date.now().toString(), title: '', aiKey: 'google_ai', content: '', saving: false, saved: false }]);
                       }
                     }
                   }}
@@ -3041,8 +3041,8 @@ ${base}`;
                     if (pasteNoteSplitView === 'pdf') {
                       setPasteNoteSplitView(isTouchDevice ? 'notes' : 'split');
                     }
-                    if (pasteNoteCards.length === 0) {
-                      setPasteNoteCards([{ id: Date.now().toString(), title: '', aiKey: 'chatgpt', content: '', saving: false, saved: false }]);
+                      if (pasteNoteCards.length === 0) {
+                      setPasteNoteCards([{ id: Date.now().toString(), title: '', aiKey: 'google_ai', content: '', saving: false, saved: false }]);
                     }
                   }}
                 >📝 貼回筆記</button>
