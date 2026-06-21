@@ -512,13 +512,11 @@ function EssayQuestionAnalysis({ q }: { q: BankQuestion }) {
                 onClick={() => {
                   const prompt = buildAnalysisPrompt();
                   navigator.clipboard.writeText(prompt);
-                  // Grok 用 GET query 導致申論題長 prompt 超過 URL 限制（HTTP 431）
-                  // 改用 baseUrl 開啟首頁，讓使用者手動貼上
-                  const isLongPrompt = prompt.length > 1500;
-                  const openUrl = (isLongPrompt && ai.key === 'grok') ? ai.baseUrl : ai.url(prompt);
+                  // Grok 永遠用首頁開啟（避免 URL 過長 HTTP 431 錯誤）
+                  const openUrl = ai.key === 'grok' ? ai.baseUrl : ai.url(prompt);
                   window.open(openUrl, '_blank');
-                  if (isLongPrompt && ai.key === 'grok') {
-                    toast.success('Prompt 已複製！Grok 開啟後請手動貼上 📋', { duration: 3500 });
+                  if (ai.key === 'grok') {
+                    toast.success('Prompt 已複製！請在 Grok 對話框貼上 📋', { duration: 3500 });
                   }
                 }}
                 className={`flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg font-medium text-white ${ai.color} ${ai.hoverColor} transition-colors`}
@@ -530,7 +528,11 @@ function EssayQuestionAnalysis({ q }: { q: BankQuestion }) {
               </button>
             ))}
           </div>
-          <div className="text-[10px] text-muted-foreground mt-2">AI 解析完後，點「📋 貼入解析」儲存結果</div>
+          {/* Grok 說明 */}
+          <div className="mt-2 text-[10px] text-muted-foreground space-y-0.5">
+            <div>AI 解析完後，點「📋 貼入解析」儲存結果</div>
+            <div className="text-amber-600 dark:text-amber-400">⚠️ Grok：點擊後會開啟首頁，請在對話框手動貼上已複製的 Prompt</div>
+          </div>
         </div>
       )}
 
