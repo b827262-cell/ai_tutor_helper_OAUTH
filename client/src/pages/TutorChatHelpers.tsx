@@ -3200,7 +3200,12 @@ export function PasteNoteTabPanel({
 
   const activeCard = pasteNoteCards.find(c => c.id === activeCardId) ?? null;
 
+  const MAX_PASTE_CARDS = 3; // 最多比較 3 家 AI
   const handleAddCard = () => {
+    if (pasteNoteCards.length >= MAX_PASTE_CARDS) {
+      toast.error(`最多只能比較 ${MAX_PASTE_CARDS} 家 AI，免得內容太長！`, { duration: 2000 });
+      return;
+    }
     const newCard: PasteNoteCard = { id: Date.now().toString(), title: '', aiKey: 'google_ai', content: '', saving: false, saved: false };
     setPasteNoteCards(prev => [...prev, newCard]);
     setActiveCardId(newCard.id);
@@ -3434,12 +3439,17 @@ export function PasteNoteTabPanel({
               </button>
             );
           })}
-          {/* 新增卡片按鈕 */}
+          {/* 新增卡片按鈕（最多 3 家） */}
           <button
             onClick={handleAddCard}
-            className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 rounded-t-lg flex-shrink-0"
-            title="新增卡片"
-          ><Plus className="w-3.5 h-3.5" /> 新增</button>
+            disabled={pasteNoteCards.length >= MAX_PASTE_CARDS}
+            className={`flex items-center gap-1 px-2.5 py-1.5 text-xs rounded-t-lg flex-shrink-0 ${
+              pasteNoteCards.length >= MAX_PASTE_CARDS
+                ? 'text-muted-foreground cursor-not-allowed opacity-50'
+                : 'text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20'
+            }`}
+            title={pasteNoteCards.length >= MAX_PASTE_CARDS ? `最多比較 ${MAX_PASTE_CARDS} 家 AI` : '新增卡片'}
+          ><Plus className="w-3.5 h-3.5" /> 新增{pasteNoteCards.length >= MAX_PASTE_CARDS ? ` (${MAX_PASTE_CARDS}/${MAX_PASTE_CARDS})` : ''}</button>
           {/* 叫回筆記按鈕（暫時關閉） */}
           {/* <button
             onClick={() => setShowRecall(true)}
@@ -3544,21 +3554,31 @@ export function PasteNoteTabPanel({
                 <div className="flex items-center gap-1.5">
                   <span className="text-sm">📝</span>
                   <span className="text-xs font-medium text-purple-700 dark:text-purple-300">貼回 AI 的評論結果</span>
-                  <span className="text-[10px] text-purple-500 dark:text-purple-400">(可新增多個 AI 評論)</span>
+                  <span className="text-[10px] text-purple-500 dark:text-purple-400">(最多 3 家 AI 評論)</span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  {/* 新增評論按鈕 */}
+                  {/* 新增評論按鈕（最多 3 張） */}
                   <button
                     onClick={() => {
+                      if (reviewCards.length >= 3) {
+                        toast.error('最多新增 3 張評論，免得內容太長！', { duration: 2000 });
+                        return;
+                      }
                       const newId = `rc_${Date.now()}`;
                       // 新卡片插入到最前面，空白輸入框在上方
                       setReviewCards(prev => [{ id: newId, aiKey: 'other', content: '' }, ...prev]);
                       setCompareSaved(false);
                     }}
-                    className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg font-medium border border-purple-300 text-purple-600 hover:bg-purple-100 dark:hover:bg-purple-900/30 transition-colors"
+                    disabled={reviewCards.length >= 3}
+                    className={`flex items-center gap-1 text-xs px-2 py-1 rounded-lg font-medium border transition-colors ${
+                      reviewCards.length >= 3
+                        ? 'border-muted text-muted-foreground cursor-not-allowed opacity-50'
+                        : 'border-purple-300 text-purple-600 hover:bg-purple-100 dark:hover:bg-purple-900/30'
+                    }`}
+                    title={reviewCards.length >= 3 ? '最多 3 張評論' : '新增評論'}
                   >
                     <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
-                    新增評論
+                    新增評論{reviewCards.length >= 3 ? ' (3/3)' : ''}
                   </button>
                   {/* 儲存筆記按鈕 */}
                   {reviewCards.some(c => c.content.trim()) && (
