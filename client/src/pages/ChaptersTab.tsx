@@ -207,7 +207,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [isOcrLoading, setIsOcrLoading] = useState(false); // OCR 辨識中
   const [isOcrScreenshot, setIsOcrScreenshot] = useState(false); // 截圖模式（圖片已複製到剪貼簿）
   const [ocrScreenshotDataUrl, setOcrScreenshotDataUrl] = useState<string>(''); // 截圖 dataUrl
-  const [isQuizPromptMode, setIsQuizPromptMode] = useState(false); // 是否已切換為「生成測驗 Prompt」模式
+  const [isQuizPromptMode, setIsQuizPromptMode] = useState<false | 'choice' | 'essay'>(false); // false=解析模式, 'choice'=選擇題測驗, 'essay'=申論題文字辨識
   const [importToken, setImportToken] = useState<string | null>(null); // 一次性匯入驗證碼
   const generateImportTokenMutation = trpc.questionBanks.generateImportToken.useMutation({
     onSuccess: (res) => { setImportToken(res.token); },
@@ -4311,7 +4311,7 @@ ${base}`;
                   <div className="flex gap-2 w-full">
                     <button
                       className={`flex-1 flex items-center justify-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium transition-colors border ${
-                        !isQuizPromptMode
+                        isQuizPromptMode === false
                           ? 'bg-violet-500 text-white border-violet-500'
                           : 'bg-card text-muted-foreground border-border hover:border-violet-400 hover:text-violet-600'
                       }`}
@@ -4322,34 +4322,53 @@ ${base}`;
                     </button>
                     <button
                       className={`flex-1 flex items-center justify-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium transition-colors border ${
-                        isQuizPromptMode
+                        isQuizPromptMode === 'choice'
                           ? 'bg-emerald-500 text-white border-emerald-500'
                           : 'bg-card text-muted-foreground border-border hover:border-emerald-400 hover:text-emerald-600'
                       }`}
                       onClick={() => {
-                        setIsQuizPromptMode(true);
-                        setImportToken(null); // 清除舊 token
-                        if (bookId) {
-                          generateImportTokenMutation.mutate({ bookId });
-                        }
-                        toast.success('已切換為測驗模式！點任一 AI 按鈕，AI 會回傳可存入題庫的 JSON 📝', { duration: 3000 });
+                        setIsQuizPromptMode('choice');
+                        setImportToken(null);
+                        if (bookId) generateImportTokenMutation.mutate({ bookId });
+                        toast.success('選擇題測驗模式！AI 會回傳 JSON 存入選擇題題庫 ☑️', { duration: 3000 });
                       }}
                     >
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
-                      📝 測驗模式（存題庫）
+                      ☑️ 選擇題（存題庫）
+                    </button>
+                    <button
+                      className={`flex-1 flex items-center justify-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium transition-colors border ${
+                        isQuizPromptMode === 'essay'
+                          ? 'bg-orange-500 text-white border-orange-500'
+                          : 'bg-card text-muted-foreground border-border hover:border-orange-400 hover:text-orange-600'
+                      }`}
+                      onClick={() => {
+                        setIsQuizPromptMode('essay');
+                        setImportToken(null);
+                        toast.success('申論題模式！AI 會辨識成文字，複製後貼入申論題庫 📝', { duration: 3000 });
+                      }}
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                      📝 申論題（辨識文字）
                     </button>
                   </div>
                   {/* 目前模式說明 */}
                   <div className={`w-full rounded-lg px-3 py-2 text-xs flex items-start gap-1.5 ${
-                    isQuizPromptMode
+                    isQuizPromptMode === 'choice'
                       ? 'bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                      : isQuizPromptMode === 'essay'
+                      ? 'bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-800 text-orange-700 dark:text-orange-300'
                       : 'bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 text-violet-700 dark:text-violet-300'
                   }`}>
-                    <span className="text-base leading-none mt-0.5">{isQuizPromptMode ? '📝' : '📖'}</span>
+                    <span className="text-base leading-none mt-0.5">
+                      {isQuizPromptMode === 'choice' ? '☑️' : isQuizPromptMode === 'essay' ? '📝' : '📖'}
+                    </span>
                     <span>
-                      {isQuizPromptMode
-                        ? <><strong>測驗模式：</strong>點下方任一 AI 按鈕，AI 會辨識截圖中的選擇題並回傳 JSON，複製後存入「我的題庫」即可練習！</>  
-                        : <><strong>解析模式：</strong>點下方任一 AI 按鈕，AI 會辨識截圖文字並給出詳細解析。</>}
+                      {isQuizPromptMode === 'choice'
+                        ? <><strong>選擇題測驗模式：</strong>AI 會辨識截圖中的選擇題並回傳 JSON，複製後存入「我的題庫」→選擇題題庫即可練習！</>
+                        : isQuizPromptMode === 'essay'
+                        ? <><strong>申論題辨識模式：</strong>AI 會將截圖內容辨識為文字，複製後分別貼入申論題庫的「題目」或「解答」欄位。</>
+                        : <><strong>解析模式：</strong>AI 會辨識截圖文字並給出詳細解析。</>}
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-2 justify-center">
@@ -4458,8 +4477,10 @@ ${base}`;
                       if (isOcrScreenshot && ocrScreenshotDataUrl) {
                         // 截圖模式：先同步開啟視窗（iOS Safari 要求在同步事件中執行），再 async 複製圖片
                         const tokenStr = importToken ? importToken : '';
-                        const ocrPrompt = isQuizPromptMode
+                        const ocrPrompt = isQuizPromptMode === 'choice'
                           ? `請辨識圖片中的選擇題，只處理題目和四個選項都完整的題目，忽略不完整的題目。請回傳 JSON 陣列格式（不要有其他說明文字）：\n[{"q":"題目文字","opts":["A. 選項一","B. 選項二","C. 選項三","D. 選項四"],"ans":"A","explain":"解析說明","_token":"${tokenStr}"}]\n注意：1) ans 只填選項字母（A/B/C/D），explain 請給出詳細解析。2) 每一題都必須包含 _token 欄位，內容不變。`
+                          : isQuizPromptMode === 'essay'
+                          ? '請將圖片中的內容完整辨識為文字，保留原始排版與段落結構。若圖片包含表格，請用 HTML <table> 格式輸出。只輸出辨識後的文字，不要加入任何說明或註解。'
                           : '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）';
                         // 先同步開視窗（iOS Safari 不攔截）
                         const newWin = window.open(ai.url(ocrPrompt), '_blank');
@@ -4468,7 +4489,14 @@ ${base}`;
                           const res = await fetch(ocrScreenshotDataUrl);
                           const blob = await res.blob();
                           await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-                          toast.success(isQuizPromptMode ? `截圖已複製！在 ${ai.label} 貼上圖片，AI 回傳 JSON 後複製存入題庫 📝` : `截圖已複製！在 ${ai.label} 貼上圖片後送出！`, { duration: 3000 });
+                          toast.success(
+                            isQuizPromptMode === 'choice'
+                              ? `截圖已複製！在 ${ai.label} 貼上圖片，AI 回傳 JSON 後複製存入選擇題題庫 ☑️`
+                              : isQuizPromptMode === 'essay'
+                              ? `截圖已複製！在 ${ai.label} 貼上圖片，AI 辨識文字後複製貼入申論題庫 📝`
+                              : `截圖已複製！在 ${ai.label} 貼上圖片後送出！`,
+                            { duration: 3000 }
+                          );
                         } catch {
                           toast.warning(`開啟 ${ai.label}，請手動貼上截圖圖片`, { duration: 2500 });
                         }
