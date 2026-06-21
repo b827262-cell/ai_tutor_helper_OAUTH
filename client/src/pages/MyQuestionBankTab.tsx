@@ -1109,6 +1109,24 @@ function BankCard({
   onDelete: () => void;
 }) {
   const utils = trpc.useUtils();
+  // 判斷是否為錯題本（用 title 比對）
+  const isWrongBook = bank.title === '錯題本';
+  // 標題編輯狀態
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleInput, setTitleInput] = useState(bank.title);
+  const renameMutation = trpc.questionBanks.updateBankTitle.useMutation({
+    onSuccess: () => {
+      toast.success('題庫名稱已更新');
+      utils.questionBanks.list.invalidate();
+      setEditingTitle(false);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const saveTitle = () => {
+    const trimmed = titleInput.trim();
+    if (!trimmed || trimmed === bank.title) { setEditingTitle(false); return; }
+    renameMutation.mutate({ bankId: bank.id, title: trimmed });
+  };
   const { data: qData } = trpc.questionBanks.getQuestions.useQuery(
     { bankId: bank.id },
     { enabled: expanded }
@@ -1171,14 +1189,43 @@ function BankCard({
   };
 
   return (
-    <div className="bg-card border border-border rounded-xl overflow-hidden">
+    <div className={`group border rounded-xl overflow-hidden ${
+      isWrongBook
+        ? 'bg-orange-50 dark:bg-orange-950/20 border-orange-200 dark:border-orange-800/50'
+        : 'bg-card border-border'
+    }`}>
       <div className="flex items-center gap-3 px-4 py-3">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-muted text-muted-foreground">
+            <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+              isWrongBook
+                ? 'bg-orange-100 dark:bg-orange-900/40 text-orange-700 dark:text-orange-300'
+                : 'bg-muted text-muted-foreground'
+            }`}>
               {bank.questionType === 'choice' ? '☑️ 選擇題' : '📝 申論題'}
             </span>
-            <span className="font-medium text-foreground text-sm truncate">{bank.title}</span>
+            {/* 題庫名稱：點擊可編輯（錯題本不可改名） */}
+            {editingTitle && !isWrongBook ? (
+              <input
+                autoFocus
+                className="font-medium text-sm border border-primary rounded px-1.5 py-0.5 bg-background text-foreground outline-none w-40"
+                value={titleInput}
+                onChange={e => setTitleInput(e.target.value)}
+                onBlur={saveTitle}
+                onKeyDown={e => { if (e.key === 'Enter') saveTitle(); if (e.key === 'Escape') setEditingTitle(false); }}
+              />
+            ) : (
+              <span
+                className={`font-medium text-foreground text-sm truncate ${
+                  isWrongBook ? '' : 'cursor-pointer hover:text-primary transition-colors group-hover:underline'
+                }`}
+                title={isWrongBook ? undefined : '點擊編輯名稱'}
+                onClick={() => { if (!isWrongBook) { setTitleInput(bank.title); setEditingTitle(true); } }}
+              >
+                {bank.title}
+                {!isWrongBook && <span className="ml-1 text-muted-foreground opacity-0 group-hover:opacity-100 text-xs">✏️</span>}
+              </span>
+            )}
           </div>
           <div className="text-xs text-muted-foreground mt-0.5">
             {bank.questionCount} 題 · {bank.createdAt?.slice(0, 10)}
@@ -1262,13 +1309,15 @@ function BankCard({
                     <div className="flex-1 min-w-0">
                       <HtmlContent html={q.questionText} className="text-foreground text-xs line-clamp-2" />
                     </div>
-                    <button
-                      className="shrink-0 opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-blue-500 transition-all p-0.5 text-xs"
-                      title="編輯此題"
-                      onClick={() => openEdit(q)}
-                    >
-                      ✏️
-                    </button>
+                    {!isWrongBook && (
+                      <button
+                        className="shrink-0 opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-blue-500 transition-all p-0.5 text-xs"
+                        title="編輯此題"
+                        onClick={() => openEdit(q)}
+                      >
+                        ✏️
+                      </button>
+                    )}
                     <button
                       className="shrink-0 opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-red-500 transition-all p-0.5 text-xs"
                       title="刪除此題"

@@ -10061,3 +10061,13 @@ export async function deleteEssayAiAnalysis(id: number, userId: number): Promise
   await db.delete(essayAiAnalyses)
     .where(and(eq(essayAiAnalyses.id, id), eq(essayAiAnalyses.userId, userId)));
 }
+
+/** 更新題庫標題 */
+export async function updateBankTitle(bankId: number, userId: number, title: string): Promise<boolean> {
+  const db = await getDb();
+  if (!db) return false;
+  const [result] = await db.update(questionBanks)
+    .set({ title })
+    .where(and(eq(questionBanks.id, bankId), eq(questionBanks.userId, userId)));
+  return (result as any).affectedRows > 0;
+}

@@ -15297,6 +15297,24 @@ ${contentSummary}`;
           throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '刪除解析失敗' });
         }
       }),
+
+    /** 更新題庫標題 */
+    updateBankTitle: protectedProcedure
+      .input(z.object({
+        bankId: z.number(),
+        title: z.string().min(1, '請輸入題庫標題'),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          const ok = await db.updateBankTitle(input.bankId, ctx.user.id, input.title);
+          if (!ok) throw new TRPCError({ code: 'NOT_FOUND', message: '題庫不存在' });
+          return { success: true };
+        } catch (error) {
+          if (error instanceof TRPCError) throw error;
+          console.error('[questionBanks.updateBankTitle] 錯誤:', error);
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '更新題庫標題失敗' });
+        }
+      }),
   }),
 
 });
