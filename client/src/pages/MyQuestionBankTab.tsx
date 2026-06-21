@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
+import { Streamdown } from "streamdown";
 
 // ─── 型別 ─────────────────────────────────────────────────────────────────────
 interface QuestionBank {
@@ -50,12 +51,13 @@ function parseChoiceJson(raw: string): Array<{
 }
 
 // ─── HTML 安全渲染 ────────────────────────────────────────────────────────────
-function HtmlContent({ html, className = '' }: { html: string; className?: string }) {
-  const isHtml = /<[a-z][\s\S]*>/i.test(html);
-  if (isHtml) {
-    return <div className={className} dangerouslySetInnerHTML={{ __html: html }} />;
+function HtmlContent({ html, className = '', inline = false }: { html: string; className?: string; inline?: boolean }) {
+  // inline 模式（選項文字）：直接 dangerouslySetInnerHTML 避免 Streamdown 的 block 包裝層
+  if (inline) {
+    return <span className={className} dangerouslySetInnerHTML={{ __html: html }} />;
   }
-  return <div className={`${className} whitespace-pre-wrap`}>{html}</div>;
+  // 長文字 / 含表格：使用 Streamdown 渲染，支援 HTML 表格、標題、Markdown 等
+  return <Streamdown className={className} controls={false}>{html}</Streamdown>;
 }
 
 // ─── 選擇題練習設定元件 ─────────────────────────────────────────────────────────
@@ -305,7 +307,7 @@ function ChoiceQuizPlayer({
                     <div className="font-medium text-red-800 dark:text-red-200 mb-1">第 {wq.seqNo} 題</div>
                     <HtmlContent html={wq.questionText} className="text-red-700 dark:text-red-300 text-xs mb-1" />
                     <div className="text-green-700 dark:text-green-300 text-xs">
-                      ✅ 正確答案：{wq.answer}. <HtmlContent html={correctText} className="inline" />
+                      ✅ 正確答案：{wq.answer}. <HtmlContent html={correctText} className="" inline />
                     </div>
                   </div>
                 );
@@ -365,7 +367,7 @@ function ChoiceQuizPlayer({
           return (
             <button key={idx} className={btnClass} onClick={() => handleSelect(label)}>
               <span className="font-semibold mr-2">{label}.</span>
-              <HtmlContent html={opt} className="inline" />
+              <HtmlContent html={opt} className="" inline />
             </button>
           );
         })}
