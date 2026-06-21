@@ -613,7 +613,9 @@ function EssayQuestionAnalysis({ q }: { q: BankQuestion }) {
               刪除
             </button>
           </div>
-          <HtmlContent html={activeAnalysis.analysisText} className="text-amber-800 dark:text-amber-200 text-sm leading-relaxed" />
+          <div className="essay-answer">
+            <Streamdown className="text-amber-800 dark:text-amber-200 text-sm leading-relaxed" controls={false}>{activeAnalysis.analysisText}</Streamdown>
+          </div>
         </div>
       )}
     </div>
