@@ -1655,8 +1655,9 @@ ${base}`;
 
       {/* 中間 PDF 區 */}
       <div className="flex flex-col overflow-hidden" style={{
-        // pasteNote 模式：只看筆記時隱藏 PDF；0:1 模式：隱藏 PDF 只看知識點
+        // pasteNote 模式：只看筆記時隱藏 PDF；0:1 模式：隱藏 PDF 只看知識點或筆記
         display: (rightPanelMode === 'pasteNote' && pasteNoteSplitView === 'notes') ? 'none'
+          : (rightPanelMode === 'pasteNote' && splitRatio === '0:1') ? 'none'
           : (rightPanelMode === 'knowledge' && splitRatio === '0:1') ? 'none' : undefined,
         flex: rightPanelMode === 'pasteNote'
           ? (pasteNoteSplitView === 'pdf' ? 1 : 1)
@@ -1951,7 +1952,7 @@ ${base}`;
                         ? 'bg-primary text-white shadow-sm'
                         : 'text-muted-foreground hover:text-foreground hover:bg-background'
                     }`}
-                    title={ratio === '7:3' ? 'PDF 大' : ratio === '1:1' ? '各半' : ratio === '3:7' ? 'AI 大' : '只看知識點'}
+                    title={ratio === '7:3' ? 'PDF 大' : ratio === '1:1' ? '各半' : ratio === '3:7' ? 'AI 大' : '只看右側面板（隱藏 PDF）'}
                   >{ratio}</button>
                 ))}
               </div>
@@ -2951,7 +2952,7 @@ ${base}`;
       {((showChat && isQuickBtnVisible('showLessonPoints', true)) || rightPanelMode === 'pasteNote') && (
         <>
           <div className="border-l border-border flex flex-col bg-background" style={{
-              flex: rightPanelMode === 'pasteNote' ? (pasteNoteSplitView === 'notes' ? 1 : 1) : chatFlex,
+              flex: rightPanelMode === 'pasteNote' ? 1 : chatFlex,
               minWidth: 0,
               minHeight: 0,
               display: (rightPanelMode === 'pasteNote' && pasteNoteSplitView === 'pdf') ? 'none' : undefined,
@@ -2959,13 +2960,13 @@ ${base}`;
             {/* 面板標頭：tab 切換 */}
             <div className="px-3 py-2 border-b border-border bg-muted/30 flex-shrink-0">
               <div className="flex items-center gap-1">
-                {/* 0:1 模式：返回按鈕放在知識點左側 */}
-                {rightPanelMode === 'knowledge' && splitRatio === '0:1' && (
+                {/* 0:1 模式：返回按鈕放在左側 */}
+                {splitRatio === '0:1' && (
                   <button
                     onClick={() => setSplitRatio('1:1')}
                     className="text-[10px] px-2 py-0.5 rounded-lg bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors flex items-center gap-0.5 flex-shrink-0"
                     title="切回左右對照模式"
-                  >◀ 返回</button>
+                  >◄ 返回</button>
                 )}
                 {/* tab 切換 */}
                 {isQuickBtnVisible('showLessonPoints', true) && (
