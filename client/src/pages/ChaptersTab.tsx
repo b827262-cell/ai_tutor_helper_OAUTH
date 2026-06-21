@@ -4448,7 +4448,7 @@ ${base}`;
                   </button>
                 ))}
               </div>
-              <p className="text-[10px] text-muted-foreground mt-2">{isOcrScreenshot ? '📸 點任一 AI 按鈕，截圖圖片自動複製带入剪貼簿，開啟 AI 後貼上圖片送出即可！' : 'ℹ️ 文字已複製到剪貼簿，在 AI 話框直接貼上（Ctrl+V / 長按貼上）即可。'}</p>
+              <p className="text-[10px] text-muted-foreground mt-2">{isOcrScreenshot ? <>📸 點任一 AI 按鈕，圖片自動複製到剪貼簿並開啟 AI；<strong>彈出 AI 對話框後，再將圖片貼上即可</strong>！</> : <>ℹ️ 文字已複製到剪貼簿，在 AI 話框直接貼上（Ctrl+V / 長按貼上）即可。</>}</p>
             </div>
           </div>
         </div>
