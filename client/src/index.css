@@ -497,3 +497,24 @@ body {
 .essay-answer > div {
   white-space: pre-wrap;
 }
+
+/* ==================== Streamdown 表格配色修正 ==================== */
+/* 修正 dark mode 下 streamdown 表格背景過深導致文字看不見的問題 */
+[data-streamdown="table-header"] {
+  background-color: hsl(var(--primary) / 0.1) !important;
+}
+[data-streamdown="table-body"] {
+  background-color: transparent !important;
+}
+[data-streamdown="table-body"] tr:nth-child(even) {
+  background-color: hsl(var(--muted) / 0.3) !important;
+}
+[data-streamdown="table-header-cell"] {
+  color: hsl(var(--foreground)) !important;
+}
+[data-streamdown="table-cell"] {
+  color: hsl(var(--foreground)) !important;
+}
+[data-streamdown="table"] {
+  border-color: hsl(var(--border)) !important;
+}
