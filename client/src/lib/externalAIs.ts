@@ -79,6 +79,16 @@ export const EXTERNAL_AIS: ExternalAI[] = [
     noTextPaste: true,
   },
   {
+    key: 'copilot',
+    label: 'Copilot',
+    color: 'bg-[#0078d4]',
+    hoverColor: 'hover:bg-[#005fa3]',
+    baseUrl: 'https://copilot.microsoft.com/',
+    url: (_p) => 'https://copilot.microsoft.com/',
+    icon: 'M12 2a10 10 0 1 0 0 20A10 10 0 0 0 12 2zm-1 5h2v6h-2V7zm0 8h2v2h-2v-2z',
+    noTextPaste: true,
+  },
+  {
     key: 'meta',
     label: 'Meta AI',
     color: 'bg-[#0866ff]',
