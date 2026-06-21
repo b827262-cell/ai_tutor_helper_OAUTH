@@ -3506,6 +3506,37 @@ export function PasteNoteTabPanel({
                 );
               })()}
             </div>
+
+            {/* AI 評論貼回區 + 儲存筆記 */}
+            <div className="rounded-xl border border-purple-200 dark:border-purple-800 bg-purple-50/50 dark:bg-purple-950/20 p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-sm">📝</span>
+                  <span className="text-xs font-medium text-purple-700 dark:text-purple-300">貼回 AI 的評論結果</span>
+                </div>
+                {compareResult && (
+                  <button
+                    onClick={handleSaveCompareResult}
+                    disabled={compareSaving || compareSaved}
+                    className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg font-medium transition-colors ${
+                      compareSaved
+                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                        : 'border border-emerald-400 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 disabled:opacity-50'
+                    }`}
+                  >
+                    {compareSaving ? <Loader2 className="w-3 h-3 animate-spin" /> : compareSaved ? <Check className="w-3 h-3" /> : <BookmarkPlus className="w-3 h-3" />}
+                    {compareSaved ? '已儲存' : '儲存筆記'}
+                  </button>
+                )}
+              </div>
+              <textarea
+                value={compareResult ?? ''}
+                onChange={e => { setCompareResult(e.target.value || null); setCompareSaved(false); }}
+                placeholder="將 AI 的評論結果貼入這裡，再點「儲存筆記」..."
+                className="w-full text-xs p-2 rounded-lg border border-border bg-background resize-y focus:outline-none focus:ring-1 focus:ring-purple-400/50"
+                style={{ minHeight: '300px' }}
+              />
+            </div>
           </div>
         )}
 
