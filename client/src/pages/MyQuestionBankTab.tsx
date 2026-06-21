@@ -1239,12 +1239,14 @@ function BankCard({
           >
             {expanded ? '▲ 收起' : '▼ 預覽'}
           </button>
+          {!isWrongBook && (
           <button
             className="text-xs px-3 py-1.5 rounded-lg border border-emerald-400 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors"
             onClick={onAppend}
           >
             + 加入題目
           </button>
+          )}
           <button
             className="text-xs px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors font-medium"
             onClick={onPlay}
@@ -1441,6 +1443,7 @@ function PlayingView({
   const { data, isLoading } = trpc.questionBanks.getQuestions.useQuery({ bankId: bank.id });
   const rawQuestions: BankQuestion[] = (data?.data as any[]) || [];
   const [quizSettings, setQuizSettings] = useState<QuizSettings | null>(null);
+  const isWrongBook = bank.title === '錯題本';
 
   // 依設定準備題目列表（隨機順序 + 題數限制）
   const preparedQuestions = useMemo(() => {
@@ -1468,7 +1471,7 @@ function PlayingView({
         <span className="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
           {bank.questionType === 'choice' ? '☑️ 選擇題' : '📝 申論題'}
         </span>
-        {!quizSettings && (
+        {!quizSettings && !isWrongBook && (
           <button
             className="text-xs px-3 py-1.5 rounded-lg border border-emerald-400 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors"
             onClick={onAppend}
@@ -1484,9 +1487,11 @@ function PlayingView({
           <div className="text-center py-16">
             <div className="text-4xl mb-3">📭</div>
             <p className="text-muted-foreground text-sm">此題庫尚無題目</p>
+            {!isWrongBook && (
             <button className="mt-4 text-sm text-primary hover:underline" onClick={onAppend}>
               + 立即加入第一題
             </button>
+            )}
           </div>
         ) : bank.questionType === 'choice' ? (
           quizSettings ? (
