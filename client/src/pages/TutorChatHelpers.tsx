@@ -3529,13 +3529,25 @@ export function PasteNoteTabPanel({
                   </button>
                 )}
               </div>
-              <textarea
-                value={compareResult ?? ''}
-                onChange={e => { setCompareResult(e.target.value || null); setCompareSaved(false); }}
-                placeholder="將 AI 的評論結果貼入這裡，再點「儲存筆記」..."
-                className="w-full text-xs p-2 rounded-lg border border-border bg-background resize-y focus:outline-none focus:ring-1 focus:ring-purple-400/50"
-                style={{ minHeight: '300px' }}
-              />
+              {compareResult ? (
+                <div className="relative group">
+                  <div className="w-full text-xs p-3 rounded-lg border border-border bg-background prose prose-xs dark:prose-invert max-w-none">
+                    <Streamdown>{compareResult}</Streamdown>
+                  </div>
+                  <button
+                    className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity text-[10px] px-2 py-0.5 rounded bg-muted text-muted-foreground hover:bg-accent"
+                    onClick={() => setCompareResult(null)}
+                  >清除重貼</button>
+                </div>
+              ) : (
+                <textarea
+                  value={''}
+                  onChange={e => { setCompareResult(e.target.value || null); setCompareSaved(false); }}
+                  placeholder="將 AI 的評論結果貼入這裡，再點「儲存筆記」..."
+                  className="w-full text-xs p-2 rounded-lg border border-border bg-background resize-y focus:outline-none focus:ring-1 focus:ring-purple-400/50"
+                  style={{ minHeight: '200px' }}
+                />
+              )}
             </div>
           </div>
         )}
