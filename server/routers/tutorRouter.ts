@@ -4099,7 +4099,7 @@ export const savedNotesRouter = router({
       content: z.string(),
       subjectName: z.string().max(100).optional(),
       folderName: z.string().max(100).optional(),
-      aiSource: z.enum(['chatgpt', 'google_ai', 'gemini', 'claude', 'perplexity', 'grok', 'deepseek', 'kimi', 'doubao', 'meta', 'google_search', 'other']).nullable().optional(),
+      aiSource: z.enum(['chatgpt', 'google_ai', 'gemini', 'claude', 'perplexity', 'grok', 'deepseek', 'kimi', 'doubao', 'meta', 'google_search', 'copilot', 'other']).nullable().optional(),
       pdfPage: z.number().optional(),
       groupId: z.string().max(64).optional(),
       groupName: z.string().max(200).optional(),
