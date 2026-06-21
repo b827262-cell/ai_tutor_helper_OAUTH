@@ -21,7 +21,7 @@ interface PersonalQuestionItem {
 }
 
 // ─── 互動測驗元件 ─────────────────────────────────────────────────────────────
-function QuizPlayer({ questions, onClose }: { questions: QuizQuestion[]; onClose: () => void }) {
+function QuizPlayer({ questions, onClose, shuffleOptions }: { questions: QuizQuestion[]; onClose: () => void; shuffleOptions: boolean }) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [shuffledOpts, setShuffledOpts] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -30,29 +30,30 @@ function QuizPlayer({ questions, onClose }: { questions: QuizQuestion[]; onClose
   const [finished, setFinished] = useState(false);
   const [wrongList, setWrongList] = useState<number[]>([]);
 
-  // 初始化：打亂選項
+  // 初始化：依 shuffleOptions 決定是否打亂選項
   React.useEffect(() => {
     if (questions.length === 0) return;
     const q = questions[currentIndex];
-    const shuffled = [...q.opts].sort(() => Math.random() - 0.5);
-    setShuffledOpts(shuffled);
+    const opts = shuffleOptions ? [...q.opts].sort(() => Math.random() - 0.5) : [...q.opts];
+    setShuffledOpts(opts);
     setSelected(null);
     setShowResult(false);
-  }, [currentIndex, questions]);
+  }, [currentIndex, questions, shuffleOptions]);
 
   if (questions.length === 0) return null;
 
   const q = questions[currentIndex];
 
-  // 判斷選擇的選項是否正確（比對選項字母或選項文字）
+  // 判斷選擇的選項是否正確（比對原始選項文字對應的原始字母）
   const isCorrect = (opt: string) => {
-    // ans 可能是 "A"、"B"... 或選項完整文字
     const ansLetter = q.ans.trim().toUpperCase();
-    const optLetter = opt.trim().charAt(0).toUpperCase();
-    if (ansLetter.length === 1 && "ABCD".includes(ansLetter)) {
-      return optLetter === ansLetter;
+    // 找出這個 opt 在原始 opts 中的索引，再比對對應字母
+    const origIdx = q.opts.findIndex(o => o === opt);
+    if (origIdx !== -1 && ansLetter.length === 1 && "ABCD".includes(ansLetter)) {
+      const origLetter = String.fromCharCode(65 + origIdx); // 0->A, 1->B...
+      return origLetter === ansLetter;
     }
-    // 否則比對完整文字
+    // fallback: 比對完整文字
     return opt.trim() === q.ans.trim();
   };
 
@@ -138,6 +139,9 @@ function QuizPlayer({ questions, onClose }: { questions: QuizQuestion[]; onClose
         {shuffledOpts.map((opt, i) => {
           const correct = isCorrect(opt);
           const isSelected = selected === opt;
+          const newLabel = String.fromCharCode(65 + i); // 打亂後重新編號 A/B/C/D
+          // 將選項文字中的原始 (A)/(B)/(C)/(D) 或 A. B. 前置字母去除，改用新標籤
+          const optText = opt.replace(/^[A-Da-d][.)]\.?\s*/, '').replace(/^\([A-Da-d]\)\s*/, '');
           let cls = "w-full text-left px-4 py-3 rounded-xl border text-sm font-medium transition-all ";
           if (!showResult) {
             cls += "border-border bg-card hover:border-primary hover:bg-primary/5 text-foreground";
@@ -150,19 +154,25 @@ function QuizPlayer({ questions, onClose }: { questions: QuizQuestion[]; onClose
           }
           return (
             <button key={i} className={cls} onClick={() => handleSelect(opt)}>
-              {showResult && correct && <span className="mr-2">✅</span>}
-              {showResult && isSelected && !correct && <span className="mr-2">❌</span>}
-              {opt}
+              <span className="font-bold mr-2">{newLabel}.</span>
+              {showResult && correct && <span className="mr-1">✅</span>}
+              {showResult && isSelected && !correct && <span className="mr-1">❌</span>}
+              {optText}
             </button>
           );
         })}
       </div>
 
       {/* 解析 */}
-      {showResult && (
+      {showResult && (() => {
+        // 找出正確選項在打亂後的新標籤
+        const correctOptText = q.opts.find((_, idx) => String.fromCharCode(65 + idx) === q.ans.trim().toUpperCase());
+        const correctNewIdx = correctOptText ? shuffledOpts.findIndex(o => o === correctOptText) : -1;
+        const correctNewLabel = correctNewIdx !== -1 ? String.fromCharCode(65 + correctNewIdx) : q.ans;
+        return (
         <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl p-4 text-sm">
           <div className="font-medium text-amber-700 dark:text-amber-300 mb-1">
-            {isCorrect(selected!) ? "✅ 答對了！" : `❌ 答錯了，正確答案是 ${q.ans}`}
+            {isCorrect(selected!) ? "✅ 答對了！" : `❌ 答錯了，正確答案是 ${correctNewLabel}`}
           </div>
           {q.explain && (
             <p className="text-amber-600 dark:text-amber-400 leading-relaxed whitespace-pre-wrap">{q.explain}</p>
@@ -218,6 +228,7 @@ export function MyQuestionBankTab() {
   const [titleInput, setTitleInput] = useState("");
   const [playingId, setPlayingId] = useState<number | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [shuffleOptions, setShuffleOptions] = useState(false); // 預設保持原選項順序
 
   const items: PersonalQuestionItem[] = (data?.data as any[]) || [];
 
@@ -253,11 +264,25 @@ export function MyQuestionBankTab() {
           <span className="text-sm font-medium text-foreground flex-1 truncate">
             {playingItem.title || "未命名題組"}
           </span>
+          {/* 選項順序切換 */}
+          <button
+            className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border font-medium transition-colors ${
+              shuffleOptions
+                ? 'bg-emerald-500 text-white border-emerald-500'
+                : 'bg-card text-muted-foreground border-border hover:border-primary hover:text-primary'
+            }`}
+            onClick={() => setShuffleOptions(v => !v)}
+            title="切換選項順序"
+          >
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h7" /></svg>
+            {shuffleOptions ? '🎲 隨機順序' : '📊 原始順序'}
+          </button>
         </div>
         <div className="flex-1 overflow-y-auto">
           <QuizPlayer
             questions={(playingItem.questionsJson as QuizQuestion[]) || []}
             onClose={() => setPlayingId(null)}
+            shuffleOptions={shuffleOptions}
           />
         </div>
       </div>
