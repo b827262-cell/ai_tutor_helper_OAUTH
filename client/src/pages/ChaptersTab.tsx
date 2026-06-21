@@ -92,15 +92,18 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
       return next;
     });
   };
-  // 當切換頁面時，清空貼回筆記卡片（換頁後要重新開始）
+  // 當切換頁面時，重新載入對應頁面的貼回筆記（同一頁保留，不同頁清空）
   const prevPageRef = useRef<number>(1);
-  // 記錄「上次開啟貼回筆記時的頁碼」，用於判斷換頁後是否要清空
-  const pasteNoteOpenPageRef = useRef<number>(1);
   useEffect(() => {
     if (prevPageRef.current !== currentPage) {
       prevPageRef.current = currentPage;
-      // 換頁時清空卡片（不從 localStorage 載入），讓使用者重新開始
-      setPasteNoteCardsRaw([]);
+      // 換頁時從 localStorage 讀取該頁的卡片（若無則清空）
+      try {
+        const stored = localStorage.getItem(getPasteCardsKey(currentPage));
+        setPasteNoteCardsRaw(stored ? JSON.parse(stored) : []);
+      } catch {
+        setPasteNoteCardsRaw([]);
+      }
     }
   }, [currentPage]);
   // 貼回AI筆記分割視圖模式：'split'（左右對照）| 'pdf'（只看PDF）| 'notes'（只看筆記）
