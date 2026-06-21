@@ -433,3 +433,67 @@ body {
   font-variant-numeric: tabular-nums;
   line-height: 1.6;
 }
+
+/* ==================== 申論題參考解答排版樣式 ==================== */
+.essay-answer {
+  font-size: 0.875rem;
+  line-height: 1.8;
+  color: inherit;
+}
+
+/* 讓 p 標籤有段落間距 */
+.essay-answer p,
+.essay-answer .streamdown p {
+  margin-top: 0.6em;
+  margin-bottom: 0.6em;
+  line-height: 1.8;
+}
+
+/* 讓 br 換行後有適當間距 */
+.essay-answer br {
+  display: block;
+  content: '';
+  margin-top: 0.4em;
+}
+
+/* 表格樣式 */
+.essay-answer table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.75em 0;
+  font-size: 0.875rem;
+}
+
+.essay-answer table td,
+.essay-answer table th {
+  border: 1px solid rgba(147, 197, 253, 0.6);
+  padding: 6px 12px;
+  vertical-align: top;
+}
+
+.essay-answer table th {
+  background: rgba(219, 234, 254, 0.5);
+  font-weight: 600;
+}
+
+/* 數字靠右 */
+.essay-answer table td[style*="text-align:right"],
+.essay-answer table td[style*="text-align: right"] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 會計分錄 flex 排版 */
+.essay-answer div[style*="display:flex"],
+.essay-answer div[style*="display: flex"] {
+  display: flex !important;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.8;
+}
+
+/* 讓純文字內容的 (1)(2)(3) 編號前自動換行 */
+.essay-answer .streamdown > div,
+.essay-answer > div {
+  white-space: pre-wrap;
+}

@@ -679,9 +679,14 @@ function EssayReviewPlayer({
                 {showAnswer ? '▲ 收起解答' : '▼ 展開解答'}
               </button>
               {showAnswer && q.referenceAnswer && (
-                <div className="mt-3 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
-                  <div className="text-xs font-semibold text-blue-700 dark:text-blue-300 mb-2">參考解答</div>
-                  <HtmlContent html={q.referenceAnswer} className="text-blue-800 dark:text-blue-200 text-sm leading-relaxed" />
+                <div className="mt-3 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-xl p-5">
+                  <div className="text-xs font-semibold text-blue-700 dark:text-blue-300 mb-3 flex items-center gap-1.5">
+                    <span className="w-1 h-3.5 bg-blue-400 rounded-full inline-block" />
+                    參考解答
+                  </div>
+                  <div className="essay-answer prose max-w-none text-blue-800 dark:text-blue-200">
+                    <HtmlContent html={q.referenceAnswer} className="text-blue-800 dark:text-blue-200 text-sm leading-loose" />
+                  </div>
                 </div>
               )}
             </div>
