@@ -1008,11 +1008,11 @@ function PlayingView({
         <button
           className="text-sm text-muted-foreground hover:text-foreground flex items-center gap-1"
           onClick={() => {
-            if (quizSettings) setQuizSettings(null);
-            else onClose();
+            // 無論在設定頁還是測驗中，點「返回題庫」都直接回到最上層
+            onClose();
           }}
         >
-          ← {quizSettings ? '返回設定' : '返回題庫'}
+          ← 返回題庫
         </button>
         <span className="text-sm font-medium text-foreground flex-1 truncate">{bank.title}</span>
         <span className="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
