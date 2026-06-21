@@ -510,8 +510,16 @@ function EssayQuestionAnalysis({ q }: { q: BankQuestion }) {
               <button
                 key={ai.key}
                 onClick={() => {
-                  navigator.clipboard.writeText(buildAnalysisPrompt());
-                  window.open(ai.url(buildAnalysisPrompt()), '_blank');
+                  const prompt = buildAnalysisPrompt();
+                  navigator.clipboard.writeText(prompt);
+                  // Grok 用 GET query 導致申論題長 prompt 超過 URL 限制（HTTP 431）
+                  // 改用 baseUrl 開啟首頁，讓使用者手動貼上
+                  const isLongPrompt = prompt.length > 1500;
+                  const openUrl = (isLongPrompt && ai.key === 'grok') ? ai.baseUrl : ai.url(prompt);
+                  window.open(openUrl, '_blank');
+                  if (isLongPrompt && ai.key === 'grok') {
+                    toast.success('Prompt 已複製！Grok 開啟後請手動貼上 📋', { duration: 3500 });
+                  }
                 }}
                 className={`flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg font-medium text-white ${ai.color} ${ai.hoverColor} transition-colors`}
               >
