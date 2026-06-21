@@ -37,9 +37,12 @@ function parseChoiceJson(raw: string): Array<{
 }> {
   const parsed: RawChoiceQ[] = JSON.parse(raw);
   if (!Array.isArray(parsed)) throw new Error('JSON 必須是陣列');
+  // 自動去除選項前綴（如 A. B. C. D. 或 (A) (B) (C) (D)）
+  const stripOptPrefix = (s: string) => s.replace(/^\s*[A-Da-d][.)\uff09]\s*/, '').trim();
   return parsed.map((item, i) => {
     const q = item.q || item.question || item.questionText || `第 ${i + 1} 題`;
-    const opts = item.opts || item.options || item.choices || [];
+    const rawOpts: string[] = item.opts || item.options || item.choices || [];
+    const opts = rawOpts.map(stripOptPrefix);
     const ans = item.ans || item.answer || '';
     const exp = item.explain || item.explanation || item.analysis || '';
     return { questionText: q, optionsJson: opts, answer: ans, explanation: exp };
@@ -704,12 +707,14 @@ export function MyQuestionBankTab() {
 
   // ─── 測驗/複習介面 ───────────────────────────────────────────────────────────────────
   if (playingBank) {
+    // 錯題本本身不提供「加入錯題本」功能（避免循環新增）
+    const isWrongBook = playingBank.title === '錯題本';
     return (
       <PlayingView
         bank={playingBank}
         onClose={() => setPlayingBank(null)}
         onAppend={() => setAppendBank(playingBank)}
-        onSaveWrong={(wrongQs) => saveToWrongBookMutation.mutate({
+        onSaveWrong={isWrongBook ? undefined : (wrongQs) => saveToWrongBookMutation.mutate({
           bookId: playingBank.id,
           questions: wrongQs.map(q => ({
             questionText: q.questionText,
