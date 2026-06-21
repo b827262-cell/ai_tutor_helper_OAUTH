@@ -1183,7 +1183,7 @@ function PlayingView({
             <ChoiceQuizPlayer
               questions={preparedQuestions}
               settings={quizSettings}
-              onClose={() => setQuizSettings(null)}
+              onClose={onClose}
               onSaveWrong={onSaveWrong}
             />
           ) : (
