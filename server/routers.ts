@@ -14957,6 +14957,76 @@ ${contentSummary}`;
       }),
   }),
 
+  // =============================================
+  // 個人題庫 (Personal Question Bank)
+  // =============================================
+  personalQuestions: router({
+    // 取得自己的題庫列表
+    list: protectedProcedure.query(async ({ ctx }) => {
+      try {
+        const items = await db.getPersonalQuestions(ctx.user.id);
+        return { success: true, data: items };
+      } catch (error) {
+        console.error('[personalQuestions.list] 錯誤:', error);
+        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '取得題庫失敗' });
+      }
+    }),
+
+    // 新增題庫（貼入 JSON）
+    add: protectedProcedure
+      .input(z.object({
+        title: z.string().optional(),
+        questionsJson: z.array(z.object({
+          q: z.string(),
+          opts: z.array(z.string()).min(2),
+          ans: z.string(),
+          explain: z.string().optional().default(''),
+        })),
+        pdfId: z.number().optional(),
+        pageNumber: z.number().optional(),
+        chapterId: z.number().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          // 只保留題目和四個選項都完整的題目
+          const validQuestions = input.questionsJson.filter(
+            q => q.q && q.opts && q.opts.length >= 4 && q.ans
+          );
+          if (validQuestions.length === 0) {
+            throw new TRPCError({ code: 'BAD_REQUEST', message: '沒有符合格式的完整題目（需有題目、4個選項、答案）' });
+          }
+          const item = await db.addPersonalQuestions({
+            userId: ctx.user.id,
+            title: input.title,
+            questionsJson: validQuestions,
+            pdfId: input.pdfId,
+            pageNumber: input.pageNumber,
+            chapterId: input.chapterId,
+          });
+          return { success: true, data: item, savedCount: validQuestions.length, totalCount: input.questionsJson.length };
+        } catch (error) {
+          if (error instanceof TRPCError) throw error;
+          console.error('[personalQuestions.add] 錯誤:', error);
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '儲存題庫失敗' });
+        }
+      }),
+
+    // 刪除題庫
+    delete: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          const ok = await db.deletePersonalQuestion(input.id, ctx.user.id);
+          if (!ok) throw new TRPCError({ code: 'NOT_FOUND', message: '找不到題庫或無權限刪除' });
+          return { success: true };
+        } catch (error) {
+          if (error instanceof TRPCError) throw error;
+          console.error('[personalQuestions.delete] 錯誤:', error);
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '刪除題庫失敗' });
+        }
+      }),
+  }),
+
 });
 
 export type AppRouter = typeof appRouter;

@@ -1183,3 +1183,13 @@ WHERE tutor_subject_video_courses.subject_id = :subjectId
 - [x] 智能題庫前台：題庫集頁面根據 hideEssayQuestions 隱藏申論題數量、申論題 badge
 - [x] 智能題庫前台：題庫集頁面根據 hideEssayQuestions 隱藏「只練申論題」按鈕
 - [x] 智能題庫前台：選題方式改為下拉選單（全部練習 / 只練選擇題 / 只練申論題）
+
+## ✅ 已完成（2026-06-21）：個人題庫功能
+
+- [x] 資料庫新增 personal_questions 表（userId, title, questionsJson, questionCount, createdAt）
+- [x] 後端 tRPC 新增 personalQuestions router（list、add、delete procedures）
+- [x] 截圖問 AI 對話框加入「📝 生成測驗 Prompt」綠色按鈕（複製 JSON 格式 Prompt）
+- [x] TutorChat 新增「我的題庫」Tab（排在智能考情後）
+- [x] MyQuestionBankTab.tsx：空狀態說明建庫步驟、新增題庫表單（含建庫說明）
+- [x] QuizPlayer 互動測驗介面（一題一題、選項隨機打亂、答後顯示解析、計分、錯題回顧）
+- [x] 題庫列表：預覽展開、開始測驗、刪除功能

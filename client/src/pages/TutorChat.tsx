@@ -32,6 +32,7 @@ import { DrawingNotesTab } from "./DrawingNotesTab";
 import type { Source, Message } from "./TutorChatTypes";
 import { ExpandableSourceCard, QuizCardGroup, QuizCard, SourceBadge, MessageBubble, OcrConfirmDialog, HistorySidebar, LessonPointsTab, PracticeTab } from "./TutorChatHelpers";
 const ChaptersTab = React.lazy(() => import("./ChaptersTab").then(m => ({ default: m.ChaptersTab })));
+const MyQuestionBankTab = React.lazy(() => import("./MyQuestionBankTab").then(m => ({ default: m.MyQuestionBankTab })));
 
 
 function CreditsDisplay() {
@@ -75,7 +76,7 @@ export default function TutorChat() {
   // 側欄
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Tab
-  const [activeTab, setActiveTab] = useState<"chat" | "practice" | "solve" | "chapters" | "lessonpoints" | "classroom" | "notes" | "lecture" | "calendar" | "drawing_notes">("chat");
+  const [activeTab, setActiveTab] = useState<"chat" | "practice" | "solve" | "chapters" | "lessonpoints" | "classroom" | "notes" | "lecture" | "calendar" | "drawing_notes" | "my_question_bank">("chat");
   const activeTabRef = useRef(activeTab);
   // 從 ChaptersTab 切換到 solve tab 時，傳遞的 sessionId 和 solveBookId
   const [solveTabSessionId, setSolveTabSessionId] = useState<number | null>(null);
@@ -154,7 +155,7 @@ export default function TutorChat() {
   );
   const isTabVisible = (key: string): boolean => tutorTabToggles?.toggles?.[key] ?? true;
   // 當開關載入後，若目前 activeTab 已被隱藏，自動切換到第一個可見的 Tab
-  const ALL_TAB_KEYS = ["chat","classroom","lessonpoints","chapters","lecture","practice","solve","notes","drawing_notes","calendar"] as const;
+  const ALL_TAB_KEYS = ["chat","classroom","lessonpoints","chapters","lecture","practice","solve","notes","drawing_notes","calendar","my_question_bank"] as const;
   useEffect(() => {
     if (!tutorTabToggles) return;
     if (!isTabVisible(activeTab)) {
@@ -631,6 +632,7 @@ export default function TutorChat() {
               { key: "notes", label: "智能筆記", icon: Bookmark },
               { key: "drawing_notes", label: "智能手稿", icon: PenLine },
               { key: "calendar", label: "智能考情", icon: Calendar },
+              { key: "my_question_bank", label: "我的題庫", icon: BookOpen },
             ] as const).filter(({ key }) => isTabVisible(key)).map(({ key, label, icon: Icon }) => (
               <button
                 key={key}
@@ -862,6 +864,15 @@ export default function TutorChat() {
       {activeTab === "drawing_notes" && (
         <div className="flex-1 overflow-hidden min-h-0">
           <DrawingNotesTab bookId={bookIdNum} onGoToPage={(pg) => { setChaptersJumpPage(pg); setActiveTab('chapters'); }} onSwitchToLecture={(unitId, timeSec) => { setLectureJumpTo({ unitId, timeSec }); setActiveTab('lecture'); }} />
+        </div>
+      )}
+
+      {/* 我的題庫 Tab */}
+      {activeTab === "my_question_bank" && (
+        <div className="flex-1 overflow-hidden min-h-0">
+          <React.Suspense fallback={<div className="flex-1 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>}>
+            <MyQuestionBankTab />
+          </React.Suspense>
         </div>
       )}
 

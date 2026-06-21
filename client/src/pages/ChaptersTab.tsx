@@ -4302,6 +4302,22 @@ ${base}`;
                     <span><strong>小技巧：</strong>建議使用瀏覽器的<strong>分割畫面功能</strong>，左邊開 iBrain 學習，右邊開 AI 問答，截圖後點「複製圖片」直接貼到右邊 AI，不需要切換視窗！</span>
                   </div>
                   <div className="flex flex-wrap gap-2 justify-center">
+                    {/* 生成測驗 Prompt 按鈕：複製測驗生成 Prompt，貼到外部 AI 生成題目 JSON */}
+                    <button
+                      className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium bg-emerald-500 hover:bg-emerald-600 text-white transition-colors"
+                      onClick={async () => {
+                        const quizPrompt = `請辨識圖片中的選擇題，只處理題目和四個選項都完整的題目，忽略不完整的題目。請回傳 JSON 陣列格式（不要有其他說明文字）：\n[{"q":"題目文字","opts":["A. 選項一","B. 選項二","C. 選項三","D. 選項四"],"ans":"A","explain":"解析說明"}]\n注意：ans 只填選項字母（A/B/C/D），explain 請給出詳細解析。`;
+                        try {
+                          await navigator.clipboard.writeText(quizPrompt);
+                          toast.success('測驗 Prompt 已複製！貼到 AI 後，再貼上截圖圖片 📝', { duration: 3000 });
+                        } catch {
+                          toast.error('複製失敗，請手動複製');
+                        }
+                      }}
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
+                      📝 生成測驗 Prompt（存入我的題庫）
+                    </button>
                     {/* 複製圖片按鈕：直接複製截圖到剪貼簿，貼到已開啟的 AI 視窗繼續問 */}
                     <button
                       className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium bg-blue-500 hover:bg-blue-600 text-white transition-colors"

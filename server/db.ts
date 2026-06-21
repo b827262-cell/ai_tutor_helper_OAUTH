@@ -164,6 +164,9 @@ import {
   pointTransactions,
   PointTransaction,
   InsertPointTransaction,
+  personalQuestions,
+  PersonalQuestion,
+  InsertPersonalQuestion,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -9754,4 +9757,52 @@ export async function updateCreditsSystemSettings(settings: {
   }
 
   await Promise.all(tasks);
+}
+
+
+// =============================================
+// 個人題庫 (Personal Question Bank) helpers
+// =============================================
+
+export async function getPersonalQuestions(userId: number): Promise<PersonalQuestion[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const result = await db.select().from(personalQuestions)
+    .where(eq(personalQuestions.userId, userId))
+    .orderBy(desc(personalQuestions.createdAt));
+  return result;
+}
+
+export async function addPersonalQuestions(data: {
+  userId: number;
+  title?: string;
+  questionsJson: any[];
+  pdfId?: number;
+  pageNumber?: number;
+  chapterId?: number;
+}): Promise<PersonalQuestion> {
+  const db = await getDb();
+  if (!db) throw new Error('Database not available');
+  const count = data.questionsJson.length;
+  const [result] = await db.insert(personalQuestions).values({
+    userId: data.userId,
+    title: data.title || null,
+    questionsJson: data.questionsJson,
+    questionCount: count,
+    pdfId: data.pdfId || null,
+    pageNumber: data.pageNumber || null,
+    chapterId: data.chapterId || null,
+    status: 'private',
+  });
+  const [inserted] = await db.select().from(personalQuestions)
+    .where(eq(personalQuestions.id, (result as any).insertId));
+  return inserted;
+}
+
+export async function deletePersonalQuestion(id: number, userId: number): Promise<boolean> {
+  const db = await getDb();
+  if (!db) return false;
+  const [result] = await db.delete(personalQuestions)
+    .where(and(eq(personalQuestions.id, id), eq(personalQuestions.userId, userId)));
+  return (result as any).affectedRows > 0;
 }

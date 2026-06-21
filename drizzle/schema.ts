@@ -4299,3 +4299,28 @@ export const smartBookAiCache = mysqlTable("smart_book_ai_cache", {
 ]);
 export type SmartBookAiCache = typeof smartBookAiCache.$inferSelect;
 export type InsertSmartBookAiCache = typeof smartBookAiCache.$inferInsert;
+
+// =============================================
+// 個人題庫（Personal Question Bank）
+// 使用者從截圖 → 外部 AI 生成 JSON → 貼回儲存
+// =============================================
+export const personalQuestions = mysqlTable("personal_questions", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  pdfId: int("pdf_id"),           // 來源 PDF（可選）
+  pageNumber: int("page_number"),  // 來源頁碼（可選）
+  chapterId: int("chapter_id"),    // 來源章節（可選）
+  title: varchar("title", { length: 255 }),  // 題組標題
+  questionsJson: json("questions_json").notNull(),  // [{q,opts,ans,explain}]
+  questionCount: int("question_count").default(0),
+  status: mysqlEnum("status", ['private', 'submitted', 'approved', 'rejected']).default('private').notNull(),
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+  index("pq_userId_idx").on(table.userId),
+  index("pq_pdfId_idx").on(table.pdfId),
+  index("pq_status_idx").on(table.status),
+  index("pq_createdAt_idx").on(table.createdAt),
+]);
+export type PersonalQuestion = typeof personalQuestions.$inferSelect;
+export type InsertPersonalQuestion = typeof personalQuestions.$inferInsert;
