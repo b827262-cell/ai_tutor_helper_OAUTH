@@ -1932,8 +1932,8 @@ ${base}`;
               <span>擷取本頁文字</span>
             </button>
 
-            {/* 截圖辨識文字按鈕（暫時關閉） */}
-            <div className="relative flex-shrink-0" style={{ display: 'none' }}>
+            {/* 截圖辨識文字按鈕 */}
+            <div className="relative flex-shrink-0">
               <button
                 ref={ocrChoiceBtnRef}
                 className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors ${
