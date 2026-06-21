@@ -54,10 +54,17 @@ function parseChoiceJson(raw: string): Array<{
 function HtmlContent({ html, className = '', inline = false }: { html: string; className?: string; inline?: boolean }) {
   // inline 模式（選項文字）：直接 dangerouslySetInnerHTML 避免 Streamdown 的 block 包裝層
   if (inline) {
-    return <span className={className} dangerouslySetInnerHTML={{ __html: html }} />;
+    const isHtml = /<[a-z][\s\S]*>/i.test(html);
+    if (isHtml) return <span className={className} dangerouslySetInnerHTML={{ __html: html }} />;
+    return <span className={className}>{html}</span>;
   }
-  // 長文字 / 含表格：使用 Streamdown 渲染，支援 HTML 表格、標題、Markdown 等
-  return <Streamdown className={className} controls={false}>{html}</Streamdown>;
+  // 含 HTML 標籤（表格、標題等）：使用 Streamdown 渲染
+  const isHtml = /<[a-z][\s\S]*>/i.test(html);
+  if (isHtml) {
+    return <Streamdown className={className} controls={false}>{html}</Streamdown>;
+  }
+  // 純文字（含空格排版的表格）：保留空白和換行
+  return <div className={`${className} whitespace-pre-wrap font-mono text-sm leading-relaxed`}>{html}</div>;
 }
 
 // ─── 選擇題練習設定元件 ─────────────────────────────────────────────────────────
