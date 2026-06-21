@@ -207,6 +207,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [isOcrLoading, setIsOcrLoading] = useState(false); // OCR 辨識中
   const [isOcrScreenshot, setIsOcrScreenshot] = useState(false); // 截圖模式（圖片已複製到剪貼簿）
   const [ocrScreenshotDataUrl, setOcrScreenshotDataUrl] = useState<string>(''); // 截圖 dataUrl
+  const [isQuizPromptMode, setIsQuizPromptMode] = useState(false); // 是否已切換為「生成測驗 Prompt」模式
   const [lastOcrText, setLastOcrText] = useState<string>(''); // 上次截圖辨識的文字（跨對話框保留）
   const [lastOcrScreenshotDataUrl, setLastOcrScreenshotDataUrl] = useState<string>(''); // 上次截圖的圖片（跨對話框保留）
   const [showOcrChoiceMenu, setShowOcrChoiceMenu] = useState(false); // 是否顯示「使用上次截圖 / 重新框選」提示框
@@ -4283,7 +4284,7 @@ ${base}`;
                   <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
                   重新擷取
                 </button>}
-                <button className="text-muted-foreground hover:text-foreground" onClick={() => { if (editedPageText) setLastOcrText(editedPageText); setShowPageTextDialog(false); setIsOcrScreenshot(false); setOcrScreenshotDataUrl(''); }}>
+                <button className="text-muted-foreground hover:text-foreground" onClick={() => { if (editedPageText) setLastOcrText(editedPageText); setShowPageTextDialog(false); setIsOcrScreenshot(false); setOcrScreenshotDataUrl(''); setIsQuizPromptMode(false); }}>
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
               </div>
@@ -4301,23 +4302,48 @@ ${base}`;
                     <span className="text-base leading-none mt-0.5">💡</span>
                     <span><strong>小技巧：</strong>建議使用瀏覽器的<strong>分割畫面功能</strong>，左邊開 iBrain 學習，右邊開 AI 問答，截圖後點「複製圖片」直接貼到右邊 AI，不需要切換視窗！</span>
                   </div>
-                  <div className="flex flex-wrap gap-2 justify-center">
-                    {/* 生成測驗 Prompt 按鈕：複製測驗生成 Prompt，貼到外部 AI 生成題目 JSON */}
+                  {/* Prompt 模式切換按鈕 */}
+                  <div className="flex gap-2 w-full">
                     <button
-                      className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium bg-emerald-500 hover:bg-emerald-600 text-white transition-colors"
-                      onClick={async () => {
-                        const quizPrompt = `請辨識圖片中的選擇題，只處理題目和四個選項都完整的題目，忽略不完整的題目。請回傳 JSON 陣列格式（不要有其他說明文字）：\n[{"q":"題目文字","opts":["A. 選項一","B. 選項二","C. 選項三","D. 選項四"],"ans":"A","explain":"解析說明"}]\n注意：ans 只填選項字母（A/B/C/D），explain 請給出詳細解析。`;
-                        try {
-                          await navigator.clipboard.writeText(quizPrompt);
-                          toast.success('測驗 Prompt 已複製！貼到 AI 後，再貼上截圖圖片 📝', { duration: 3000 });
-                        } catch {
-                          toast.error('複製失敗，請手動複製');
-                        }
+                      className={`flex-1 flex items-center justify-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium transition-colors border ${
+                        !isQuizPromptMode
+                          ? 'bg-violet-500 text-white border-violet-500'
+                          : 'bg-card text-muted-foreground border-border hover:border-violet-400 hover:text-violet-600'
+                      }`}
+                      onClick={() => setIsQuizPromptMode(false)}
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                      📖 解析模式
+                    </button>
+                    <button
+                      className={`flex-1 flex items-center justify-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium transition-colors border ${
+                        isQuizPromptMode
+                          ? 'bg-emerald-500 text-white border-emerald-500'
+                          : 'bg-card text-muted-foreground border-border hover:border-emerald-400 hover:text-emerald-600'
+                      }`}
+                      onClick={() => {
+                        setIsQuizPromptMode(true);
+                        toast.success('已切換為測驗模式！點任一 AI 按鈕，AI 會回傳可存入題庫的 JSON 📝', { duration: 3000 });
                       }}
                     >
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
-                      📝 生成測驗 Prompt（存入我的題庫）
+                      📝 測驗模式（存題庫）
                     </button>
+                  </div>
+                  {/* 目前模式說明 */}
+                  <div className={`w-full rounded-lg px-3 py-2 text-xs flex items-start gap-1.5 ${
+                    isQuizPromptMode
+                      ? 'bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 text-violet-700 dark:text-violet-300'
+                  }`}>
+                    <span className="text-base leading-none mt-0.5">{isQuizPromptMode ? '📝' : '📖'}</span>
+                    <span>
+                      {isQuizPromptMode
+                        ? <><strong>測驗模式：</strong>點下方任一 AI 按鈕，AI 會辨識截圖中的選擇題並回傳 JSON，複製後存入「我的題庫」即可練習！</>  
+                        : <><strong>解析模式：</strong>點下方任一 AI 按鈕，AI 會辨識截圖文字並給出詳細解析。</>}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2 justify-center">
                     {/* 複製圖片按鈕：直接複製截圖到剪貼簿，貼到已開啟的 AI 視窗繼續問 */}
                     <button
                       className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium bg-blue-500 hover:bg-blue-600 text-white transition-colors"
@@ -4422,7 +4448,9 @@ ${base}`;
                     onClick={async () => {
                       if (isOcrScreenshot && ocrScreenshotDataUrl) {
                         // 截圖模式：先同步開啟視窗（iOS Safari 要求在同步事件中執行），再 async 複製圖片
-                        const ocrPrompt = '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）';
+                        const ocrPrompt = isQuizPromptMode
+                          ? `請辨識圖片中的選擇題，只處理題目和四個選項都完整的題目，忽略不完整的題目。請回傳 JSON 陣列格式（不要有其他說明文字）：\n[{"q":"題目文字","opts":["A. 選項一","B. 選項二","C. 選項三","D. 選項四"],"ans":"A","explain":"解析說明"}]\n注意：ans 只填選項字母（A/B/C/D），explain 請給出詳細解析。`
+                          : '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）';
                         // 先同步開視窗（iOS Safari 不攔截）
                         const newWin = window.open(ai.url(ocrPrompt), '_blank');
                         // 再 async 複製截圖到剪貼簿
@@ -4430,7 +4458,7 @@ ${base}`;
                           const res = await fetch(ocrScreenshotDataUrl);
                           const blob = await res.blob();
                           await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-                          toast.success(`截圖已複製！在 ${ai.label} 貼上圖片後送出！`, { duration: 2500 });
+                          toast.success(isQuizPromptMode ? `截圖已複製！在 ${ai.label} 貼上圖片，AI 回傳 JSON 後複製存入題庫 📝` : `截圖已複製！在 ${ai.label} 貼上圖片後送出！`, { duration: 3000 });
                         } catch {
                           toast.warning(`開啟 ${ai.label}，請手動貼上截圖圖片`, { duration: 2500 });
                         }
@@ -4465,7 +4493,7 @@ ${base}`;
                   </button>
                 ))}
               </div>
-              <p className="text-[10px] text-muted-foreground mt-2">{isOcrScreenshot ? <>📸 點任一 AI 按鈕，圖片自動複製到剪貼簿並開啟 AI；<strong>彈出 AI 對話框後，再將圖片貼上即可</strong>！</> : <>ℹ️ 文字已複製到剪貼簿，在 AI 話框直接貼上（Ctrl+V / 長按貼上）即可。</>}</p>
+              <p className="text-[10px] text-muted-foreground mt-2">{isOcrScreenshot ? (isQuizPromptMode ? <>📝 <strong>測驗模式</strong>：點 AI 按鈕後，在 AI 貼上圖片，AI 回傳 JSON 後複製，再到「我的題庫」Tab 貼入儲存！</> : <>📸 點任一 AI 按鈕，圖片自動複製到剪貼簿並開啟 AI；<strong>彈出 AI 對話框後，再將圖片貼上即可</strong>！</>) : <>ℹ️ 文字已複製到剪貼簿，在 AI 話框直接貼上（Ctrl+V / 長按貼上）即可。</>}</p>
             </div>
           </div>
         </div>
