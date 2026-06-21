@@ -208,6 +208,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [isOcrScreenshot, setIsOcrScreenshot] = useState(false); // 截圖模式（圖片已複製到剪貼簿）
   const [ocrScreenshotDataUrl, setOcrScreenshotDataUrl] = useState<string>(''); // 截圖 dataUrl
   const [isQuizPromptMode, setIsQuizPromptMode] = useState<false | 'choice' | 'essay'>(false); // false=解析模式, 'choice'=選擇題測驗, 'essay'=申論題文字辨識
+  const [analyzePromptDetail, setAnalyzePromptDetail] = useState<'brief' | 'detail'>('detail'); // 解析模式：精簡 or 詳細
   const [showEssayPromptPanel, setShowEssayPromptPanel] = useState(false); // 申論題：顯示 Prompt 複製面板
   const [importToken, setImportToken] = useState<string | null>(null); // 一次性匯入驗證碼
   const generateImportTokenMutation = trpc.questionBanks.generateImportToken.useMutation({
