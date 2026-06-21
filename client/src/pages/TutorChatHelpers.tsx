@@ -3520,6 +3520,38 @@ export function PasteNoteTabPanel({
 
 
 
+            {/* 複製比較 Prompt 按鈕：固定顯示在頂部，不管有沒有分析結果都顯示 */}
+            <div className="rounded-xl border border-orange-200 dark:border-orange-800 bg-orange-50/50 dark:bg-orange-950/20 p-3 space-y-2">
+              <div className="flex items-center gap-1.5">
+                <span className="text-sm">💡</span>
+                <span className="text-xs font-medium text-orange-700 dark:text-orange-300">省 Token 方案：複製比較 Prompt，貼到另一家 AI 分析</span>
+              </div>
+              <p className="text-[10px] text-orange-600 dark:text-orange-400">將各家 AI 的回答整理成 Prompt，用分割畫面貼到右邊另一家 AI（如 Gemini）比較，完全不消耗自家 Token！</p>
+              <button
+                className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium bg-orange-500 hover:bg-orange-600 text-white transition-colors w-full justify-center"
+                onClick={async () => {
+                  const cardsWithContent = pasteNoteCards.filter(c => c.content.trim());
+                  const aiAnswers = cardsWithContent.map(c => {
+                    const aiLabel = EXTERNAL_AIS.find(a => a.key === c.aiKey)?.label ?? (c.aiKey === 'other' ? '其他 AI' : c.aiKey);
+                    const parts = [`【${aiLabel} 的回答】`, c.content.trim()];
+                    if (c.content2?.trim()) parts.push(`\n【${aiLabel} 第二次回答】`, c.content2.trim());
+                    return parts.join('\n');
+                  }).join('\n\n---\n\n');
+                  const questionPart = questionText?.trim() ? `【題目】\n${questionText.trim()}\n\n` : '';
+                  const prompt = `${questionPart}以下是不同 AI 對同一題目的回答，請比較各家回答的正確性，指出哪個答案正確、哪個有誤，並說明理由：\n\n${aiAnswers}\n\n請給出：1. 哪個 AI 的答案最正確 2. 各家回答的差異與錯誤之處`;
+                  try {
+                    await navigator.clipboard.writeText(prompt);
+                    toast.success('比較 Prompt 已複製！貼到另一家 AI 即可分析 📋', { duration: 2500 });
+                  } catch {
+                    toast.error('複製失敗，請稍後再試');
+                  }
+                }}
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" /></svg>
+                複製比較 Prompt（貼到另一家 AI）
+              </button>
+            </div>
+
             {compareLoading && (
               <div className="flex items-center gap-2 py-6 justify-center text-muted-foreground">
                 <Loader2 className="w-4 h-4 animate-spin text-purple-500" />
@@ -3532,41 +3564,8 @@ export function PasteNoteTabPanel({
               </div>
             )}
             {!compareResult && !compareLoading && (
-              <div className="space-y-3">
-                {/* 複製比較 Prompt 按鈕：貼到另一家 AI 分析，不消耗自家 token */}
-                <div className="rounded-xl border border-orange-200 dark:border-orange-800 bg-orange-50/50 dark:bg-orange-950/20 p-3 space-y-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-sm">💡</span>
-                    <span className="text-xs font-medium text-orange-700 dark:text-orange-300">省 Token 方案：複製比較 Prompt，貼到另一家 AI 分析</span>
-                  </div>
-                  <p className="text-[10px] text-orange-600 dark:text-orange-400">將各家 AI 的回答整理成 Prompt，用分割畫面貼到右邊另一家 AI（如 Gemini）比較，完全不消耗自家 Token！</p>
-                  <button
-                    className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium bg-orange-500 hover:bg-orange-600 text-white transition-colors w-full justify-center"
-                    onClick={async () => {
-                      const cardsWithContent = pasteNoteCards.filter(c => c.content.trim());
-                      const aiAnswers = cardsWithContent.map(c => {
-                        const aiLabel = EXTERNAL_AIS.find(a => a.key === c.aiKey)?.label ?? (c.aiKey === 'other' ? '其他 AI' : c.aiKey);
-                        const parts = [`【${aiLabel} 的回答】`, c.content.trim()];
-                        if (c.content2?.trim()) parts.push(`\n【${aiLabel} 第二次回答】`, c.content2.trim());
-                        return parts.join('\n');
-                      }).join('\n\n---\n\n');
-                      const questionPart = questionText?.trim() ? `【題目】\n${questionText.trim()}\n\n` : '';
-                      const prompt = `${questionPart}以下是不同 AI 對同一題目的回答，請比較各家回答的正確性，指出哪個答案正確、哪個有誤，並說明理由：\n\n${aiAnswers}\n\n請給出：1. 哪個 AI 的答案最正確 2. 各家回答的差異與錯誤之處`;
-                      try {
-                        await navigator.clipboard.writeText(prompt);
-                        toast.success('比較 Prompt 已複製！貼到另一家 AI 即可分析 📋', { duration: 2500 });
-                      } catch {
-                        toast.error('複製失敗，請稍後再試');
-                      }
-                    }}
-                  >
-                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" /></svg>
-                    複製比較 Prompt（貼到另一家 AI）
-                  </button>
-                </div>
-                <div className="text-center py-3 text-muted-foreground">
-                  <p className="text-[10px] opacity-60">或點「開始分析」使用自家 AI 比較（消耗 Token）</p>
-                </div>
+              <div className="text-center py-3 text-muted-foreground">
+                <p className="text-[10px] opacity-60">或點「開始分析」使用自家 AI 比較（消耗 Token）</p>
               </div>
             )}
           </div>
