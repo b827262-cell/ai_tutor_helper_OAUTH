@@ -15170,6 +15170,19 @@ ${contentSummary}`;
           throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '刪除題目失敗' });
         }
       }),
+
+    /** 批次刪除多題題目 */
+    deleteQuestions: protectedProcedure
+      .input(z.object({ questionIds: z.array(z.number()), bankId: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          const deleted = await db.deleteBankQuestions(input.questionIds, ctx.user.id, input.bankId);
+          return { deleted };
+        } catch (error) {
+          console.error('[questionBanks.deleteQuestions] 錯誤:', error);
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '批次刪除失敗' });
+        }
+      }),
   }),
 
 });

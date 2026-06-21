@@ -402,9 +402,9 @@ function AppendQuestionsModal({
               </div>
               <div>
                 <label className="text-sm font-medium text-foreground mb-1.5 block">題目 <span className="text-red-500">*</span></label>
-                <div className="text-xs text-muted-foreground mb-1.5">💡 截圖題目區善 AI 解析模式，AI 回傳文字後複製貼入此處</div>
+                <div className="text-xs text-muted-foreground mb-1.5">💡 截圖題目區選「📝 申論題（辨識文字）」模式，AI 回傳文字後複製貼入此處（可繼續編輯）</div>
                 <textarea
-                  className="w-full h-44 bg-muted border border-border rounded-xl p-3 text-sm resize-y focus:outline-none focus:ring-2 focus:ring-primary/40"
+                  className="w-full h-32 bg-muted border border-border rounded-xl p-3 text-sm resize-y focus:outline-none focus:ring-2 focus:ring-primary/40"
                   placeholder="貼入 AI 辨識的題目文字（支援 HTML 格式）"
                   value={essayQ}
                   onChange={e => setEssayQ(e.target.value)}
@@ -412,9 +412,9 @@ function AppendQuestionsModal({
               </div>
               <div>
                 <label className="text-sm font-medium text-foreground mb-1.5 block">參考解答</label>
-                <div className="text-xs text-muted-foreground mb-1.5">💡 截圖解答區善 AI 解析模式，AI 回傳文字後複製貼入此處</div>
+                <div className="text-xs text-muted-foreground mb-1.5">💡 截圖解答區選「📝 申論題（辨識文字）」模式，AI 回傳文字後複製貼入此處（可繼續編輯）</div>
                 <textarea
-                  className="w-full h-44 bg-muted border border-border rounded-xl p-3 text-sm resize-y focus:outline-none focus:ring-2 focus:ring-primary/40"
+                  className="w-full h-32 bg-muted border border-border rounded-xl p-3 text-sm resize-y focus:outline-none focus:ring-2 focus:ring-primary/40"
                   placeholder="貼入 AI 辨識的解答文字（支援 HTML 格式）"
                   value={essayA}
                   onChange={e => setEssayA(e.target.value)}
@@ -681,11 +681,32 @@ function BankCard({
   onAppend: () => void;
   onDelete: () => void;
 }) {
+  const utils = trpc.useUtils();
   const { data: qData } = trpc.questionBanks.getQuestions.useQuery(
     { bankId: bank.id },
     { enabled: expanded }
   );
   const questions: BankQuestion[] = (qData?.data as any[]) || [];
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const deleteOneMutation = trpc.questionBanks.deleteQuestion.useMutation({
+    onSuccess: () => {
+      utils.questionBanks.getQuestions.invalidate({ bankId: bank.id });
+      utils.questionBanks.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const deleteManyMutation = trpc.questionBanks.deleteQuestions.useMutation({
+    onSuccess: (res) => {
+      toast.success(`已刪除 ${res.deleted} 題`);
+      setSelected(new Set());
+      utils.questionBanks.getQuestions.invalidate({ bankId: bank.id });
+      utils.questionBanks.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const allSelected = questions.length > 0 && selected.size === questions.length;
+  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(questions.map(q => q.id)));
+  const toggleOne = (id: number) => setSelected(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s; });
 
   return (
     <div className="bg-card border border-border rounded-xl overflow-hidden">
@@ -738,14 +759,63 @@ function BankCard({
           {questions.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-4">尚無題目，點「+ 加入題目」開始累積</p>
           ) : (
-            <div className="space-y-2 max-h-64 overflow-y-auto">
-              {questions.map(q => (
-                <div key={q.id} className="text-sm">
-                  <span className="text-muted-foreground font-mono text-xs mr-2">#{q.seqNo}</span>
-                  <HtmlContent html={q.questionText} className="inline text-foreground" />
-                </div>
-              ))}
-            </div>
+            <>
+              {/* 批次工具列 */}
+              <div className="flex items-center gap-2 mb-2">
+                <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={toggleAll}
+                    className="w-3.5 h-3.5 rounded"
+                  />
+                  全選
+                </label>
+                {selected.size > 0 && (
+                  <button
+                    className="text-xs px-2.5 py-1 rounded-lg bg-red-500 text-white hover:bg-red-600 transition-colors disabled:opacity-50"
+                    disabled={deleteManyMutation.isPending}
+                    onClick={() => {
+                      if (confirm(`確定刪除選中的 ${selected.size} 題？`)) {
+                        deleteManyMutation.mutate({ questionIds: Array.from(selected), bankId: bank.id });
+                      }
+                    }}
+                  >
+                    {deleteManyMutation.isPending ? '刪除中...' : `刪除選中 ${selected.size} 題`}
+                  </button>
+                )}
+                <span className="text-xs text-muted-foreground ml-auto">共 {questions.length} 題</span>
+              </div>
+              {/* 題目列表 */}
+              <div className="space-y-1.5 max-h-64 overflow-y-auto">
+                {questions.map(q => (
+                  <div key={q.id} className="flex items-start gap-2 text-sm group rounded-lg px-2 py-1.5 hover:bg-muted/60">
+                    <input
+                      type="checkbox"
+                      checked={selected.has(q.id)}
+                      onChange={() => toggleOne(q.id)}
+                      className="w-3.5 h-3.5 mt-0.5 rounded shrink-0 cursor-pointer"
+                    />
+                    <span className="text-muted-foreground font-mono text-xs shrink-0 mt-0.5">#{q.seqNo}</span>
+                    <div className="flex-1 min-w-0">
+                      <HtmlContent html={q.questionText} className="text-foreground text-xs line-clamp-2" />
+                    </div>
+                    <button
+                      className="shrink-0 opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-red-500 transition-all p-0.5 text-xs"
+                      title="刪除此題"
+                      disabled={deleteOneMutation.isPending}
+                      onClick={() => {
+                        if (confirm(`確定刪除第 #${q.seqNo} 題？`)) {
+                          deleteOneMutation.mutate({ questionId: q.id });
+                        }
+                      }}
+                    >
+                      🗑
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </>
           )}
         </div>
       )}

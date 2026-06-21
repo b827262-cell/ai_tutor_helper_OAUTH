@@ -9920,17 +9920,54 @@ export async function appendQuestionsToBank(data: {
 export async function deleteBankQuestion(questionId: number, userId: number): Promise<boolean> {
   const db = await getDb();
   if (!db) return false;
+  // 先取得 bankId
+  const [target] = await db.select({ bankId: bankQuestions.bankId })
+    .from(bankQuestions)
+    .where(and(eq(bankQuestions.id, questionId), eq(bankQuestions.userId, userId)));
+  if (!target) return false;
+  const { bankId } = target;
   const [result] = await db.delete(bankQuestions)
     .where(and(eq(bankQuestions.id, questionId), eq(bankQuestions.userId, userId)));
   if ((result as any).affectedRows > 0) {
-    // 重新計算並更新題庫題數（取 bankId 後更新）
-    // 先取回被刪題目的 bankId（已刪，需從 bankQuestions 重新 count）
-    // 簡化：直接 count 剩餘題目
-    const remaining = await db.select({ seqNo: bankQuestions.seqNo }).from(bankQuestions)
-      .where(eq(bankQuestions.userId, userId));
+    // 重新編號 seqNo
+    const remaining = await db.select({ id: bankQuestions.id })
+      .from(bankQuestions)
+      .where(and(eq(bankQuestions.bankId, bankId), eq(bankQuestions.userId, userId)))
+      .orderBy(bankQuestions.seqNo);
+    for (let i = 0; i < remaining.length; i++) {
+      await db.update(bankQuestions).set({ seqNo: i + 1 }).where(eq(bankQuestions.id, remaining[i].id));
+    }
+    // 更新 questionCount
+    await db.update(questionBanks).set({ questionCount: remaining.length })
+      .where(and(eq(questionBanks.id, bankId), eq(questionBanks.userId, userId)));
     return true;
   }
   return false;
+}
+
+/** 批次刪除多題題目 */
+export async function deleteBankQuestions(questionIds: number[], userId: number, bankId: number): Promise<number> {
+  const db = await getDb();
+  if (!db || questionIds.length === 0) return 0;
+  let deleted = 0;
+  for (const qid of questionIds) {
+    const [r] = await db.delete(bankQuestions)
+      .where(and(eq(bankQuestions.id, qid), eq(bankQuestions.userId, userId), eq(bankQuestions.bankId, bankId)));
+    if ((r as any).affectedRows > 0) deleted++;
+  }
+  if (deleted > 0) {
+    // 重新編號 seqNo
+    const remaining = await db.select({ id: bankQuestions.id })
+      .from(bankQuestions)
+      .where(and(eq(bankQuestions.bankId, bankId), eq(bankQuestions.userId, userId)))
+      .orderBy(bankQuestions.seqNo);
+    for (let i = 0; i < remaining.length; i++) {
+      await db.update(bankQuestions).set({ seqNo: i + 1 }).where(eq(bankQuestions.id, remaining[i].id));
+    }
+    await db.update(questionBanks).set({ questionCount: remaining.length })
+      .where(and(eq(questionBanks.id, bankId), eq(questionBanks.userId, userId)));
+  }
+  return deleted;
 }
 
 // ─── Import Token helpers（一次性驗證碼） ────────────────────────────────────
