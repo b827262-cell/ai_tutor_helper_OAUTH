@@ -3392,6 +3392,12 @@ export function PasteNoteTabPanel({
                     if (activeCardId === card.id) {
                       setActiveCardId(remaining.length > 0 ? remaining[remaining.length - 1].id : null);
                     }
+                    // 若不同 AI 來源少於 2 個，清空比較結果並退出比較分析模式
+                    const distinctSources = new Set(remaining.filter(c => c.content.trim()).map(c => c.aiKey)).size;
+                    if (distinctSources < 2) {
+                      setShowCompare(false);
+                      setCompareResult('');
+                    }
                   }}
                   title="刪除此卡片"
                 ><X className="w-3 h-3" /></button>
