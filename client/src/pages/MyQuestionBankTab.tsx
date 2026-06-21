@@ -890,7 +890,7 @@ function CreateBankModal({
   onSuccess: (bank: QuestionBank) => void;
 }) {
   const utils = trpc.useUtils();
-  const [step, setStep] = useState<'type' | 'form'>('type');
+  const [step, setStep] = useState<'type' | 'form'>('form');
   const [questionType, setQuestionType] = useState<'choice' | 'essay'>('choice');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -904,51 +904,14 @@ function CreateBankModal({
     onError: (e) => toast.error(e.message),
   });
 
-  if (step === 'type') {
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-        <div className="bg-background border border-border rounded-2xl shadow-xl w-full max-w-md">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-border">
-            <h3 className="font-semibold text-foreground">新增題庫</h3>
-            <button onClick={onClose} className="text-muted-foreground hover:text-foreground text-xl leading-none">×</button>
-          </div>
-          <div className="p-5">
-            <p className="text-sm text-muted-foreground mb-4">請選擇題庫類型：</p>
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                className="p-5 rounded-xl border-2 border-primary bg-primary/5 text-left hover:bg-primary/10 transition-colors"
-                onClick={() => { setQuestionType('choice'); setStep('form'); }}
-              >
-                <div className="text-2xl mb-2">☑️</div>
-                <div className="font-semibold text-foreground">選擇題</div>
-                <div className="text-xs text-muted-foreground mt-1">貼入 AI JSON，互動測驗</div>
-              </button>
-              <button
-                className="p-5 rounded-xl border-2 border-purple-400 bg-purple-50 dark:bg-purple-950/30 text-left hover:bg-purple-100 dark:hover:bg-purple-950/50 transition-colors"
-                onClick={() => { setQuestionType('essay'); setStep('form'); }}
-              >
-                <div className="text-2xl mb-2">📝</div>
-                <div className="font-semibold text-foreground">申論題</div>
-                <div className="text-xs text-muted-foreground mt-1">貼入題目與解答，複習用</div>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  // 類型選擇步驟暫時移除，直接建立選擇題題庫
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div className="bg-background border border-border rounded-2xl shadow-xl w-full max-w-md">
         <div className="flex items-center justify-between px-5 py-4 border-b border-border">
           <div>
-            <h3 className="font-semibold text-foreground">
-              {questionType === 'choice' ? '☑️ 選擇題題庫' : '📝 申論題題庫'}
-            </h3>
-            <button className="text-xs text-primary hover:underline mt-0.5" onClick={() => setStep('type')}>
-              ← 重新選擇類型
-            </button>
+            <h3 className="font-semibold text-foreground">☑️ 新增選擇題題庫</h3>
           </div>
           <button onClick={onClose} className="text-muted-foreground hover:text-foreground text-xl leading-none">×</button>
         </div>

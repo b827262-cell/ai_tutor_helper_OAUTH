@@ -1932,8 +1932,8 @@ ${base}`;
               <span>擷取本頁文字</span>
             </button>
 
-            {/* 截圖辨識文字按鈕 */}
-            <div className="relative flex-shrink-0">
+            {/* 截圖辨識文字按鈕（暫時關閉） */}
+            <div className="relative flex-shrink-0" style={{ display: 'none' }}>
               <button
                 ref={ocrChoiceBtnRef}
                 className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors ${
@@ -4336,23 +4336,9 @@ ${base}`;
                       }}
                     >
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
-                      ☑️ 選擇題（存題庫）
+                      ☑️ 選擇題（自創題庫）
                     </button>
-                    <button
-                      className={`flex-1 flex items-center justify-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium transition-colors border ${
-                        isQuizPromptMode === 'essay'
-                          ? 'bg-orange-500 text-white border-orange-500'
-                          : 'bg-card text-muted-foreground border-border hover:border-orange-400 hover:text-orange-600'
-                      }`}
-                      onClick={() => {
-                        setIsQuizPromptMode('essay');
-                        setShowEssayPromptPanel(true);
-                        setImportToken(null);
-                      }}
-                    >
-                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
-                      📝 申論題（複製 Prompt）
-                    </button>
+                    {/* 申論題按鈕暫時移除 */}
                   </div>
                   {/* 目前模式說明 + Prompt 複製 */}
                   {(() => {
