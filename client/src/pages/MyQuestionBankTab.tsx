@@ -170,15 +170,16 @@ function QuizPlayer({ questions, onClose, shuffleOptions }: { questions: QuizQue
         const correctNewIdx = correctOptText ? shuffledOpts.findIndex(o => o === correctOptText) : -1;
         const correctNewLabel = correctNewIdx !== -1 ? String.fromCharCode(65 + correctNewIdx) : q.ans;
         return (
-        <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl p-4 text-sm">
-          <div className="font-medium text-amber-700 dark:text-amber-300 mb-1">
-            {isCorrect(selected!) ? "✅ 答對了！" : `❌ 答錯了，正確答案是 ${correctNewLabel}`}
+          <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl p-4 text-sm">
+            <div className="font-medium text-amber-700 dark:text-amber-300 mb-1">
+              {isCorrect(selected!) ? "✅ 答對了！" : `❌ 答錯了，正確答案是 ${correctNewLabel}`}
+            </div>
+            {q.explain && (
+              <p className="text-amber-600 dark:text-amber-400 leading-relaxed whitespace-pre-wrap">{q.explain}</p>
+            )}
           </div>
-          {q.explain && (
-            <p className="text-amber-600 dark:text-amber-400 leading-relaxed whitespace-pre-wrap">{q.explain}</p>
-          )}
-        </div>
-      )}
+        );
+      })()}
 
       {/* 下一題按鈕 */}
       {showResult && (
