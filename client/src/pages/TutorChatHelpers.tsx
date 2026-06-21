@@ -3567,19 +3567,22 @@ export function PasteNoteTabPanel({
               <button
                 title="自動擷取標題"
                 onClick={() => {
-                  // 從第一次回答或第二次回答中擷取標題
-                  const text = activeCard.firstAnswer || activeCard.secondAnswer || '';
+                  // 從回答內容中擷取標題
+                  const text = activeCard.content || '';
                   if (!text.trim()) return;
-                  // 嘗試找《辨識文字》：後面的文字
-                  const ocrMatch = text.match(/《辨識文字》[：:][\s\n]*([^\n《]+)/);
                   let title = '';
-                  if (ocrMatch && ocrMatch[1]) {
-                    title = ocrMatch[1].trim().slice(0, 10);
-                  } else {
-                    // 直接取第一行非空文字前10字
-                    const firstLine = text.split('\n').map((l: string) => l.trim()).find((l: string) => l.length > 0) || '';
-                    title = firstLine.slice(0, 10);
-                  }
+                  // 將文字分行，排除空行、《辨識文字》標記行、純標點符號行
+                  const lines = text.split('\n').map((l: string) => l.trim()).filter((l: string) => {
+                    if (!l) return false;
+                    if (/[《》「」<>]辨識文字/.test(l)) return false;
+                    if (/\*{0,2}[《「<]辨識文字/.test(l)) return false;
+                    if (/^[-=*_]{3,}$/.test(l)) return false;
+                    return true;
+                  });
+                  const firstLine = lines[0] || '';
+                  // 移除 markdown 符號（**、#、>等）再取前 12 字
+                  const cleaned = firstLine.replace(/^[#*>\s]+/, '').replace(/\*\*/g, '').trim();
+                  title = cleaned.slice(0, 12);
                   if (title) {
                     setPasteNoteCards(prev => prev.map(c => c.id === activeCard.id ? { ...c, title, saved: false } : c));
                   }
