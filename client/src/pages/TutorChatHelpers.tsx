@@ -3073,9 +3073,24 @@ export function PasteNoteTabPanel({
   // localStorage key（依書本區分）
   const COMPARE_KEY = `ibrain_compare_${bookId}`;
 
+  // 多 AI 評論卡片型別
+  type CompareReviewCard = { id: string; aiKey: string; content: string; };
   // 比較分析相關 state（持久化到 localStorage）
   const [compareResult, setCompareResultRaw] = useState<string | null>(() => {
     try { const s = localStorage.getItem(COMPARE_KEY); if (s) return JSON.parse(s).compareResult ?? null; } catch {} return null;
+  });
+  // 多 AI 評論卡片（持久化到 localStorage）
+  const [reviewCards, setReviewCardsRaw] = useState<CompareReviewCard[]>(() => {
+    try {
+      const s = localStorage.getItem(COMPARE_KEY);
+      if (s) {
+        const parsed = JSON.parse(s);
+        // 向下相容：若有舊的 compareResult，轉成第一張卡片
+        if (parsed.reviewCards) return parsed.reviewCards;
+        if (parsed.compareResult) return [{ id: 'legacy', aiKey: 'other', content: parsed.compareResult }];
+      }
+    } catch {}
+    return [];
   });
   const [showCompare, setShowCompareRaw] = useState<boolean>(() => {
     try { const s = localStorage.getItem(COMPARE_KEY); if (s) return JSON.parse(s).showCompare ?? false; } catch {} return false;
@@ -3100,6 +3115,13 @@ export function PasteNoteTabPanel({
   }, [COMPARE_KEY]);
 
   const setCompareResult = (v: string | null) => { setCompareResultRaw(v); saveCompareState({ compareResult: v }); };
+  const setReviewCards = (v: CompareReviewCard[] | ((prev: CompareReviewCard[]) => CompareReviewCard[])) => {
+    setReviewCardsRaw(prev => {
+      const next = typeof v === 'function' ? v(prev) : v;
+      saveCompareState({ reviewCards: next });
+      return next;
+    });
+  };
   const setShowCompare = (v: boolean) => { setShowCompareRaw(v); saveCompareState({ showCompare: v }); };
   const setStandardAnswer = (v: string) => { setStandardAnswerRaw(v); saveCompareState({ standardAnswer: v }); };
   const setSelectedChoice = (v: string | ((p: string) => string)) => {
@@ -3273,7 +3295,8 @@ export function PasteNoteTabPanel({
 
   // 儲存比較分析結果到智能筆記（含各 AI 個別回答）
   const handleSaveCompareResult = async () => {
-    if (!compareResult || !bookId) return;
+    const reviewCardsWithContent = reviewCards.filter(c => c.content.trim());
+    if (reviewCardsWithContent.length === 0 || !bookId) return;
     setCompareSaving(true);
     const dateStr = new Date().toLocaleDateString('zh-TW');
     const groupId = getOrCreateGroupId();
@@ -3321,24 +3344,31 @@ export function PasteNoteTabPanel({
         }
       }
 
-      // 再儲存比較分析結果（同一 groupId，folderName: 比較分析）
-      const compareTitle = `比較分析：${dateStr}`;
-      await new Promise<void>((resolve, reject) => {
-        pasteNoteMutation.mutate({
-          bookId: parseInt(String(bookId)),
-          chapterId: selectedChapterId,
-          title: compareTitle,
-          content: compareResult,
-          aiSource: null,
-          folderName: '比較分析',
-          pdfPage: currentPage,
-          groupId,
-          groupName,
-          noteType: 'compare',
-          questionText: questionText || undefined,
-          compareResult: compareResult || undefined,
-        }, { onSuccess: () => resolve(), onError: () => reject() });
-      });
+      // 儲存各張評論卡片（支援多個 AI 評論）
+      for (let i = 0; i < reviewCardsWithContent.length; i++) {
+        const rc = reviewCardsWithContent[i];
+        const rcAiLabel = EXTERNAL_AIS.find(a => a.key === rc.aiKey)?.label ?? (rc.aiKey === 'other' ? '其他 AI' : rc.aiKey);
+        const compareTitle = reviewCardsWithContent.length === 1
+          ? `比較分析：${dateStr}`
+          : `比較分析（${rcAiLabel}）：${dateStr}`;
+        const rc_content = rc.content.trim();
+        await new Promise<void>((resolve, reject) => {
+          pasteNoteMutation.mutate({
+            bookId: parseInt(String(bookId)),
+            chapterId: selectedChapterId,
+            title: compareTitle,
+            content: rc_content,
+            aiSource: rc.aiKey === 'other' ? null : rc.aiKey as any,
+            folderName: '比較分析',
+            pdfPage: currentPage,
+            groupId,
+            groupName,
+            noteType: 'compare',
+            questionText: questionText || undefined,
+            compareResult: rc_content,
+          }, { onSuccess: () => resolve(), onError: () => reject() });
+        });
+      }
 
       setCompareSaving(false);
       setCompareSaved(true);
@@ -3509,44 +3539,119 @@ export function PasteNoteTabPanel({
 
             {/* AI 評論貼回區 + 儲存筆記 */}
             <div className="rounded-xl border border-purple-200 dark:border-purple-800 bg-purple-50/50 dark:bg-purple-950/20 p-3 space-y-2">
+              {/* 標題列 */}
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
                   <span className="text-sm">📝</span>
                   <span className="text-xs font-medium text-purple-700 dark:text-purple-300">貼回 AI 的評論結果</span>
+                  <span className="text-[10px] text-purple-500 dark:text-purple-400">(可新增多個 AI 評論)</span>
                 </div>
-                {compareResult && (
+                <div className="flex items-center gap-1.5">
+                  {/* 新增評論按鈕 */}
                   <button
-                    onClick={handleSaveCompareResult}
-                    disabled={compareSaving || compareSaved}
-                    className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg font-medium transition-colors ${
-                      compareSaved
-                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
-                        : 'border border-emerald-400 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 disabled:opacity-50'
-                    }`}
+                    onClick={() => {
+                      const newId = `rc_${Date.now()}`;
+                      setReviewCards(prev => [...prev, { id: newId, aiKey: 'other', content: '' }]);
+                      setCompareSaved(false);
+                    }}
+                    className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg font-medium border border-purple-300 text-purple-600 hover:bg-purple-100 dark:hover:bg-purple-900/30 transition-colors"
                   >
-                    {compareSaving ? <Loader2 className="w-3 h-3 animate-spin" /> : compareSaved ? <Check className="w-3 h-3" /> : <BookmarkPlus className="w-3 h-3" />}
-                    {compareSaved ? '已儲存' : '儲存筆記'}
+                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+                    新增評論
                   </button>
-                )}
+                  {/* 儲存筆記按鈕 */}
+                  {reviewCards.some(c => c.content.trim()) && (
+                    <button
+                      onClick={handleSaveCompareResult}
+                      disabled={compareSaving || compareSaved}
+                      className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg font-medium transition-colors ${
+                        compareSaved
+                          ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                          : 'border border-emerald-400 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 disabled:opacity-50'
+                      }`}
+                    >
+                      {compareSaving ? <Loader2 className="w-3 h-3 animate-spin" /> : compareSaved ? <Check className="w-3 h-3" /> : <BookmarkPlus className="w-3 h-3" />}
+                      {compareSaved ? '已儲存' : '儲存筆記'}
+                    </button>
+                  )}
+                </div>
               </div>
-              {compareResult ? (
-                <div className="relative group">
-                  <div className="w-full text-xs p-3 rounded-lg border border-border bg-background prose prose-xs dark:prose-invert max-w-none">
-                    <Streamdown>{compareResult}</Streamdown>
-                  </div>
-                  <button
-                    className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity text-[10px] px-2 py-0.5 rounded bg-muted text-muted-foreground hover:bg-accent"
-                    onClick={() => setCompareResult(null)}
-                  >清除重貼</button>
+
+              {/* 評論卡片列表 */}
+              {reviewCards.length === 0 ? (
+                <div
+                  className="w-full text-xs p-3 rounded-lg border-2 border-dashed border-purple-200 dark:border-purple-700 bg-background text-center text-muted-foreground cursor-pointer hover:border-purple-400 transition-colors"
+                  onClick={() => {
+                    setReviewCards([{ id: `rc_${Date.now()}`, aiKey: 'other', content: '' }]);
+                    setCompareSaved(false);
+                  }}
+                >
+                  💬 點擊新增第一張評論，將 AI 的評論結果貼入...
                 </div>
               ) : (
-                <textarea
-                  value={''}
-                  onChange={e => { setCompareResult(e.target.value || null); setCompareSaved(false); }}
-                  placeholder="將 AI 的評論結果貼入這裡，再點「儲存筆記」..."
-                  className="w-full text-xs p-2 rounded-lg border border-border bg-background resize-y focus:outline-none focus:ring-1 focus:ring-purple-400/50"
-                  style={{ minHeight: '200px' }}
-                />
+                <div className="space-y-2">
+                  {reviewCards.map((rc, idx) => (
+                    <div key={rc.id} className="rounded-lg border border-purple-200 dark:border-purple-700 bg-background p-2 space-y-1.5">
+                      {/* 卡片標題列：AI 來源選擇 + 刪除 */}
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10px] text-muted-foreground shrink-0">評論 AI：</span>
+                        <div className="flex flex-wrap gap-1 flex-1">
+                          {EXTERNAL_AIS.filter(a => !a.hidden && a.key !== 'google_ai').map(ai => (
+                            <button
+                              key={ai.key}
+                              onClick={() => { setReviewCards(prev => prev.map(c => c.id === rc.id ? { ...c, aiKey: ai.key } : c)); setCompareSaved(false); }}
+                              className={`flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-md font-medium transition-colors ${
+                                rc.aiKey === ai.key
+                                  ? `${ai.color} text-white`
+                                  : 'bg-muted text-muted-foreground hover:bg-muted/80'
+                              }`}
+                            >
+                              <svg className="w-2.5 h-2.5 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d={ai.icon} /></svg>
+                              {ai.label}
+                            </button>
+                          ))}
+                          <button
+                            onClick={() => { setReviewCards(prev => prev.map(c => c.id === rc.id ? { ...c, aiKey: 'other' } : c)); setCompareSaved(false); }}
+                            className={`text-[10px] px-1.5 py-0.5 rounded-md font-medium transition-colors ${
+                              rc.aiKey === 'other' ? 'bg-gray-600 text-white' : 'bg-muted text-muted-foreground hover:bg-muted/80'
+                            }`}
+                          >其他 AI</button>
+                        </div>
+                        {reviewCards.length > 1 && (
+                          <button
+                            onClick={() => { setReviewCards(prev => prev.filter(c => c.id !== rc.id)); setCompareSaved(false); }}
+                            className="shrink-0 text-[10px] text-red-400 hover:text-red-600 px-1 py-0.5 rounded hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors"
+                            title="刪除此評論"
+                          >✕</button>
+                        )}
+                      </div>
+                      {/* 評論內容 */}
+                      {rc.content ? (
+                        <div className="relative group">
+                          <div className="w-full text-xs p-2.5 rounded-lg border border-border bg-muted/30 prose prose-xs dark:prose-invert max-w-none">
+                            <Streamdown>{rc.content}</Streamdown>
+                          </div>
+                          <button
+                            className="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 transition-opacity text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground hover:bg-accent"
+                            onClick={() => { setReviewCards(prev => prev.map(c => c.id === rc.id ? { ...c, content: '' } : c)); setCompareSaved(false); }}
+                          >清除</button>
+                        </div>
+                      ) : (
+                        <textarea
+                          value={rc.content}
+                          onChange={e => {
+                            const val = e.target.value;
+                            setReviewCards(prev => prev.map(c => c.id === rc.id ? { ...c, content: val } : c));
+                            setCompareSaved(false);
+                          }}
+                          placeholder={`將 ${EXTERNAL_AIS.find(a => a.key === rc.aiKey)?.label ?? '其他 AI'} 的評論結果貼入這裡...`}
+                          className="w-full text-xs p-2 rounded-lg border border-border bg-background resize-y focus:outline-none focus:ring-1 focus:ring-purple-400/50"
+                          style={{ minHeight: idx === 0 && reviewCards.length === 1 ? '180px' : '120px' }}
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
           </div>
