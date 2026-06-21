@@ -56,7 +56,8 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   const [keyword, setKeyword] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [activeCategory, setActiveCategory] = useState<string | null>(subjectName || null);
-  const [activeFolder, setActiveFolder] = useState<string | null | undefined>(undefined);
+  // 預設選「智能書本」資料夾（書本頁面下），避免預設顯示全部 62 則
+  const [activeFolder, setActiveFolder] = useState<string | null | undefined>(bookId > 0 ? '智能書本' : undefined);
   const [showNewFolderInput, setShowNewFolderInput] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
   const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
@@ -788,7 +789,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
           <div className="flex items-center justify-between mb-1">
             <span className="text-xs text-muted-foreground font-medium">資料夾</span>
           </div>
-          <button onClick={() => { setActiveFolder(undefined); setShowVideoSavedQA(false); }} className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-xs transition-colors ${activeFolder === undefined && !showVideoSavedQA ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}><Bookmark className="w-3 h-3" />全部<span className="ml-auto">{totalCountData?.count ?? 0}</span></button>
+          {/* 「全部」按鈕已移除，不顯示全部 62 則 */}
 
           {(() => {
             // Tab key -> 資料夾名稱對應
