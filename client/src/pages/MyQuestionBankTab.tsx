@@ -617,40 +617,95 @@ function EssayReviewPlayer({
   questions: BankQuestion[];
   onClose: () => void;
 }) {
-  const [showAnswer, setShowAnswer] = useState<Record<number, boolean>>({});
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [showAnswer, setShowAnswer] = useState(false);
+
+  const q = questions[currentIndex];
+  const total = questions.length;
+
+  // 切換題目時重置展開狀態
+  const goTo = (idx: number) => {
+    setCurrentIndex(idx);
+    setShowAnswer(false);
+  };
+
+  if (!q) return null;
 
   return (
-    <div className="p-4 max-w-3xl mx-auto space-y-4">
-      <div className="text-sm text-muted-foreground">共 {questions.length} 題申論題</div>
-      {questions.map(q => (
-        <div key={q.id} className="bg-card border border-border rounded-xl overflow-hidden">
-          <div className="p-4 border-b border-border">
-            <div className="text-xs text-muted-foreground mb-2">第 {q.seqNo} 題</div>
-            <HtmlContent html={q.questionText} className="text-foreground text-sm leading-relaxed" />
-          </div>
-          <div className="p-3">
-            <button
-              className="text-sm text-primary hover:underline font-medium"
-              onClick={() => setShowAnswer(s => ({ ...s, [q.id]: !s[q.id] }))}
-            >
-              {showAnswer[q.id] ? '▲ 收起解答' : '▼ 展開解答'}
-            </button>
-            {showAnswer[q.id] && q.referenceAnswer && (
-              <div className="mt-3 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
-                <div className="text-xs font-semibold text-blue-700 dark:text-blue-300 mb-2">參考解答</div>
-                <HtmlContent html={q.referenceAnswer} className="text-blue-800 dark:text-blue-200 text-sm leading-relaxed" />
-              </div>
-            )}
-          </div>
-          <EssayQuestionAnalysis q={q} />
+    <div className="flex flex-col h-full">
+      {/* 頂部導航列 */}
+      <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-card sticky top-0 z-10">
+        <button
+          onClick={onClose}
+          className="text-sm text-muted-foreground hover:text-foreground flex items-center gap-1"
+        >
+          ← 返回題庫
+        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => goTo(currentIndex - 1)}
+            disabled={currentIndex === 0}
+            className="w-8 h-8 rounded-full border border-border flex items-center justify-center text-sm disabled:opacity-30 hover:bg-muted transition-colors"
+          >‹</button>
+          <span className="text-sm font-medium text-foreground">
+            第 <span className="text-primary font-bold">{currentIndex + 1}</span> 題
+            <span className="text-muted-foreground text-xs ml-1">/ 共 {total} 題</span>
+          </span>
+          <button
+            onClick={() => goTo(currentIndex + 1)}
+            disabled={currentIndex === total - 1}
+            className="w-8 h-8 rounded-full border border-border flex items-center justify-center text-sm disabled:opacity-30 hover:bg-muted transition-colors"
+          >›</button>
         </div>
-      ))}
-      <button
-        className="w-full py-3 rounded-xl border border-border text-foreground font-medium text-sm hover:bg-muted transition-colors"
-        onClick={onClose}
-      >
-        返回題庫
-      </button>
+        <div className="text-xs text-muted-foreground">申論題</div>
+      </div>
+
+      {/* 題目內容 */}
+      <div className="flex-1 overflow-y-auto">
+        <div className="p-4 max-w-3xl mx-auto space-y-4">
+          {/* 題目區塊 */}
+          <div className="bg-card border border-border rounded-xl overflow-hidden">
+            <div className="p-4 border-b border-border">
+              <div className="text-xs text-muted-foreground mb-3">第 {q.seqNo} 題</div>
+              <HtmlContent html={q.questionText} className="text-foreground text-sm leading-relaxed" />
+            </div>
+
+            {/* 參考解答區塊 */}
+            <div className="p-3">
+              <button
+                className="text-sm text-primary hover:underline font-medium"
+                onClick={() => setShowAnswer(s => !s)}
+              >
+                {showAnswer ? '▲ 收起解答' : '▼ 展開解答'}
+              </button>
+              {showAnswer && q.referenceAnswer && (
+                <div className="mt-3 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
+                  <div className="text-xs font-semibold text-blue-700 dark:text-blue-300 mb-2">參考解答</div>
+                  <HtmlContent html={q.referenceAnswer} className="text-blue-800 dark:text-blue-200 text-sm leading-relaxed" />
+                </div>
+              )}
+            </div>
+
+            {/* AI 解析區塊 */}
+            <EssayQuestionAnalysis q={q} />
+          </div>
+
+          {/* 底部切題按鈕 */}
+          <div className="flex items-center justify-between pt-2 pb-6">
+            <button
+              onClick={() => goTo(currentIndex - 1)}
+              disabled={currentIndex === 0}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-border text-sm font-medium disabled:opacity-30 hover:bg-muted transition-colors"
+            >‹ 上一題</button>
+            <span className="text-xs text-muted-foreground">{currentIndex + 1} / {total}</span>
+            <button
+              onClick={() => goTo(currentIndex + 1)}
+              disabled={currentIndex === total - 1}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-border text-sm font-medium disabled:opacity-30 hover:bg-muted transition-colors"
+            >下一題 ›</button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
