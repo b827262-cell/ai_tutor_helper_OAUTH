@@ -4296,21 +4296,41 @@ ${base}`;
                   <p className="text-xs text-muted-foreground text-center">
                     📸 點任一 AI 按鈕，圖片自動複製到剪貼簿並開啟 AI，貼上圖片後送出即可！
                   </p>
-                  <button
-                    className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors border border-slate-200 dark:border-slate-700"
-                    onClick={async () => {
-                      const ocrPrompt = '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）';
-                      try {
-                        await navigator.clipboard.writeText(ocrPrompt);
-                        toast.success('Prompt 已複製到剪貼簿！貼到 AI 輸入框即可', { duration: 2000 });
-                      } catch {
-                        toast.error('複製失敗，請手動複製');
-                      }
-                    }}
-                  >
-                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" /></svg>
-                    複製 Prompt 文字（Meta AI 用）
-                  </button>
+                  <div className="flex flex-wrap gap-2 justify-center">
+                    {/* 複製圖片按鈕：直接複製截圖到剪貼簿，貼到已開啟的 AI 視窗繼續問 */}
+                    <button
+                      className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium bg-blue-500 hover:bg-blue-600 text-white transition-colors"
+                      onClick={async () => {
+                        if (!ocrScreenshotDataUrl) return;
+                        try {
+                          const res = await fetch(ocrScreenshotDataUrl);
+                          const blob = await res.blob();
+                          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                          toast.success('截圖已複製！直接貼到 AI 對話框即可 📋', { duration: 2500 });
+                        } catch {
+                          toast.error('複製失敗，請改用下方 AI 按鈕開新視窗');
+                        }
+                      }}
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                      複製圖片（貼到已開啟的 AI）
+                    </button>
+                    <button
+                      className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors border border-slate-200 dark:border-slate-700"
+                      onClick={async () => {
+                        const ocrPrompt = '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）';
+                        try {
+                          await navigator.clipboard.writeText(ocrPrompt);
+                          toast.success('Prompt 已複製到剪貼簿！貼到 AI 輸入框即可', { duration: 2000 });
+                        } catch {
+                          toast.error('複製失敗，請手動複製');
+                        }
+                      }}
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" /></svg>
+                      複製 Prompt 文字（Meta AI 用）
+                    </button>
+                  </div>
                 </div>
               ) : (isFetchingPageText || isOcrLoading) ? (
                 <div className="flex items-center justify-center h-40 text-muted-foreground text-sm">
