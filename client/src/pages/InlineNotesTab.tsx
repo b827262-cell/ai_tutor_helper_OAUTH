@@ -57,7 +57,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   const [searchInput, setSearchInput] = useState("");
   const [activeCategory, setActiveCategory] = useState<string | null>(subjectName || null);
   // 預設選「智能書本」資料夾（書本頁面下），避免預設顯示全部 62 則
-  const [activeFolder, setActiveFolder] = useState<string | null | undefined>(bookId > 0 ? '智能書本' : undefined);
+  const [activeFolder, setActiveFolder] = useState<string | null | undefined>(_bookId > 0 ? '智能書本' : undefined);
   const [showNewFolderInput, setShowNewFolderInput] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
   const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
