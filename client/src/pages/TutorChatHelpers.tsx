@@ -3551,7 +3551,8 @@ export function PasteNoteTabPanel({
                   <button
                     onClick={() => {
                       const newId = `rc_${Date.now()}`;
-                      setReviewCards(prev => [...prev, { id: newId, aiKey: 'other', content: '' }]);
+                      // 新卡片插入到最前面，空白輸入框在上方
+                      setReviewCards(prev => [{ id: newId, aiKey: 'other', content: '' }, ...prev]);
                       setCompareSaved(false);
                     }}
                     className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg font-medium border border-purple-300 text-purple-600 hover:bg-purple-100 dark:hover:bg-purple-900/30 transition-colors"

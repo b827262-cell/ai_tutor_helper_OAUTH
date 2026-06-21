@@ -239,7 +239,9 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
     // 保留所有 ai_answer，同一個 AI 可以有多筆（不去重）
     return compareGroupNotes.filter((n: any) => n.noteType === 'ai_answer');
   })();
-  const compareResultNote = compareGroupNotes.find((n: any) => n.noteType === 'compare');
+  // 支援多筆 compare 評論（多 AI 評論）
+  const compareResultNotes = compareGroupNotes.filter((n: any) => n.noteType === 'compare');
+  const compareResultNote = compareResultNotes[0] ?? null; // 向下相容
   // 問老師標記：查詢筆記列表中哪些有提問/已回覆
   const noteIds = useMemo(() => notes.map((n) => n.id), [notes]);
   const { data: noteAskStatus = {} } = trpc.askTeacher.getNoteStatus.useQuery(
@@ -1230,14 +1232,27 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
             {/* 比較分析 Tab 切換（對比較分析筆記顯示） */}
             {isCompareNote && compareAiNotes.length > 0 && (
               <div className="flex gap-1 border-b border-border pb-2 flex-wrap">
-                <button onClick={() => setCompareDetailTab('compare')} className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
-                  compareDetailTab === 'compare' ? 'bg-orange-500 text-white' : 'bg-muted text-muted-foreground hover:bg-muted/80'
-                }`}>✨ 比較分析</button>
+                {/* 比較分析評論 Tab（支援多筆） */}
+                {compareResultNotes.length === 1 ? (
+                  <button onClick={() => setCompareDetailTab('compare')} className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                    compareDetailTab === 'compare' ? 'bg-orange-500 text-white' : 'bg-muted text-muted-foreground hover:bg-muted/80'
+                  }`}>✨ 比較分析</button>
+                ) : compareResultNotes.map((rn: any, ri: number) => {
+                  const src = rn.aiSource;
+                  const map: Record<string, string> = { chatgpt: 'ChatGPT', google_ai: 'Google 搜尋', gemini: 'Gemini', claude: 'Claude', perplexity: 'Perplexity', grok: 'Grok', deepseek: 'DeepSeek', kimi: 'Kimi', doubao: '豆包', meta: 'Meta AI', copilot: 'Copilot', other: '其他 AI' };
+                  const rnLabel = src ? (map[src] ?? src) : `評論 ${ri + 1}`;
+                  const tabKey = `compare_${rn.id}`;
+                  return (
+                    <button key={rn.id} onClick={() => setCompareDetailTab(tabKey)} className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                      compareDetailTab === tabKey || (ri === 0 && compareDetailTab === 'compare') ? 'bg-orange-500 text-white' : 'bg-muted text-muted-foreground hover:bg-muted/80'
+                    }`}>✨ {rnLabel}評論</button>
+                  );
+                })}
+                {/* 各 AI 回答 Tab */}
                 {compareAiNotes.map((n: any) => {
                   const src = n.aiSource;
-                  const map: Record<string, string> = { chatgpt: 'ChatGPT', google_ai: 'Google 搜尋', gemini: 'Gemini', claude: 'Claude', perplexity: 'Perplexity', grok: 'Grok', deepseek: 'DeepSeek', kimi: 'Kimi', doubao: '豆包', meta: 'Meta AI', other: '其他 AI' };
+                  const map: Record<string, string> = { chatgpt: 'ChatGPT', google_ai: 'Google 搜尋', gemini: 'Gemini', claude: 'Claude', perplexity: 'Perplexity', grok: 'Grok', deepseek: 'DeepSeek', kimi: 'Kimi', doubao: '豆包', meta: 'Meta AI', copilot: 'Copilot', other: '其他 AI' };
                   const baseLabel = map[src] ?? (src || 'AI');
-                  // 同一個 AI 有多筆時加編號
                   const sameAiNotes = compareAiNotes.filter((m: any) => m.aiSource === src);
                   const sameAiIdx = sameAiNotes.findIndex((m: any) => m.id === n.id);
                   const aiLabel = sameAiNotes.length > 1 ? `${baseLabel} ${sameAiIdx + 1}` : baseLabel;
@@ -1251,21 +1266,45 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
             )}
 
             {/* 比較分析 Tab 內容（對比較分析筆記顯示） */}
-            {isCompareNote && compareAiNotes.length > 0 && compareDetailTab !== 'compare' && (() => {
-              const tabNote = compareAiNotes.find((n: any) => String(n.id) === compareDetailTab);
-              if (!tabNote) return null;
+            {isCompareNote && compareAiNotes.length > 0 && (() => {
+              const aiMap: Record<string, string> = { chatgpt: 'ChatGPT', google_ai: 'Google 搜尋', gemini: 'Gemini', claude: 'Claude', perplexity: 'Perplexity', grok: 'Grok', deepseek: 'DeepSeek', kimi: 'Kimi', doubao: '豆包', meta: 'Meta AI', copilot: 'Copilot', other: '其他 AI' };
+              // 判斷是否顯示 AI 回答 Tab
+              const isAiTab = !compareDetailTab.startsWith('compare');
+              if (isAiTab) {
+                const tabNote = compareAiNotes.find((n: any) => String(n.id) === compareDetailTab);
+                if (!tabNote) return null;
+                return (
+                  <div className="bg-card border border-border rounded-xl p-4">
+                    <p className="text-xs font-medium text-muted-foreground mb-3 flex items-center gap-1"><BookOpen className="w-3.5 h-3.5" />{aiMap[(tabNote as any).aiSource] ?? ((tabNote as any).aiSource || 'AI')}的回答</p>
+                    <div className="prose prose-sm max-w-none dark:prose-invert text-sm leading-relaxed">
+                      <MarkdownRenderer>{(tabNote as any).content ?? ''}</MarkdownRenderer>
+                    </div>
+                  </div>
+                );
+              }
+              // 顯示 compare 評論（支援多筆）
+              let reviewNote: any = null;
+              if (compareDetailTab === 'compare') {
+                reviewNote = compareResultNotes[0] ?? null;
+              } else if (compareDetailTab.startsWith('compare_')) {
+                const rnId = compareDetailTab.replace('compare_', '');
+                reviewNote = compareResultNotes.find((n: any) => String(n.id) === rnId) ?? null;
+              }
+              if (!reviewNote) return null;
+              const rnSrc = reviewNote.aiSource;
+              const rnLabel = rnSrc ? (aiMap[rnSrc] ?? rnSrc) : '比較分析';
               return (
                 <div className="bg-card border border-border rounded-xl p-4">
-                  <p className="text-xs font-medium text-muted-foreground mb-3 flex items-center gap-1"><BookOpen className="w-3.5 h-3.5" />{(() => { const src = (tabNote as any).aiSource; const map: Record<string, string> = { chatgpt: 'ChatGPT', google_ai: 'Google 搜尋', gemini: 'Gemini', claude: 'Claude', perplexity: 'Perplexity', grok: 'Grok', deepseek: 'DeepSeek', kimi: 'Kimi', doubao: '豆包', meta: 'Meta AI', other: '其他 AI' }; return map[src] ?? (src || 'AI'); })()}的回答</p>
+                  <p className="text-xs font-medium text-muted-foreground mb-3 flex items-center gap-1"><BookOpen className="w-3.5 h-3.5" />✨ {rnLabel}的評論結果</p>
                   <div className="prose prose-sm max-w-none dark:prose-invert text-sm leading-relaxed">
-                    <MarkdownRenderer>{(tabNote as any).content ?? ''}</MarkdownRenderer>
+                    <MarkdownRenderer>{reviewNote.content ?? ''}</MarkdownRenderer>
                   </div>
                 </div>
               );
             })()}
 
             {/* AI 回覆內容（螢光筆區）－比較分析模式下只顯示 compare Tab */}
-            <div className="bg-card border border-border rounded-xl p-4" style={{ display: isCompareNote && compareAiNotes.length > 0 && compareDetailTab !== 'compare' ? 'none' : undefined }}>
+            <div className="bg-card border border-border rounded-xl p-4" style={{ display: isCompareNote && compareAiNotes.length > 0 && !compareDetailTab.startsWith('compare') ? 'none' : undefined }}>
               <div className="flex items-center justify-between cursor-pointer select-none" onClick={() => !isCompareNote && setAiContentCollapsed(v => !v)}>
                 <p className="text-xs font-medium text-muted-foreground flex items-center gap-1"><BookOpen className="w-3.5 h-3.5" />{isCompareNote ? '✨ 比較分析結果' : 'AI 回覆內容'}</p>
                 <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
