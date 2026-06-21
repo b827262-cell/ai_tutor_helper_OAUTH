@@ -3556,13 +3556,37 @@ export function PasteNoteTabPanel({
         {!showCompare && activeCard && (
           <div className="space-y-3">
             {/* 標題輸入 */}
-            <input
-              type="text"
-              value={activeCard.title}
-              onChange={e => setPasteNoteCards(prev => prev.map(c => c.id === activeCard.id ? { ...c, title: e.target.value, saved: false } : c))}
-              placeholder="筆記標題（如：第1題、重點觀念...）"
-              className="w-full text-sm px-3 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-emerald-400/50"
-            />
+            <div className="flex gap-1.5 items-center">
+              <input
+                type="text"
+                value={activeCard.title}
+                onChange={e => setPasteNoteCards(prev => prev.map(c => c.id === activeCard.id ? { ...c, title: e.target.value, saved: false } : c))}
+                placeholder="筆記標題（如：第1題、重點觀念...）"
+                className="flex-1 text-sm px-3 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-emerald-400/50"
+              />
+              <button
+                title="自動擷取標題"
+                onClick={() => {
+                  // 從第一次回答或第二次回答中擷取標題
+                  const text = activeCard.firstAnswer || activeCard.secondAnswer || '';
+                  if (!text.trim()) return;
+                  // 嘗試找《辨識文字》：後面的文字
+                  const ocrMatch = text.match(/《辨識文字》[：:][\s\n]*([^\n《]+)/);
+                  let title = '';
+                  if (ocrMatch && ocrMatch[1]) {
+                    title = ocrMatch[1].trim().slice(0, 10);
+                  } else {
+                    // 直接取第一行非空文字前10字
+                    const firstLine = text.split('\n').map((l: string) => l.trim()).find((l: string) => l.length > 0) || '';
+                    title = firstLine.slice(0, 10);
+                  }
+                  if (title) {
+                    setPasteNoteCards(prev => prev.map(c => c.id === activeCard.id ? { ...c, title, saved: false } : c));
+                  }
+                }}
+                className="shrink-0 text-[11px] px-2 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors whitespace-nowrap"
+              >✨ 自動</button>
+            </div>
 
             {/* AI 來源選擇 */}
             <div>
