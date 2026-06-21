@@ -3488,7 +3488,7 @@ export function PasteNoteTabPanel({
                 <span className="text-sm">💡</span>
                 <span className="text-xs font-medium text-orange-700 dark:text-orange-300">複製比較 Prompt，貼到另一家 AI 分析</span>
               </div>
-              <p className="text-[10px] text-orange-600 dark:text-orange-400">將各家 AI 的回答整理成 Prompt，貼到另一家 AI，讓 AI 評論 AI！</p>
+              <p className="text-[10px] text-orange-600 dark:text-orange-400">將各家 AI 的回答整理成 Prompt，貼到另一家 AI，讓 AI 評論 AI！<span className="ml-1 text-orange-500 font-medium">(最多 3 則)</span></p>
               {(() => {
                 const buildPrompt = () => {
                   const cardsWithContent = pasteNoteCards.filter(c => c.content.trim());
@@ -3554,7 +3554,7 @@ export function PasteNoteTabPanel({
                 <div className="flex items-center gap-1.5">
                   <span className="text-sm">📝</span>
                   <span className="text-xs font-medium text-purple-700 dark:text-purple-300">貼回 AI 的評論結果</span>
-                  <span className="text-[10px] text-purple-500 dark:text-purple-400">(最多 3 家 AI 評論)</span>
+                  <span className="text-[10px] text-purple-500 dark:text-purple-400">(最多 3 則評論)</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   {/* 新增評論按鈕（最多 3 張） */}
