@@ -4296,6 +4296,10 @@ ${base}`;
                   <p className="text-xs text-muted-foreground text-center">
                     📸 點任一 AI 按鈕，圖片自動複製到剪貼簿並開啟 AI，貼上圖片後送出即可！
                   </p>
+                  <div className="w-full rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 px-3 py-2 text-xs text-blue-700 dark:text-blue-300 flex items-start gap-2">
+                    <span className="text-base leading-none mt-0.5">💡</span>
+                    <span><strong>小技巧：</strong>建議使用瀏覽器的<strong>分割畫面功能</strong>，左邊開 iBrain 學習，右邊開 AI 問答，截圖後點「複製圖片」直接貼到右邊 AI，不需要切換視窗！</span>
+                  </div>
                   <div className="flex flex-wrap gap-2 justify-center">
                     {/* 複製圖片按鈕：直接複製截圖到剪貼簿，貼到已開啟的 AI 視窗繼續問 */}
                     <button
