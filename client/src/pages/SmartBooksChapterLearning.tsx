@@ -115,7 +115,14 @@ export function ChapterLearning({
   const { data: chaptersData, refetch: refetchChapters } = trpc.smartBookStudent.getChapters.useQuery({ bookId: book.id });
   const allChapters = chaptersData?.chapters || [];
   const mainChapters = allChapters.filter((ch: any) => !ch.parentChapterId);
-  const getSubTopics = (chId: number) => allChapters.filter((ch: any) => ch.parentChapterId === chId);
+  // 使用 == 寬鬆比較，避免字串/數字型別不匹配（如 "1170015" !== 1170015）
+  const getSubTopics = (chId: number) => allChapters.filter((ch: any) => ch.parentChapterId != null && Number(ch.parentChapterId) === Number(chId));
+  // DEBUG: 確認資料格式
+  if (allChapters.length > 0) {
+    const sample = allChapters.slice(0, 5);
+    console.log('[DEBUG] allChapters sample:', sample.map((c: any) => ({ id: c.id, parentChapterId: c.parentChapterId, title: c.title?.substring(0,15) })));
+    console.log('[DEBUG] mainChapters count:', mainChapters.length, 'allChapters count:', allChapters.length);
+  }
   const [expandedChapters, setExpandedChapters] = useState<Set<number>>(new Set());
   // Q&A 展開狀態： key = chapterId, value = Set of expanded QA index
   const [expandedQA, setExpandedQA] = useState<Record<number, Set<number>>>({});
@@ -1677,6 +1684,7 @@ export function ChapterLearning({
                       // 節（章的子章節）
                       const sections = getSubTopics(st.id);
                       const hasSections = sections.length > 0;
+                      if (hasSections) console.log('[TOC] 章', st.id, st.title, '有', sections.length, '節:', sections.map((s: any) => s.title));
                       const isCurrentSec = sections.some((sec: any) => sec.id === chapter.id);
                       // 章展開：手動展開或目前在該章的節內
                       const isStExpanded = expandedChapters.has(st.id) || isCurrentSec || isCurrent;
