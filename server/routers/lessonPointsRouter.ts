@@ -397,9 +397,9 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
     bookId: z.number(),
     replaceExisting: z.boolean().default(false), // true=先清空再匯入，false=追加
     items: z.array(z.object({
-      chapterNumber: z.number().optional(),
-      title: z.string().optional(),
-      startPage: z.number().optional(),
+      chapterNumber: z.number().optional().nullable(),
+      title: z.string().optional().nullable(),
+      startPage: z.number().optional().nullable(),
       points: z.array(z.object({
         explanation: z.string(),
         question: z.string(),
