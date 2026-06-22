@@ -1096,7 +1096,8 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                             ))}
                           </div>
                         )}
-                        {/* 繼續追問 AI */}
+                        {/* 繼續追問 AI（已隱藏） */}
+                        {false && (
                         <div className="border border-dashed border-border rounded-lg p-3">
                           <p className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1"><MessageSquare className="w-3.5 h-3.5" />繼續追問 AI</p>
                           <div className="flex gap-2">
@@ -1113,6 +1114,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                             </Button>
                           </div>
                         </div>
+                        )}
                         {/* 補充文字 */}
                         <div className="border border-dashed border-border rounded-lg p-3">
                           <div className="flex items-center justify-between mb-2">
@@ -1142,7 +1144,8 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                             <p className="text-xs text-muted-foreground">點擊「新增」輸入補充說明</p>
                           )}
                         </div>
-                        {/* 補充圖片 */}
+                        {/* 補充圖片（已隱藏） */}
+                        {false && (
                         <div className="border border-dashed border-border rounded-lg p-3">
                           <p className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1"><ImageIcon className="w-3.5 h-3.5" />補充圖片</p>
                           {extraImages.length > 0 && (
@@ -1167,6 +1170,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                             <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleQaImageUpload(qa.id, f); e.target.value = ''; }} />
                           </label>
                         </div>
+                        )}
                       </div>
                     {/* 時間 */}
                     <p className="text-xs text-muted-foreground">{new Date(qa.createdAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}</p>
