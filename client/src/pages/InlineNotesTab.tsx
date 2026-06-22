@@ -941,20 +941,8 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
                 <div className="flex items-center gap-1 mt-0.5 flex-wrap">
                   <Calendar className="w-2.5 h-2.5 text-muted-foreground/60" />
                   <span className="text-xs text-muted-foreground/60">{new Date(note.createdAt + "Z").toLocaleString("zh-TW", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>
-                  {(() => {
-                    const ns = (noteAskStatus as Record<number, { status: string; repliedCount: number; pendingCount: number }>)[note.id];
-                    if (!ns) return null;
-                    if (ns.status === 'replied') return (
-                      <span className="flex items-center gap-0.5 text-xs font-medium text-green-600 dark:text-green-400 bg-green-100 dark:bg-green-900/30 px-1.5 py-0.5 rounded-full">
-                        <Bell className="w-2.5 h-2.5" />老師已回覆{ns.repliedCount > 1 ? ` ${ns.repliedCount}` : ''}
-                      </span>
-                    );
-                    return (
-                      <span className="flex items-center gap-0.5 text-xs text-amber-600 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/30 px-1.5 py-0.5 rounded-full">
-                        <HelpCircle className="w-2.5 h-2.5" />問老師中{ns.pendingCount > 1 ? ` ${ns.pendingCount}` : ''}
-                      </span>
-                    );
-                  })()}
+                  {/* 問老師標籤暫時隱藏 */}
+                  {null}
                 </div>
               </div>
 
@@ -1428,8 +1416,8 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
               </div>
             )}
 
-            {/* 問老師按鈕（受 note_ask_teacher 開關控制） */}
-            {(isTabVisible ? isTabVisible('note_ask_teacher') : true) && (
+            {/* 問老師按鈕（暫時隱藏） */}
+            {false && (isTabVisible ? isTabVisible('note_ask_teacher') : true) && (
             <div className="border-t border-border pt-4">
               <button
                 onClick={() => { setShowAskTeacherDialog(true); setAskTeacherDone(false); }}
