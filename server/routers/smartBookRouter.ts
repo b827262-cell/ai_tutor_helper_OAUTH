@@ -2605,25 +2605,26 @@ export const smartBookAdminRouter = router({
         }
       };
 
-      // 依 startPage 排序頂層章節（防止 JSON 順序錯誤）
-      const sortedChapters = [...input.chapters].sort((a, b) => {
-        const aPage = (a as any).startPage ?? 0;
-        const bPage = (b as any).startPage ?? 0;
-        if (aPage === 0 && bPage === 0) return 0;
-        if (aPage === 0) return 1;
-        if (bPage === 0) return -1;
-        return aPage - bPage;
-      });
-      // 對每個章節的子節也依 startPage 排序
+      // 排序頂層章節：優先用 sortOrder（JSON 中明確指定的順序），其次 chapterNumber，最後才用 startPage
+      // 這樣可正確處理多冊合訂本（各冊 startPage 都從 1 開始，但 sortOrder 是全書連續的）
+      const chapterSortKey = (ch: any): number => {
+        if (ch.sortOrder !== undefined && ch.sortOrder !== null) return ch.sortOrder;
+        if (ch.chapterNumber !== undefined && ch.chapterNumber !== null) return ch.chapterNumber * 100000;
+        const p = ch.startPage ?? 0;
+        return p === 0 ? 9999999 : p * 100000;
+      };
+      const sortedChapters = [...input.chapters].sort((a, b) => chapterSortKey(a) - chapterSortKey(b));
+      // 對每個章節的子節也依 sortOrder / sectionNumber / startPage 排序
       for (const chapter of sortedChapters) {
         if ((chapter as any).sections && Array.isArray((chapter as any).sections)) {
           (chapter as any).sections = [...(chapter as any).sections].sort((a: any, b: any) => {
-            const aPage = a.startPage ?? 0;
-            const bPage = b.startPage ?? 0;
-            if (aPage === 0 && bPage === 0) return 0;
-            if (aPage === 0) return 1;
-            if (bPage === 0) return -1;
-            return aPage - bPage;
+            const aKey = a.sortOrder !== undefined ? a.sortOrder
+              : a.sectionNumber !== undefined ? a.sectionNumber * 100000
+              : (a.startPage ?? 9999999);
+            const bKey = b.sortOrder !== undefined ? b.sortOrder
+              : b.sectionNumber !== undefined ? b.sectionNumber * 100000
+              : (b.startPage ?? 9999999);
+            return aKey - bKey;
           });
         }
       }
