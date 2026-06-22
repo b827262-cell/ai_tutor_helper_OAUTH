@@ -4156,6 +4156,57 @@ export const savedNotesRouter = router({
       return { success: true, insertId: (insertResult as any)?.insertId };
     }),
 
+  // 儲存前偵測是否有相同內容的筆記（標題不同但 content 相同）
+  checkDuplicate: protectedProcedure
+    .input(z.object({
+      bookId: z.number(),
+      content: z.string(),
+      folderName: z.string().max(100).optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // 比對 content 前 500 字（避免超長文字比對慢）
+      const contentSnippet = input.content.slice(0, 500);
+      const conditions = [
+        eq(smartBookSavedMessages.userId, ctx.user.id),
+        eq(smartBookSavedMessages.bookId, input.bookId),
+        sql`LEFT(${smartBookSavedMessages.content}, 500) = ${contentSnippet}`,
+        sql`(${smartBookSavedMessages.content} != '__folder_placeholder__')`,
+      ];
+      if (input.folderName) {
+        conditions.push(eq(smartBookSavedMessages.folderName, input.folderName));
+      }
+      const [existing] = await db.select({
+        id: smartBookSavedMessages.id,
+        title: smartBookSavedMessages.title,
+        createdAt: smartBookSavedMessages.createdAt,
+      })
+        .from(smartBookSavedMessages)
+        .where(and(...conditions))
+        .orderBy(desc(smartBookSavedMessages.createdAt))
+        .limit(1);
+      return existing ? { duplicate: true, existingId: existing.id, existingTitle: existing.title } : { duplicate: false };
+    }),
+
+  // 覆蓋既有筆記（更新標題）
+  overwrite: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      title: z.string().max(255),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db.update(smartBookSavedMessages)
+        .set({ title: input.title })
+        .where(and(
+          eq(smartBookSavedMessages.id, input.id),
+          eq(smartBookSavedMessages.userId, ctx.user.id),
+        ));
+      return { success: true };
+    }),
+
   // 取得筆記列表（可按書本/關鍵字篩選）
   list: protectedProcedure
     .input(z.object({

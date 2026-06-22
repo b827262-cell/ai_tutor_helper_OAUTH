@@ -3069,6 +3069,16 @@ export function PasteNoteTabPanel({
   const [showRecall, setShowRecall] = useState(false);
   const [compareSaved, setCompareSaved] = useState(false); // 比較分析是否已儲存
   const [compareSaving, setCompareSaving] = useState(false); // 比較分析儲存中
+  // 重複內容對話框 state
+  const [dupDialog, setDupDialog] = useState<{
+    open: boolean;
+    existingId: number;
+    existingTitle: string;
+    pendingCard: PasteNoteCard | null;
+    pendingTitle: string;
+  }>({ open: false, existingId: 0, existingTitle: '', pendingCard: null, pendingTitle: '' });
+  const checkDuplicateQuery = trpc.savedNotes.checkDuplicate;
+  const overwriteMutation = trpc.savedNotes.overwrite.useMutation();
 
   // localStorage key（依書本區分）
   const COMPARE_KEY = `ibrain_compare_${bookId}`;
@@ -3231,11 +3241,8 @@ export function PasteNoteTabPanel({
     return `第${currentPage}頁 ${dateStr}`;
   }, [currentPage]);
 
-  const handleSaveCard = (card: PasteNoteCard) => {
-    if (!card.content.trim() || !bookId) return;
-    setPasteNoteCards(prev => prev.map(c => c.id === card.id ? { ...c, saving: true } : c));
-    const aiLabel = EXTERNAL_AIS.find(a => a.key === card.aiKey)?.label ?? (card.aiKey === 'other' ? '其他 AI' : card.aiKey);
-    const title = card.title.trim() || `AI 筆記（${aiLabel}）：${new Date().toLocaleDateString('zh-TW')}`;
+  // 實際執行儲存的內部函數
+  const doSaveCard = (card: PasteNoteCard, title: string) => {
     const groupId = getOrCreateGroupId();
     const groupName = getGroupName();
     pasteNoteMutation.mutate({
@@ -3261,6 +3268,37 @@ export function PasteNoteTabPanel({
         toast.error('儲存失敗，請稍後再試');
       },
     });
+  };
+
+  // 對外的儲存入口：先偵測重複，再決定覆蓋或另存
+  const handleSaveCard = async (card: PasteNoteCard) => {
+    if (!card.content.trim() || !bookId) return;
+    const aiLabel = EXTERNAL_AIS.find(a => a.key === card.aiKey)?.label ?? (card.aiKey === 'other' ? '其他 AI' : card.aiKey);
+    const title = card.title.trim() || `AI 筆記（${aiLabel}）：${new Date().toLocaleDateString('zh-TW')}`;
+    setPasteNoteCards(prev => prev.map(c => c.id === card.id ? { ...c, saving: true } : c));
+    try {
+      // 呼叫 checkDuplicate 偵測相同內容
+      const result = await checkDuplicateQuery.query({
+        bookId: parseInt(String(bookId)),
+        content: card.content.trim(),
+        folderName: 'AI 筆記',
+      });
+      if (result.duplicate && result.existingTitle !== title) {
+        // 有重複且標題不同 → 彈出對話框
+        setPasteNoteCards(prev => prev.map(c => c.id === card.id ? { ...c, saving: false } : c));
+        setDupDialog({
+          open: true,
+          existingId: result.existingId!,
+          existingTitle: result.existingTitle!,
+          pendingCard: card,
+          pendingTitle: title,
+        });
+        return;
+      }
+    } catch {
+      // 偵測失敗就直接另存
+    }
+    doSaveCard(card, title);
   };
 
   const handleCompare = async () => {
@@ -3392,6 +3430,46 @@ export function PasteNoteTabPanel({
 
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+      {/* 重複內容對話框 */}
+      {dupDialog.open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="bg-background rounded-xl shadow-xl p-6 max-w-sm w-full mx-4">
+            <div className="text-base font-semibold mb-2">偵測到相同內容的筆記</div>
+            <p className="text-sm text-muted-foreground mb-1">已有一筆相同內容的筆記：</p>
+            <p className="text-sm font-medium text-foreground mb-4 px-2 py-1 bg-muted rounded">「{dupDialog.existingTitle}」</p>
+            <p className="text-sm text-muted-foreground mb-4">要覆蓋舊筆記（更新標題），還是另存新筆記？</p>
+            <div className="flex gap-2 justify-end">
+              <button
+                className="px-3 py-1.5 text-sm rounded border border-border hover:bg-muted"
+                onClick={() => setDupDialog(d => ({ ...d, open: false }))}
+              >取消</button>
+              <button
+                className="px-3 py-1.5 text-sm rounded border border-border hover:bg-muted"
+                onClick={() => {
+                  if (dupDialog.pendingCard) doSaveCard(dupDialog.pendingCard, dupDialog.pendingTitle);
+                  setDupDialog(d => ({ ...d, open: false }));
+                }}
+              >另存新筆記</button>
+              <button
+                className="px-3 py-1.5 text-sm rounded bg-primary text-primary-foreground hover:bg-primary/90"
+                onClick={() => {
+                  overwriteMutation.mutate(
+                    { id: dupDialog.existingId, title: dupDialog.pendingTitle },
+                    {
+                      onSuccess: () => {
+                        toast.success(`已覆蓋旧筆記標題！`, { duration: 2000 });
+                        utils.savedNotes.list.invalidate();
+                      },
+                      onError: () => toast.error('覆蓋失敗'),
+                    }
+                  );
+                  setDupDialog(d => ({ ...d, open: false }));
+                }}
+              >覆蓋舊筆記</button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* 橫向 Tab 列 */}
       <div className="flex-shrink-0 border-b border-border bg-muted/20">
         <div className="flex items-center gap-0 overflow-x-auto px-2 pt-2">
