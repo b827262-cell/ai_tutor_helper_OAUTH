@@ -1620,7 +1620,12 @@ export function ChapterLearning({
             const subTopics = getSubTopics(ch.id);
             const hasSubs = subTopics.length > 0;
             const isCurrentMain = chapter.id === ch.id;
-            const isCurrentSub = subTopics.some((st: any) => st.id === chapter.id);
+            // isCurrentSub: 目前章節是「章」或「節」（三層都要展開）
+            const isCurrentSub = subTopics.some((st: any) => {
+              if (st.id === chapter.id) return true;
+              const secs = getSubTopics(st.id);
+              return secs.some((sec: any) => sec.id === chapter.id);
+            });
             const isExpanded = expandedChapters.has(ch.id) || isCurrentSub;
             const displayStart = ch.startPage || null;
             const displayEnd = ch.endPage || null;
@@ -1673,7 +1678,8 @@ export function ChapterLearning({
                       const sections = getSubTopics(st.id);
                       const hasSections = sections.length > 0;
                       const isCurrentSec = sections.some((sec: any) => sec.id === chapter.id);
-                      const isStExpanded = expandedChapters.has(st.id) || isCurrentSec;
+                      // 章展開：手動展開或目前在該章的節內
+                      const isStExpanded = expandedChapters.has(st.id) || isCurrentSec || isCurrent;
                       return (
                         <div key={st.id}>
                           <div
