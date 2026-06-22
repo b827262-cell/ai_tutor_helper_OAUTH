@@ -169,11 +169,13 @@ function ChoiceQuizPlayer({
   settings,
   onClose,
   onSaveWrong,
+  onRemoveFromWrongBook,
 }: {
   questions: BankQuestion[];
   settings: QuizSettings;
   onClose: () => void;
   onSaveWrong?: (wrongQuestions: BankQuestion[]) => void;
+  onRemoveFromWrongBook?: (questionId: number) => void;
 }) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
@@ -394,6 +396,15 @@ function ChoiceQuizPlayer({
             </div>
             {q.explanation && (
               <HtmlContent html={q.explanation} className="text-amber-600 dark:text-amber-400 leading-relaxed" />
+            )}
+            {/* 錯題本：我學會了按鈕 */}
+            {onRemoveFromWrongBook && (
+              <button
+                className="mt-3 w-full py-2 rounded-lg bg-emerald-500 text-white text-xs font-medium hover:bg-emerald-600 transition-colors flex items-center justify-center gap-1"
+                onClick={() => onRemoveFromWrongBook(q.id)}
+              >
+                ✓ 我學會了，移出錯題本
+              </button>
             )}
           </div>
         );
@@ -1440,10 +1451,20 @@ function PlayingView({
   onAppend: () => void;
   onSaveWrong?: (wrongQuestions: BankQuestion[]) => void;
 }) {
+  const utils = trpc.useUtils();
   const { data, isLoading } = trpc.questionBanks.getQuestions.useQuery({ bankId: bank.id });
   const rawQuestions: BankQuestion[] = (data?.data as any[]) || [];
   const [quizSettings, setQuizSettings] = useState<QuizSettings | null>(null);
   const isWrongBook = bank.title === '錯題本';
+
+  const deleteQuestionMutation = trpc.questionBanks.deleteQuestion.useMutation({
+    onSuccess: () => {
+      toast.success('已移出錯題本，繼續加油！');
+      utils.questionBanks.getQuestions.invalidate({ bankId: bank.id });
+      utils.questionBanks.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
 
   // 依設定準備題目列表（隨機順序 + 題數限制）
   const preparedQuestions = useMemo(() => {
@@ -1500,6 +1521,7 @@ function PlayingView({
               settings={quizSettings}
               onClose={onClose}
               onSaveWrong={onSaveWrong}
+              onRemoveFromWrongBook={isWrongBook ? (questionId) => deleteQuestionMutation.mutate({ questionId }) : undefined}
             />
           ) : (
             <QuizSettingsScreen
