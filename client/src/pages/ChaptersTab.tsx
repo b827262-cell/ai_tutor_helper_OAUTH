@@ -1682,24 +1682,48 @@ ${base}`;
                         <span className="text-orange-500 dark:text-orange-400 text-[10px] font-medium">p.{chapter.startPage}</span>
                       )}
                     </button>
-                    {chapters.filter(c => c.parentChapterId === chapter.id).map(sub => (
-                      <button
-                        key={sub.id}
-                        className={`w-full text-left pl-4 pr-2 py-1.5 rounded-md hover:text-primary hover:bg-primary/5 transition-colors ${
-                          (currentPage >= (sub.startPage ?? 1) && currentPage <= (sub.endPage ?? sub.startPage ?? 1)) ? 'text-primary font-medium' : 'text-muted-foreground'
-                        }`}
-                        onClick={() => {
-                          if (sub.startPage) jumpToPage(sub.startPage);
-                          setSelectedChapterId(sub.id);
-                          setSelectedChapterTitle(sub.title);
-                          autoChapterDetectRef.current = false;
-                          if (autoChapterTimerRef.current) clearTimeout(autoChapterTimerRef.current);
-                          autoChapterTimerRef.current = setTimeout(() => { autoChapterDetectRef.current = true; }, 3000);
-                        }}
-                      >
-                        <span className="block break-words whitespace-normal leading-relaxed" style={{ fontSize: `${Math.max(10, fontSize - 3)}px` }}>▸ {sub.title}</span>
-                      </button>
-                    ))}
+                    {chapters.filter(c => c.parentChapterId === chapter.id).map(sub => {
+                      const sections = chapters.filter(c => c.parentChapterId === sub.id);
+                      const hasSections = sections.length > 0;
+                      return (
+                        <div key={sub.id}>
+                          <button
+                            className={`w-full text-left pl-4 pr-2 py-1.5 rounded-md hover:text-primary hover:bg-primary/5 transition-colors ${
+                              (currentPage >= (sub.startPage ?? 1) && currentPage <= (sub.endPage ?? sub.startPage ?? 1)) ? 'text-primary font-medium' : 'text-muted-foreground'
+                            }`}
+                            onClick={() => {
+                              if (sub.startPage) jumpToPage(sub.startPage);
+                              setSelectedChapterId(sub.id);
+                              setSelectedChapterTitle(sub.title);
+                              autoChapterDetectRef.current = false;
+                              if (autoChapterTimerRef.current) clearTimeout(autoChapterTimerRef.current);
+                              autoChapterTimerRef.current = setTimeout(() => { autoChapterDetectRef.current = true; }, 3000);
+                            }}
+                          >
+                            <span className="block break-words whitespace-normal leading-relaxed" style={{ fontSize: `${Math.max(10, fontSize - 3)}px` }}>▸ {sub.title}</span>
+                          </button>
+                          {/* 節（第三層） */}
+                          {hasSections && sections.map(sec => (
+                            <button
+                              key={sec.id}
+                              className={`w-full text-left pl-7 pr-2 py-1 rounded-md hover:text-primary hover:bg-primary/5 transition-colors ${
+                                (currentPage >= (sec.startPage ?? 1) && currentPage <= (sec.endPage ?? sec.startPage ?? 1)) ? 'text-primary font-medium' : 'text-muted-foreground/70'
+                              }`}
+                              onClick={() => {
+                                if (sec.startPage) jumpToPage(sec.startPage);
+                                setSelectedChapterId(sec.id);
+                                setSelectedChapterTitle(sec.title);
+                                autoChapterDetectRef.current = false;
+                                if (autoChapterTimerRef.current) clearTimeout(autoChapterTimerRef.current);
+                                autoChapterTimerRef.current = setTimeout(() => { autoChapterDetectRef.current = true; }, 3000);
+                              }}
+                            >
+                              <span className="block break-words whitespace-normal leading-relaxed" style={{ fontSize: `${Math.max(9, fontSize - 4)}px` }}>  – {sec.title}</span>
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })}
                   </div>
                   );
                 })}
