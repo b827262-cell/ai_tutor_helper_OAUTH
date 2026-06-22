@@ -896,9 +896,11 @@ function AppendQuestionsModal({
 function CreateBankModal({
   onClose,
   onSuccess,
+  bookId,
 }: {
   onClose: () => void;
   onSuccess: (bank: QuestionBank) => void;
+  bookId?: number;
 }) {
   const utils = trpc.useUtils();
   const [step, setStep] = useState<'type' | 'form'>('form');
@@ -937,7 +939,7 @@ function CreateBankModal({
               placeholder="例：中會114年解題全攻略 選擇題"
               value={title}
               onChange={e => setTitle(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && title.trim() && createMutation.mutate({ title: title.trim(), questionType, description: description.trim() || undefined })}
+              onKeyDown={e => e.key === 'Enter' && title.trim() && createMutation.mutate({ title: title.trim(), questionType, description: description.trim() || undefined, bookId })}
             />
           </div>
           <div>
@@ -956,7 +958,7 @@ function CreateBankModal({
                 ? 'bg-primary text-primary-foreground hover:bg-primary/90'
                 : 'bg-purple-600 text-white hover:bg-purple-700'
             }`}
-            onClick={() => createMutation.mutate({ title: title.trim(), questionType, description: description.trim() || undefined })}
+            onClick={() => createMutation.mutate({ title: title.trim(), questionType, description: description.trim() || undefined, bookId })}
             disabled={!title.trim() || createMutation.isPending}
           >
             {createMutation.isPending ? '建立中...' : '✅ 建立題庫'}
@@ -968,9 +970,9 @@ function CreateBankModal({
 }
 
 // ─── 主元件 ─────────────────────────────────────────────────────────────────
-export function MyQuestionBankTab() {
+export function MyQuestionBankTab({ bookId }: { bookId?: number }) {
   const utils = trpc.useUtils();
-  const { data, isLoading } = trpc.questionBanks.list.useQuery();
+  const { data, isLoading } = trpc.questionBanks.list.useQuery(bookId ? { bookId } : undefined);
   const deleteMutation = trpc.questionBanks.delete.useMutation({
     onSuccess: () => { toast.success('題庫已刪除'); utils.questionBanks.list.invalidate(); },
     onError: (e) => toast.error(e.message),
@@ -1088,6 +1090,7 @@ export function MyQuestionBankTab() {
             // 建立後立即開啟追加題目
             setAppendBank(bank);
           }}
+          bookId={bookId}
         />
       )}
 

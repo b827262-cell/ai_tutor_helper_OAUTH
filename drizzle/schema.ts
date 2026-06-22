@@ -4329,6 +4329,7 @@ export type InsertPersonalQuestion = typeof personalQuestions.$inferInsert;
 export const questionBanks = mysqlTable("question_banks", {
   id: int("id").autoincrement().primaryKey(),
   userId: int("user_id").notNull(),
+  bookId: int("book_id"),                                       // 所屬書本（nullable，舊資料相容）
   title: varchar("title", { length: 255 }).notNull(),          // 大標題
   questionType: mysqlEnum("question_type", ['choice', 'essay']).default('choice').notNull(), // 選擇題 or 申論題
   description: text("description"),                             // 說明（可選）
@@ -4337,6 +4338,7 @@ export const questionBanks = mysqlTable("question_banks", {
   updatedAt: timestamp("updated_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 }, (table) => [
   index("qb_userId_idx").on(table.userId),
+  index("qb_bookId_idx").on(table.bookId),
   index("qb_createdAt_idx").on(table.createdAt),
 ]);
 export type QuestionBank = typeof questionBanks.$inferSelect;

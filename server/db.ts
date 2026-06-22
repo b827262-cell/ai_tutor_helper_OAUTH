@@ -9821,17 +9821,21 @@ export async function deletePersonalQuestion(id: number, userId: number): Promis
 // ─── 題庫集 CRUD ────────────────────────────────────────────────────────────────
 
 /** 取得使用者的所有題庫（含題數） */
-export async function getQuestionBanks(userId: number): Promise<QuestionBank[]> {
+export async function getQuestionBanks(userId: number, bookId?: number): Promise<QuestionBank[]> {
   const db = await getDb();
   if (!db) return [];
+  const condition = bookId != null
+    ? and(eq(questionBanks.userId, userId), eq(questionBanks.bookId, bookId))
+    : eq(questionBanks.userId, userId);
   return db.select().from(questionBanks)
-    .where(eq(questionBanks.userId, userId))
+    .where(condition)
     .orderBy(desc(questionBanks.createdAt));
 }
 
 /** 建立新題庫 */
 export async function createQuestionBank(data: {
   userId: number;
+  bookId?: number;
   title: string;
   questionType: 'choice' | 'essay';
   description?: string;
@@ -9840,6 +9844,7 @@ export async function createQuestionBank(data: {
   if (!db) throw new Error('Database not available');
   const [result] = await db.insert(questionBanks).values({
     userId: data.userId,
+    bookId: data.bookId ?? null,
     title: data.title,
     questionType: data.questionType,
     description: data.description || null,

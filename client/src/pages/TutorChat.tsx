@@ -871,7 +871,7 @@ export default function TutorChat() {
       {activeTab === "my_question_bank" && (
         <div className="flex-1 overflow-hidden min-h-0">
           <React.Suspense fallback={<div className="flex-1 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>}>
-            <MyQuestionBankTab />
+            <MyQuestionBankTab bookId={bookIdNum || undefined} />
           </React.Suspense>
         </div>
       )}

@@ -15029,10 +15029,12 @@ ${contentSummary}`;
 
   // ─── 題庫集 CRUD ──────────────────────────────────────────────────────────────────────
   questionBanks: router({
-    /** 列出使用者所有題庫 */
-    list: protectedProcedure.query(async ({ ctx }) => {
+    /** 列出使用者所有題庫（可依 bookId 篩選） */
+    list: protectedProcedure
+      .input(z.object({ bookId: z.number().optional() }).optional())
+      .query(async ({ ctx, input }) => {
       try {
-        const banks = await db.getQuestionBanks(ctx.user.id);
+        const banks = await db.getQuestionBanks(ctx.user.id, input?.bookId);
         return { success: true, data: banks };
       } catch (error) {
         console.error('[questionBanks.list] 錯誤:', error);
@@ -15046,11 +15048,13 @@ ${contentSummary}`;
         title: z.string().min(1, '請輸入題庫標題'),
         questionType: z.enum(['choice', 'essay']),
         description: z.string().optional(),
+        bookId: z.number().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         try {
           const bank = await db.createQuestionBank({
             userId: ctx.user.id,
+            bookId: input.bookId,
             title: input.title,
             questionType: input.questionType,
             description: input.description,
