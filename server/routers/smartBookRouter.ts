@@ -10245,7 +10245,7 @@ export const smartBookStudentRouter = router({
       )
       .orderBy(asc(smartBookChapters.sortOrder), asc(smartBookChapters.startPage));
 
-    // 取得學習進度
+    // 取得學習進度（只查詢 smartBookProgress，移除知識點進度查詢以加快回應）
     const progress = await db2
       .select()
       .from(smartBookProgress)
@@ -10256,38 +10256,8 @@ export const smartBookStudentRouter = router({
         )
       );
 
-    // 取得每個章節的知識點完成數量（對話次數進度不準確，改用知識點完成比例）
-    const chapterIds = chapters.map(ch => ch.id);
-    let lessonProgressMap: Record<number, { completed: number; total: number }> = {};
-    if (chapterIds.length > 0) {
-      // 取得每個章節的已發布知識點總數
-      const totalCounts = await db2
-        .select({ chapterId: lessonPoints.chapterId, cnt: count() })
-        .from(lessonPoints)
-        .where(and(
-          inArray(lessonPoints.chapterId, chapterIds),
-          eq(lessonPoints.isPublished, 1),
-        ))
-        .groupBy(lessonPoints.chapterId);
-      // 取得每個章節的已完成知識點數量
-      const completedCounts = await db2
-        .select({ chapterId: lessonProgress.chapterId, cnt: count() })
-        .from(lessonProgress)
-        .where(and(
-          eq(lessonProgress.userId, ctx.user.id),
-          inArray(lessonProgress.chapterId, chapterIds),
-          eq(lessonProgress.completed, 1),
-        ))
-        .groupBy(lessonProgress.chapterId);
-      for (const row of totalCounts) {
-        lessonProgressMap[row.chapterId] = { total: Number(row.cnt), completed: 0 };
-      }
-      for (const row of completedCounts) {
-        if (lessonProgressMap[row.chapterId]) {
-          lessonProgressMap[row.chapterId].completed = Number(row.cnt);
-        }
-      }
-    }
+    // 知識點進度已移除，改由 lessonPointsStudent.getPublished 提供
+    const lessonProgressMap: Record<number, { completed: number; total: number }> = {};
 
     return {
       book: {
