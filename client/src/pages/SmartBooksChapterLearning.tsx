@@ -1660,7 +1660,7 @@ export function ChapterLearning({
                     }`} />
                   )}
                 </button>
-                {/* 子主題 */}
+                {/* 子主題（章） */}
                 {hasSubs && isExpanded && (
                   <div className="bg-gray-50">
                     {subTopics.map((st: any) => {
@@ -1669,6 +1669,11 @@ export function ChapterLearning({
                       const stEnd = st.endPage || null;
                       const isQAOpen = qaChapterId === st.id;
                       const stQAList = (isQAOpen && qaData) ? qaData : [];
+                      // 節（章的子章節）
+                      const sections = getSubTopics(st.id);
+                      const hasSections = sections.length > 0;
+                      const isCurrentSec = sections.some((sec: any) => sec.id === chapter.id);
+                      const isStExpanded = expandedChapters.has(st.id) || isCurrentSec;
                       return (
                         <div key={st.id}>
                           <div
@@ -1677,21 +1682,38 @@ export function ChapterLearning({
                             className={`w-full text-left pl-10 pr-4 py-2 flex items-start gap-2 hover:bg-blue-50 transition-colors cursor-pointer ${
                               isCurrent ? "bg-blue-50 border-r-2 border-blue-400" : ""
                             }`}
-                            onClick={() => handleSelectChapter(st)}
-                            onKeyDown={e => e.key === 'Enter' && handleSelectChapter(st)}
+                            onClick={() => {
+                              if (hasSections) {
+                                setExpandedChapters(prev => {
+                                  const next = new Set(prev);
+                                  if (next.has(st.id)) next.delete(st.id); else next.add(st.id);
+                                  return next;
+                                });
+                              } else {
+                                handleSelectChapter(st);
+                              }
+                            }}
+                            onKeyDown={e => e.key === 'Enter' && (hasSections ? setExpandedChapters(prev => { const next = new Set(prev); if (next.has(st.id)) next.delete(st.id); else next.add(st.id); return next; }) : handleSelectChapter(st))}
                           >
                             <div className="flex-1 min-w-0">
                               <p className={`text-xs leading-snug ${
-                                isCurrent ? "font-semibold text-blue-600" : "text-gray-600"
+                                isCurrent || isCurrentSec ? "font-semibold text-blue-600" : "text-gray-600"
                               }`}>{st.title}</p>
-                              {/* 頁碼已隱藏，以標題為主讓學生自行翻書 */}
+                              {hasSections && (
+                                <p className="text-xs text-purple-400 mt-0.5">{sections.length} 節</p>
+                              )}
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
-                              {(st.progress ?? 0) >= 80 && !isCurrent && (
+                              {(st.progress ?? 0) >= 80 && !isCurrent && !isCurrentSec && (
                                 <span className="text-green-500 text-xs" title="已完成">✓</span>
                               )}
                               {isCurrent && <div className="w-1.5 h-1.5 rounded-full bg-blue-500" />}
-                              {/* Q&A 按鈕 */}
+                              {hasSections && (
+                                <ChevronRight className={`w-3 h-3 text-gray-400 shrink-0 transition-transform ${
+                                  isStExpanded ? "rotate-90" : ""
+                                }`} />
+                              )}
+                              {!hasSections && (
                               <button
                                 className={`text-xs px-1.5 py-0.5 rounded transition-colors ${
                                   isQAOpen ? "bg-amber-100 text-amber-700" : "text-gray-400 hover:text-amber-600 hover:bg-amber-50"
@@ -1708,8 +1730,95 @@ export function ChapterLearning({
                               >
                                 知識點
                               </button>
+                              )}
                             </div>
                           </div>
+                          {/* 節（第三層） */}
+                          {hasSections && isStExpanded && (
+                            <div className="bg-white border-l-2 border-blue-100 ml-10">
+                              {sections.map((sec: any) => {
+                                const isSecCurrent = chapter.id === sec.id;
+                                const isSecQAOpen = qaChapterId === sec.id;
+                                const secQAList = (isSecQAOpen && qaData) ? qaData : [];
+                                return (
+                                  <div key={sec.id}>
+                                    <div
+                                      role="button"
+                                      tabIndex={0}
+                                      className={`w-full text-left pl-4 pr-3 py-1.5 flex items-start gap-2 hover:bg-blue-50 transition-colors cursor-pointer ${
+                                        isSecCurrent ? "bg-blue-50 border-r-2 border-blue-400" : ""
+                                      }`}
+                                      onClick={() => handleSelectChapter(sec)}
+                                      onKeyDown={e => e.key === 'Enter' && handleSelectChapter(sec)}
+                                    >
+                                      <div className="flex-1 min-w-0">
+                                        <p className={`text-xs leading-snug ${
+                                          isSecCurrent ? "font-semibold text-blue-600" : "text-gray-500"
+                                        }`}>{sec.title}</p>
+                                      </div>
+                                      <div className="flex items-center gap-1 shrink-0">
+                                        {(sec.progress ?? 0) >= 80 && !isSecCurrent && (
+                                          <span className="text-green-500 text-xs" title="已完成">✓</span>
+                                        )}
+                                        {isSecCurrent && <div className="w-1.5 h-1.5 rounded-full bg-blue-500" />}
+                                        <button
+                                          className={`text-xs px-1.5 py-0.5 rounded transition-colors ${
+                                            isSecQAOpen ? "bg-amber-100 text-amber-700" : "text-gray-400 hover:text-amber-600 hover:bg-amber-50"
+                                          }`}
+                                          title="知識點"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setQaChapterId(isSecQAOpen ? null : sec.id);
+                                          }}
+                                        >
+                                          知識點
+                                        </button>
+                                      </div>
+                                    </div>
+                                    {/* 節的知識點手風琴 */}
+                                    {isSecQAOpen && (
+                                      <div className="bg-amber-50 border-t border-amber-100">
+                                        {secQAList.length === 0 ? (
+                                          <div className="px-4 py-3 text-xs text-gray-400">本節尚無知識點內容</div>
+                                        ) : (
+                                          secQAList.map((qa: any, qi: number) => {
+                                            const isQExpanded = expandedQA[sec.id]?.has(qi) ?? false;
+                                            return (
+                                              <div key={qa.id} className="border-b border-amber-100 last:border-0">
+                                                <button
+                                                  className="w-full text-left px-4 py-2.5 flex items-start gap-2 hover:bg-amber-100 transition-colors"
+                                                  onClick={() => {
+                                                    setExpandedQA(prev => {
+                                                      const cur = new Set(prev[sec.id] ?? []);
+                                                      if (cur.has(qi)) cur.delete(qi); else cur.add(qi);
+                                                      return { ...prev, [sec.id]: cur };
+                                                    });
+                                                  }}
+                                                >
+                                                  <span className="shrink-0 w-4 h-4 rounded-full bg-amber-400 text-white text-xs flex items-center justify-center font-bold mt-0.5">{qi + 1}</span>
+                                                  <p className="flex-1 text-xs font-medium text-gray-700 leading-snug">{qa.question}</p>
+                                                  <ChevronRight className={`w-3 h-3 text-amber-500 shrink-0 mt-0.5 transition-transform ${
+                                                    isQExpanded ? "rotate-90" : ""
+                                                  }`} />
+                                                </button>
+                                                {isQExpanded && (
+                                                  <div className="px-4 pb-3 pt-1 ml-6">
+                                                    <div className="text-xs text-gray-600 leading-relaxed prose prose-sm max-w-none">
+                                                      <ReactMarkdown>{qa.answer}</ReactMarkdown>
+                                                    </div>
+                                                  </div>
+                                                )}
+                                              </div>
+                                            );
+                                          })
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
                           {/* Q&A 手風琴列表 */}
                           {isQAOpen && (
                             <div className="bg-amber-50 border-t border-amber-100">
