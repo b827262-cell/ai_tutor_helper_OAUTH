@@ -184,12 +184,15 @@ function DrawingNotesTab({ bookId, onGoToPage, onSwitchToLecture }: { bookId: nu
                             onClick={() => onGoToPage(pg)}
                           >跳到此頁</button>
                         )}
-                        <button
-                          className="text-xs px-2 py-0.5 rounded border border-green-300 text-green-700 hover:bg-green-50 flex items-center gap-0.5"
-                          onClick={() => {
-                            setEditingNote({ id: -1, pageNumber: pg, imageUrl: '', backgroundImageUrl: null, drawingJson: null, source: 'book' });
-                          }}
-                        ><Plus className="w-3 h-3" />新增</button>
+                        {/* 每頁最多一則筆記，已有筆記時隱藏新增按鈕 */}
+                        {pageNotes.length === 0 && (
+                          <button
+                            className="text-xs px-2 py-0.5 rounded border border-green-300 text-green-700 hover:bg-green-50 flex items-center gap-0.5"
+                            onClick={() => {
+                              setEditingNote({ id: -1, pageNumber: pg, imageUrl: '', backgroundImageUrl: null, drawingJson: null, source: 'book' });
+                            }}
+                          ><Plus className="w-3 h-3" />新增</button>
+                        )}
                         {selectMode && (
                           <button
                             className="text-xs px-2 py-0.5 rounded border border-orange-300 text-orange-600 hover:bg-orange-50"
@@ -394,15 +397,7 @@ function DrawingNotesTab({ bookId, onGoToPage, onSwitchToLecture }: { bookId: nu
             <div className="flex items-center gap-3">
               <p className="text-white text-sm font-medium">{lightboxTitle}</p>
 
-              {lightboxNote && (
-                <button
-                  className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-400 text-white font-medium transition-colors"
-                  onClick={() => { setEditingNote(lightboxNote ? { ...lightboxNote } : null); setLightboxUrl(null); setLightboxNote(null); }}
-                >
-                  <Pencil className="w-3.5 h-3.5" />
-                  編輯
-                </button>
-              )}
+              {/* 編輯按鈕已移除，用戶可從縮圖下方鵛筆按鈕進入編輯 */}
             </div>
             {/* 關閉按鈕（右上角，永遠可見） */}
             <button

@@ -1968,25 +1968,10 @@ ${base}`;
                     ? 'text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 border-emerald-400'
                     : 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/20 border-amber-300'
                 }`}
-                onClick={async () => {
-                  // 先用 flushSync 同步清空截圖和 appendScreenshot
+                onClick={() => {
+                  // 始終新增一筆新筆記（不自動載入舊筆記，避免覆蓋）
+                  // 用戶要編輯舊筆記請到「智能手稿」頁面點鉛筆按鈕
                   flushSync(() => { setPdfDrawingInitialScreenshot(null); setPdfDrawingAppendScreenshot(null); });
-                  if (bookId) {
-                    try {
-                      const notes = await utils.pdfImageNotes.getByPage.fetch({ bookId, pageNumber: currentPage });
-                      if (notes.length > 0) {
-                        const latest = notes[0];
-                        const bgUrl = (latest as any).backgroundImageUrl;
-                        setPdfDrawingBg(bgUrl ?? null);
-                        setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
-                        setPdfDrawingPage(currentPage);
-                        setPdfDrawingNoteId(latest.id);
-                        setPdfDrawingJson(latest.drawingJson ?? undefined);
-                        return;
-                      }
-                    } catch {}
-                  }
-                  // 無筆記：直接開空白畫板（不截圖 PDF 為背景）
                   setPdfDrawingBg(null);
                   setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
                   setPdfDrawingPage(currentPage);
@@ -2602,6 +2587,8 @@ ${base}`;
              url={pdfUrl}
             className="flex-1"
             showToolbar={false}
+            bookId={bookId}
+            splitPageMode={true}
             externalPage={currentPage}
             onPageChange={(page) => setCurrentPage(page)}
             scale={pdfScale}

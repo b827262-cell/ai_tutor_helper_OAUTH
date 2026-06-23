@@ -1746,6 +1746,44 @@ function generateShuffledOptions(correctAnswer: string): string[] {
   return options.slice(0, 4);
 }
 
+/** 自動拆頁（從 S3 下載整本 PDF 將每頁切割並上傳 S3） */
+async function splitBookPagesAsync(bookId: number) {
+  const db2 = await getDb();
+  if (!db2) return;
+  try {
+    const { smartBookPages } = await import('../../drizzle/schema');
+    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, bookId)).limit(1);
+    if (!book || !book.pdfUrl) { console.warn(`[splitBookPagesAsync] 書本 ${bookId} 沒有 PDF`); return; }
+    // 從 S3 下載整本 PDF
+    let pdfDownloadUrl = '';
+    if (book.pdfKey && book.pdfKey.includes('/')) {
+      try { const { url } = await storageGet(book.pdfKey); pdfDownloadUrl = url; } catch { pdfDownloadUrl = encodePdfUrl(book.pdfUrl); }
+    } else { pdfDownloadUrl = encodePdfUrl(book.pdfUrl); }
+    const pdfResp = await fetch(pdfDownloadUrl);
+    if (!pdfResp.ok) throw new Error(`下載 PDF 失敗: ${pdfResp.status}`);
+    const pdfBuffer = Buffer.from(await pdfResp.arrayBuffer());
+    // 載入 PDF
+    const pdfDoc = await PDFDocument.load(pdfBuffer);
+    const totalPages = pdfDoc.getPageCount();
+    // 刪除舊的拆頁資料
+    await db2.delete(smartBookPages).where(eq(smartBookPages.bookId, bookId));
+    // 逐頁切割並上傳
+    for (let i = 0; i < totalPages; i++) {
+      const singlePageDoc = await PDFDocument.create();
+      const [copiedPage] = await singlePageDoc.copyPages(pdfDoc, [i]);
+      singlePageDoc.addPage(copiedPage);
+      const pageBytes = await singlePageDoc.save();
+      const pageBuffer = Buffer.from(pageBytes);
+      const pageKey = `book-pages/${bookId}/page_${String(i + 1).padStart(4, '0')}.pdf`;
+      const { url: pageUrl } = await storagePut(pageKey, pageBuffer, 'application/pdf');
+      await db2.insert(smartBookPages).values({ bookId, pageNumber: i + 1, pageUrl, pageKey });
+    }
+    console.log(`[splitBookPagesAsync] 書本 ${bookId} 拆頁完成，共 ${totalPages} 頁`);
+  } catch (err: any) {
+    console.error(`[splitBookPagesAsync] 書本 ${bookId} 拆頁失敗:`, err?.message);
+  }
+}
+
 /** 背景處理書本（提取文字、偵測章節） */
 async function processBookAsync(bookId: number, pdfPath: string) {
   const db2 = await getDb();
@@ -1829,6 +1867,8 @@ async function processBookAsync(bookId: number, pdfPath: string) {
       processingStatus: "ready",
       processingStep: `處理完成：${totalPages} 頁，${chapters.length} 個章節`,
     }).where(eq(smartBooks.id, bookId));
+    // 自動觸發拆頁（背景執行，不阻塞）
+    splitBookPagesAsync(bookId).catch(e => console.error('[processBookAsync] 自動拆頁失敗:', e));
 
   } catch (error: any) {
     await db2.update(smartBooks).set({

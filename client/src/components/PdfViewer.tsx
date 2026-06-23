@@ -1801,7 +1801,7 @@ export default function PdfViewer({
               <div className="flex items-center justify-center h-full">
                 <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
               </div>
-            ) : !splitPageMode ? (
+            ) : (!splitPageMode || (splitPageMode && !singlePageUrl && !singlePageLoading)) ? (
               // 完整 PDF 模式
               <div ref={pdfPageRef} style={{ position: 'relative' }}>
                 <Document
