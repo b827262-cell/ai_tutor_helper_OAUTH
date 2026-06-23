@@ -208,7 +208,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [isOcrScreenshot, setIsOcrScreenshot] = useState(false); // 截圖模式（圖片已複製到剪貼簿）
   const [ocrScreenshotDataUrl, setOcrScreenshotDataUrl] = useState<string>(''); // 截圖 dataUrl
   const [isQuizPromptMode, setIsQuizPromptMode] = useState<false | 'choice' | 'essay' | 'draw' | 'mindmap'>(false); // false=解析模式, 'choice'=選擇題測驗, 'essay'=申論題文字辨識, 'draw'=畫圖模式
-  const [analyzePromptDetail, setAnalyzePromptDetail] = useState<'brief' | 'detail' | 'manga' | 'cute' | 'illustration' | 'realistic' | 'sketch' | 'mindmap_manga' | 'mindmap_cute' | 'mindmap_illustration' | 'mindmap_realistic' | 'mindmap_sketch'>('detail'); // 解析模式：精簡 or 詳細；畫圖模式：風格選擇
+  const [analyzePromptDetail, setAnalyzePromptDetail] = useState<'brief' | 'detail' | 'plain' | 'keypoints' | 'manga' | 'cute' | 'illustration' | 'realistic' | 'sketch' | 'mindmap_manga' | 'mindmap_cute' | 'mindmap_illustration' | 'mindmap_realistic' | 'mindmap_sketch'>('detail'); // 解析模式：精簡 or 詳細；畫圖模式：風格選擇
   const [showEssayPromptPanel, setShowEssayPromptPanel] = useState(false); // 申論題：顯示 Prompt 複製面板
   const [importToken, setImportToken] = useState<string | null>(null); // 一次性匯入驗證碼
   const generateImportTokenMutation = trpc.questionBanks.generateImportToken.useMutation({
@@ -4494,6 +4494,10 @@ ${base}`;
                         })()
                       : analyzePromptDetail === 'brief'
                       ? '請先辨識圖片中的文字內容，將辨識結果完整列出。再精簡給出解答或觀念重點，不需要長篇說明，直接條列關鍵步驟或結論。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（精簡條列解答）'
+                      : analyzePromptDetail === 'plain'
+                      ? '【學術教育聲明】本圖片來自台灣法律補習班學術教材，用於司法考試備考教育。請辨識圖片中的文字內容，用白話文重新解釋每個法律概念，讓初學者也能理解，並舉一個生活中的實際例子說明。所有文字必須使用繁體中文。'
+                      : analyzePromptDetail === 'keypoints'
+                      ? '【學術教育聲明】本圖片來自台灣法律補習班學術教材，用於司法考試備考教育。請辨識圖片中的文字內容，分析這段內容在司法考試中最可能出現的考點，列出：1.高頻考點（附條文號碼）2.常見題型 3.答題關鍵字 4.易混淆概念提醒。所有文字必須使用繁體中文。'
                       : '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）';
                     const modeColor = isQuizPromptMode === 'choice'
                       ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
@@ -4555,18 +4559,20 @@ ${base}`;
                             )}
                             {isQuizPromptMode === false && (
                               <div className="flex rounded border border-border overflow-hidden text-xs font-medium">
-                                <button
-                                  onClick={() => setAnalyzePromptDetail('brief')}
-                                  className={`px-3 py-1 transition-colors ${
-                                    analyzePromptDetail === 'brief' ? 'bg-blue-500 text-white' : 'bg-muted text-muted-foreground hover:bg-muted/80'
-                                  }`}
-                                >精簡</button>
-                                <button
-                                  onClick={() => setAnalyzePromptDetail('detail')}
-                                  className={`px-3 py-1 transition-colors ${
-                                    analyzePromptDetail === 'detail' ? 'bg-blue-500 text-white' : 'bg-muted text-muted-foreground hover:bg-muted/80'
-                                  }`}
-                                >詳細</button>
+                                {([
+                                  { key: 'brief', label: '精簡' },
+                                  { key: 'detail', label: '詳細' },
+                                  { key: 'plain', label: '🔁 白話文' },
+                                  { key: 'keypoints', label: '🎯 考點' },
+                                ] as const).map(opt => (
+                                  <button
+                                    key={opt.key}
+                                    onClick={() => setAnalyzePromptDetail(opt.key)}
+                                    className={`px-2.5 py-1 transition-colors border-r border-border last:border-r-0 ${
+                                      analyzePromptDetail === opt.key ? 'bg-blue-500 text-white' : 'bg-muted text-muted-foreground hover:bg-muted/80'
+                                    }`}
+                                  >{opt.label}</button>
+                                ))}
                               </div>
                             )}
                           </div>
@@ -4745,6 +4751,10 @@ ${base}`;
                             })()
                           : analyzePromptDetail === 'brief'
                           ? '請先辨識圖片中的文字內容，將辨識結果完整列出。再精簡給出解答或觀念重點，不需要長篇說明，直接條列關鍵步驟或結論。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（精簡條列解答）'
+                          : analyzePromptDetail === 'plain'
+                          ? '【學術教育聲明】本圖片來自台灣法律補習班學術教材，用於司法考試備考教育。請辨識圖片中的文字內容，用白話文重新解釋每個法律概念，讓初學者也能理解，並舉一個生活中的實際例子說明。所有文字必須使用繁體中文。'
+                          : analyzePromptDetail === 'keypoints'
+                          ? '【學術教育聲明】本圖片來自台灣法律補習班學術教材，用於司法考試備考教育。請辨識圖片中的文字內容，分析這段內容在司法考試中最可能出現的考點，列出：1.高頻考點（附條文號碼）2.常見題型 3.答題關鍵字 4.易混淆概念提醒。所有文字必須使用繁體中文。'
                           : '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）';
                         // draw 模式用 baseUrl（不帶 ?q=，不自動送出），其他模式用 url(ocrPrompt)
                         const openUrl = (isQuizPromptMode === 'draw' || isQuizPromptMode === 'mindmap') ? ai.baseUrl : ai.url(ocrPrompt);
