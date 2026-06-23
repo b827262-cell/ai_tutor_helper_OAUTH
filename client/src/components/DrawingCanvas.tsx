@@ -37,6 +37,7 @@ export interface DrawingCanvasProps {
   saveTriggerRef?: React.MutableRefObject<(() => void) | null>; // 父層可透過此 ref 呼叫內部儲存
   appendScreenshotTriggerRef?: React.MutableRefObject<((dataUrl: string, srtContext?: string) => void) | null>; // 父層可透過此 ref 觸發插入截圖（影片截圖用）
   isSaving?: boolean; // 父層傳入儲存中狀態，顯示 loading
+  hideImageTool?: boolean; // 隱藏「圖片」工具（純手寫模式）
 }
 
 // ─── 型別 ──────────────────────────────────────────────────────────────────
@@ -364,7 +365,7 @@ function drawImageItem(ctx: CanvasRenderingContext2D, item: ImageItem, imgCache:
 }
 
 // ─── 主元件 ────────────────────────────────────────────────────────────────
-export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson, backgroundImage, backgroundFit = 'contain', onSave, saveLabel, onNewNote, onDeleteNote, onLoadBackground, defaultTemplate, initialScreenshot, appendScreenshot, onPasteOcr, saveTriggerRef, appendScreenshotTriggerRef, isSaving = false }: DrawingCanvasProps) {
+export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson, backgroundImage, backgroundFit = 'contain', onSave, saveLabel, onNewNote, onDeleteNote, onLoadBackground, defaultTemplate, initialScreenshot, appendScreenshot, onPasteOcr, saveTriggerRef, appendScreenshotTriggerRef, isSaving = false, hideImageTool = false }: DrawingCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bgCanvasRef = useRef<HTMLCanvasElement>(null); // 底層：只畫 PDF 背景
   const containerRef = useRef<HTMLDivElement>(null);
@@ -1667,7 +1668,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     { id: "highlighter" as ToolType, icon: <Highlighter className="w-3.5 h-3.5" />, label: "螢光筆" },
     { id: "eraser" as ToolType, icon: <Eraser className="w-3.5 h-3.5" />, label: "橡皮" },
     { id: "text" as ToolType, icon: <Type className="w-3.5 h-3.5" />, label: "文字" },
-    { id: "image" as ToolType, icon: <ImageIcon className="w-3.5 h-3.5" />, label: "圖片" },
+    ...(!hideImageTool ? [{ id: "image" as ToolType, icon: <ImageIcon className="w-3.5 h-3.5" />, label: "圖片" }] : []),
   ];
   // 收合工具（「更多」下拉）
   const moreTools = [

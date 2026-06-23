@@ -184,6 +184,12 @@ function DrawingNotesTab({ bookId, onGoToPage, onSwitchToLecture }: { bookId: nu
                             onClick={() => onGoToPage(pg)}
                           >跳到此頁</button>
                         )}
+                        <button
+                          className="text-xs px-2 py-0.5 rounded border border-green-300 text-green-700 hover:bg-green-50 flex items-center gap-0.5"
+                          onClick={() => {
+                            setEditingNote({ id: -1, pageNumber: pg, imageUrl: '', backgroundImageUrl: null, drawingJson: null, source: 'book' });
+                          }}
+                        ><Plus className="w-3 h-3" />新增</button>
                         {selectMode && (
                           <button
                             className="text-xs px-2 py-0.5 rounded border border-orange-300 text-orange-600 hover:bg-orange-50"
@@ -292,11 +298,13 @@ function DrawingNotesTab({ bookId, onGoToPage, onSwitchToLecture }: { bookId: nu
                             {/* 操作列 */}
                             {!selectMode && (
                               <div className="px-1.5 py-1 flex items-center justify-end gap-1">
-                                <button
-                                  className="p-1 rounded hover:bg-orange-100 text-orange-600"
-                                  title="繼續編輯"
-                                  onClick={() => setEditingNote({ id: note.id, pageNumber: note.pageNumber, imageUrl: note.imageUrl, backgroundImageUrl: (note as any).backgroundImageUrl, drawingJson: (note as any).drawingJson, source: (note as any).source, videoTimeSec: note.videoTimeSec, unitId: note.unitId })}
-                                ><Pencil className="w-3 h-3" /></button>
+                                {onGoToPage && (
+                                  <button
+                                    className="p-1 rounded hover:bg-orange-100 text-orange-600"
+                                    title="跳到此頁繼續手寫"
+                                    onClick={() => onGoToPage(note.pageNumber)}
+                                  ><Pencil className="w-3 h-3" /></button>
+                                )}
                                 <button
                                   className="p-1 rounded hover:bg-destructive/10 text-destructive"
                                   title="刪除筆記"
@@ -419,6 +427,7 @@ function DrawingNotesTab({ bookId, onGoToPage, onSwitchToLecture }: { bookId: nu
             noteMode={true}
             saveLabel="儲存筆記"
             backgroundFit="contain"
+            hideImageTool={true}
             backgroundImage={
               // 用 backgroundImageUrl（原始 PDF 截圖）作為底圖，筆跡由 drawingJson 還原
               // 若無 backgroundImageUrl（舊筆記），才 fallback 到 imageUrl
@@ -432,17 +441,17 @@ function DrawingNotesTab({ bookId, onGoToPage, onSwitchToLecture }: { bookId: nu
                 source: (editingNote.source as any) ?? 'book',
                 imageDataUrl,
                 drawingJson: pagesJson,
-                id: editingNote.id,
+                ...(editingNote.id !== -1 ? { id: editingNote.id } : {}),
                 backgroundImageUrl: undefined,
               });
             }}
             onCancel={() => setEditingNote(null)}
-            onDeleteNote={() => {
+            onDeleteNote={editingNote.id !== -1 ? () => {
               if (confirm('確定刪除這則手寫筆記？')) {
                 deleteMutation.mutate({ id: editingNote.id });
                 setEditingNote(null);
               }
-            }}
+            } : undefined}
           />
         </div>
       )}
