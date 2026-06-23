@@ -216,6 +216,11 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
     onError: () => { setImportToken(null); },
   });
   const [lastOcrText, setLastOcrText] = useState<string>(''); // 上次截圖辨識的文字（跨對話框保留）
+  // AI 工具箱
+  const [showToolbox, setShowToolbox] = useState(false); // 是否展開 AI 工具箱
+  const [toolboxTool, setToolboxTool] = useState<string | null>(null); // 目前選擇的工具
+  const [toolboxInputA, setToolboxInputA] = useState(''); // 工具輸入框 A（概念/關鍵字）
+  const [toolboxInputB, setToolboxInputB] = useState(''); // 工具輸入框 B（概念 PK 用）
   const [lastOcrScreenshotDataUrl, setLastOcrScreenshotDataUrl] = useState<string>(''); // 上次截圖的圖片（跨對話框保留）
   const [showOcrChoiceMenu, setShowOcrChoiceMenu] = useState(false); // 是否顯示「使用上次截圖 / 重新框選」提示框
   const ocrChoiceBtnRef = React.useRef<HTMLButtonElement | null>(null); // 截圖問 AI 按鈕的 ref（用於定位提示框）
@@ -4833,6 +4838,199 @@ ${base}`;
                 ))}
               </div>
               <p className="text-[10px] text-muted-foreground mt-2">{isOcrScreenshot ? isQuizPromptMode === 'draw' ? <>🎨 <b>Gemini</b>：輸入框點「🖐 生成」tag 再貼 Prompt｜<b>ChatGPT</b>：貼 Prompt 後再貼圖片一起送出</> : <>📸 先「複製 Prompt」貼到 AI 輸入框，再「複製圖片」貼到 AI 對話框一起送出。選擇題回傳 JSON 後複製，到「我的題庫」貼入儲存！</> : <>ℹ️ 文字已複製到剪貼簿，在 AI 話框直接貼上（Ctrl+V / 長按貼上）即可。</>}</p>
+
+              {/* ── AI 工具箱 ─────────────────────────────────────── */}
+              <div className="mt-3 border-t border-border pt-3">
+                <button
+                  className="w-full flex items-center justify-between text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+                  onClick={() => { setShowToolbox(v => !v); setToolboxTool(null); setToolboxInputA(''); setToolboxInputB(''); }}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" /></svg>
+                    ✨ AI 工具箱
+                  </span>
+                  <svg className={`w-3.5 h-3.5 transition-transform ${showToolbox ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+                </button>
+
+                {showToolbox && (
+                  <div className="mt-2 space-y-2">
+                    {/* 截圖類工具（需要截圖） */}
+                    {isOcrScreenshot && (
+                      <div>
+                        <p className="text-[10px] text-muted-foreground mb-1.5 font-medium">📸 截圖工具（需先截圖）</p>
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {[
+                            { key: 'compare', icon: '🗂️', label: '比較表' },
+                            { key: 'timeline', icon: '📊', label: '時間軸' },
+                            { key: 'keypoints', icon: '🎯', label: '考點整理' },
+                            { key: 'rephrase', icon: '🔁', label: '換個說法' },
+                          ].map(tool => (
+                            <button
+                              key={tool.key}
+                              className={`flex flex-col items-center gap-1 py-2 px-1 rounded-lg text-[10px] font-medium border transition-colors ${
+                                toolboxTool === tool.key
+                                  ? 'bg-orange-500 text-white border-orange-500'
+                                  : 'bg-card text-muted-foreground border-border hover:border-orange-400 hover:text-orange-600'
+                              }`}
+                              onClick={() => setToolboxTool(toolboxTool === tool.key ? null : tool.key)}
+                            >
+                              <span className="text-base leading-none">{tool.icon}</span>
+                              {tool.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 文字輸入類工具 */}
+                    <div>
+                      <p className="text-[10px] text-muted-foreground mb-1.5 font-medium">💬 文字工具（直接輸入）</p>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {[
+                          { key: 'quiz', icon: '🧪', label: '出題練習' },
+                          { key: 'essay', icon: '📝', label: '申論架構' },
+                          { key: 'statute', icon: '🔍', label: '條文速查' },
+                          { key: 'pk', icon: '⚔️', label: '概念 PK' },
+                        ].map(tool => (
+                          <button
+                            key={tool.key}
+                            className={`flex flex-col items-center gap-1 py-2 px-1 rounded-lg text-[10px] font-medium border transition-colors ${
+                              toolboxTool === tool.key
+                                ? 'bg-indigo-500 text-white border-indigo-500'
+                                : 'bg-card text-muted-foreground border-border hover:border-indigo-400 hover:text-indigo-600'
+                            }`}
+                            onClick={() => { setToolboxTool(toolboxTool === tool.key ? null : tool.key); setToolboxInputA(''); setToolboxInputB(''); }}
+                          >
+                            <span className="text-base leading-none">{tool.icon}</span>
+                            {tool.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* 工具詳細面板 */}
+                    {toolboxTool && (() => {
+                      // 截圖類 Prompt
+                      const screenshotPrompts: Record<string, string> = {
+                        compare: '【學術教育聲明】本圖片來自台灣法律補習班學術教材，用於司法考試備考教育。請辨識圖片中的文字內容，提取所有核心法律概念，用表格形式做深度比較分析（包含定義、構成要件、法律效果、條文依據、常見考點），圖片比例 16:9 橫式，所有文字必須使用繁體中文。',
+                        timeline: '【學術教育聲明】本圖片來自台灣法律補習班學術教材，用於司法考試備考教育。請辨識圖片中的文字內容，提取時間順序或程序步驟，生成一張橫式時間軸或流程圖，圖片比例 16:9 橫式，所有文字必須使用繁體中文。',
+                        keypoints: '【學術教育聲明】本圖片來自台灣法律補習班學術教材，用於司法考試備考教育。請辨識圖片中的文字內容，分析這段內容在司法考試中最可能出現的考點，列出：1.高頻考點（附條文號碼）2.常見題型 3.答題關鍵字 4.易混淆概念提醒。所有文字必須使用繁體中文。',
+                        rephrase: '【學術教育聲明】本圖片來自台灣法律補習班學術教材，用於司法考試備考教育。請辨識圖片中的文字內容，用白話文重新解釋每個法律概念，讓初學者也能理解，並舉一個生活中的實際例子說明。所有文字必須使用繁體中文。',
+                      };
+
+                      // 文字輸入類 Prompt 生成
+                      const getTextPrompt = () => {
+                        const a = toolboxInputA.trim();
+                        const b = toolboxInputB.trim();
+                        if (toolboxTool === 'quiz') {
+                          return a ? `請針對「${a}」這個法律概念，出 3 道司法考試風格的選擇題，每題附上四個選項（A/B/C/D）、正確答案及詳細解析。所有文字必須使用繁體中文。` : '';
+                        }
+                        if (toolboxTool === 'essay') {
+                          return a ? `請針對以下申論題，提供完整的答題架構框架：
+
+題目：${a}
+
+請給出：1.破題方向 2.答題架構（各段落標題與重點）3.關鍵法條引用 4.結論寫法。所有文字必須使用繁體中文。` : '';
+                        }
+                        if (toolboxTool === 'statute') {
+                          return a ? `請解釋「${a}」的內容，包含：1.條文原文 2.白話解釋 3.立法目的 4.實際案例 5.相關考點與易混淆條文。所有文字必須使用繁體中文。` : '';
+                        }
+                        if (toolboxTool === 'pk') {
+                          return (a && b) ? `請深度比較「${a}」與「${b}」的異同，包含：1.定義 2.構成要件 3.法律效果 4.條文依據 5.常見考點 6.最後用表格整理異同。所有文字必須使用繁體中文。` : '';
+                        }
+                        return '';
+                      };
+
+                      const isScreenshotTool = ['compare', 'timeline', 'keypoints', 'rephrase'].includes(toolboxTool);
+                      const isTextTool = ['quiz', 'essay', 'statute', 'pk'].includes(toolboxTool);
+                      const toolPrompt = isScreenshotTool ? screenshotPrompts[toolboxTool] : getTextPrompt();
+                      const canSend = isScreenshotTool ? true : toolPrompt.length > 0;
+
+                      const toolLabels: Record<string, string> = {
+                        compare: '🗂️ 比較表', timeline: '📊 時間軸', keypoints: '🎯 考點整理', rephrase: '🔁 換個說法',
+                        quiz: '🧪 出題練習', essay: '📝 申論架構', statute: '🔍 條文速查', pk: '⚔️ 概念 PK',
+                      };
+
+                      const aiList = EXTERNAL_AIS.filter(ai => !ai.hidden && ['chatgpt', 'gemini', 'google_ai', 'claude', 'grok'].includes(ai.key));
+
+                      return (
+                        <div className="bg-muted/40 rounded-lg p-3 space-y-2">
+                          <p className="text-xs font-semibold text-foreground">{toolLabels[toolboxTool]}</p>
+
+                          {/* 文字輸入類：顯示輸入框 */}
+                          {isTextTool && (
+                            <div className="space-y-1.5">
+                              <input
+                                className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                                placeholder={
+                                  toolboxTool === 'pk' ? '概念 A（例：正當防衛）' :
+                                  toolboxTool === 'quiz' ? '輸入概念名稱（例：正當防衛）' :
+                                  toolboxTool === 'essay' ? '輸入申論題題目' :
+                                  '輸入條文號碼或名稱（例：刑法第23條）'
+                                }
+                                value={toolboxInputA}
+                                onChange={e => setToolboxInputA(e.target.value)}
+                              />
+                              {toolboxTool === 'pk' && (
+                                <input
+                                  className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                                  placeholder="概念 B（例：緊急避難）"
+                                  value={toolboxInputB}
+                                  onChange={e => setToolboxInputB(e.target.value)}
+                                />
+                              )}
+                            </div>
+                          )}
+
+                          {/* 截圖類：顯示 Prompt 預覽 */}
+                          {isScreenshotTool && (
+                            <p className="text-[10px] text-muted-foreground bg-background rounded p-2 border border-border leading-relaxed line-clamp-3">{toolPrompt}</p>
+                          )}
+
+                          {/* AI 按鈕 */}
+                          <div className="flex flex-wrap gap-1.5">
+                            {aiList.map(ai => (
+                              <button
+                                key={ai.key}
+                                disabled={!canSend}
+                                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-white text-[10px] font-medium disabled:opacity-40 transition-colors"
+                                style={{ backgroundColor: ai.color }}
+                                onClick={() => {
+                                  if (!canSend) return;
+                                  if (isScreenshotTool) {
+                                    // 截圖類：複製圖片 + Prompt，開啟 AI
+                                    navigator.clipboard.writeText(toolPrompt).catch(() => {});
+                                    if (ocrScreenshotDataUrl) {
+                                      fetch(ocrScreenshotDataUrl).then(r => r.blob()).then(blob => {
+                                        navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]).catch(() => {});
+                                      }).catch(() => {});
+                                    }
+                                    window.open(ai.baseUrl, '_blank');
+                                    toast.success(`Prompt 已複製！在 ${ai.label} 貼上圖片後再貼 Prompt 送出 📸`, { duration: 3000 });
+                                  } else {
+                                    // 文字類：複製 Prompt，開啟 AI
+                                    const url = toolPrompt.length > 500 ? ai.baseUrl : ai.url(toolPrompt);
+                                    window.open(url, '_blank');
+                                    navigator.clipboard.writeText(toolPrompt).catch(() => {});
+                                    if (toolPrompt.length > 500) {
+                                      toast.success(`Prompt 已複製！在 ${ai.label} 貼上即可 💬`, { duration: 3000 });
+                                    }
+                                  }
+                                }}
+                              >
+                                <svg className="w-3 h-3 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d={ai.icon} /></svg>
+                                {ai.label}
+                              </button>
+                            ))}
+                          </div>
+                          {isScreenshotTool && <p className="text-[10px] text-muted-foreground">📸 點 AI 按鈕 → 自動複製 Prompt+截圖 → 貼上圖片即可生成！</p>}
+                          {isTextTool && !canSend && <p className="text-[10px] text-orange-500">請先填入{toolboxTool === 'pk' ? '兩個概念' : '內容'}後再點 AI 按鈕</p>}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
