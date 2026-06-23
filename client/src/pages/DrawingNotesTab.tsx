@@ -4,7 +4,7 @@ import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import {
   Plus, Trash2, Pencil, Check, X, BookOpen, ImageIcon, CheckSquare, Square,
-  Video, PlayCircle, Loader2,
+  Video, PlayCircle, Loader2, PenLine,
 } from "lucide-react";
 import { useIsTouchDevice } from "@/hooks/useMobile";
 import DrawingCanvas from "@/components/DrawingCanvas";
