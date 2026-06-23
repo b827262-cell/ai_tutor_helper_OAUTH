@@ -2360,6 +2360,8 @@ export function ChapterEditor({
               </div>
             );
           })
+        }
+        </>
         )}
       </div>
 
