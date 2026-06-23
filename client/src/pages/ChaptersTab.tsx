@@ -207,7 +207,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [isOcrLoading, setIsOcrLoading] = useState(false); // OCR 辨識中
   const [isOcrScreenshot, setIsOcrScreenshot] = useState(false); // 截圖模式（圖片已複製到剪貼簿）
   const [ocrScreenshotDataUrl, setOcrScreenshotDataUrl] = useState<string>(''); // 截圖 dataUrl
-  const [isQuizPromptMode, setIsQuizPromptMode] = useState<false | 'choice' | 'essay'>(false); // false=解析模式, 'choice'=選擇題測驗, 'essay'=申論題文字辨識
+  const [isQuizPromptMode, setIsQuizPromptMode] = useState<false | 'choice' | 'essay' | 'draw'>(false); // false=解析模式, 'choice'=選擇題測驗, 'essay'=申論題文字辨識, 'draw'=畫圖模式
   const [analyzePromptDetail, setAnalyzePromptDetail] = useState<'brief' | 'detail'>('detail'); // 解析模式：精簡 or 詳細
   const [showEssayPromptPanel, setShowEssayPromptPanel] = useState(false); // 申論題：顯示 Prompt 複製面板
   const [importToken, setImportToken] = useState<string | null>(null); // 一次性匯入驗證碼
@@ -4456,14 +4456,32 @@ ${base}`;
                       ☑️ 選擇題（自創題庫）
                     </button>
                     {/* 申論題按鈕暫時移除 */}
+                    <button
+                      className={`flex-1 flex items-center justify-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium transition-colors border ${
+                        isQuizPromptMode === 'draw'
+                          ? 'bg-blue-500 text-white border-blue-500'
+                          : 'bg-card text-muted-foreground border-border hover:border-blue-400 hover:text-blue-600'
+                      }`}
+                      onClick={() => {
+                        setIsQuizPromptMode('draw');
+                        toast.success('畫圖模式！請 AI 重新繪製或生成概念圖 🎨', { duration: 2500 });
+                      }}
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                      🎨 畫圖
+                    </button>
                   </div>
                   {/* 目前模式說明 + Prompt 複製 */}
                   {(() => {
                     const tokenStr = importToken ?? '';
                     const promptText = isQuizPromptMode === 'choice'
-                      ? `請辨識圖片中的選擇題，只處理題目和四個選項都完整的題目，忽略不完整的題目。請回傳 JSON 陣列格式（不要有其他說明文字）：\n[{"q":"題目文字（不含選項），如有表格用 HTML <table> 輸出","opts":["選項一的內容","選項二的內容","選項三的內容","選項四的內容"],"ans":"A","explain":"解析說明","_token":"${tokenStr}"}]\n注意：1) opts 陣列中每個選項只寫選項內容，不要包含 A. B. C. D. 前綴。 2) ans 只填選項字母（A/B/C/D），explain 請給出詳細解析。3) 每一題都必須包含 _token 欄位，內容不變。4) 題目中如有表格，必須用 HTML <table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px;"> 格式輸出，禁止用空格模擬對齊。`
+                      ? `請辨識圖片中的選擇題，只處理題目和四個選項都完整的題目，忽略不完整的題目。請回傳 JSON 陣列格式（不要有其他說明文字）：\n[{"q":"題目文字（不含選項），如有表格用 HTML <table> 輸出","opts":["\u9078\u9805\u4e00\u7684\u5167\u5bb9","\u9078\u9805\u4e8c\u7684\u5167\u5bb9","\u9078\u9805\u4e09\u7684\u5167\u5bb9","\u9078\u9805\u56db\u7684\u5167\u5bb9"],"ans":"A","explain":"解析說明","_token":"${tokenStr}"}]\n注意：1) opts 陣列中每個選項只寫選項內容，不要包含 A. B. C. D. 前綴。 2) ans 只填選項字母（A/B/C/D），explain 請給出詳細解析。3) 每一題都必須包含 _token 欄位，內容不變。4) 題目中如有表格，必須用 HTML <table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px;"> 格式輸出，禁止用空格模擬對齊。`
                       : isQuizPromptMode === 'essay'
                       ? '請將圖片中的所有文字與表格完整辨識，規則如下：\n1. 【純文字段落】：完整保留原文，不増刪任何文字。\n2. 【表格】：必須使用 HTML 格式輸出，格式如下：\n<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px;">\n  <thead><tr style="background:#f0f0f0;"><th>欄位一</th><th>欄位二</th></tr></thead>\n  <tbody><tr><td>資料</td><td>資料</td></tr></tbody>\n</table>\n3. 禁止用空格或 Tab 模擬表格對齊，所有表格一律用 HTML <table> 輸出。\n4. 只輸出辨識後的文字與 HTML 表格，不要加任何說明、標題或前言。'
+                      : isQuizPromptMode === 'draw'
+                      ? (analyzePromptDetail === 'brief'
+                        ? '請分析這張圖片的內容，用清晰專業的方式重新繪製。保留所有資訊和結構，使用標準符號（流程圖/表格/示意圖），讓圖片更易讀、更美觀。'
+                        : '請根據圖片中的文字內容，畫出對應的概念圖或心智圖，用視覺化方式呼現重點概念和它們之間的關係。')
                       : analyzePromptDetail === 'brief'
                       ? '請先辨識圖片中的文字內容，將辨識結果完整列出。再精簡給出解答或觀念重點，不需要長篇說明，直接條列關鍵步驟或結論。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（精簡條列解答）'
                       : '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）';
@@ -4471,14 +4489,32 @@ ${base}`;
                       ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
                       : isQuizPromptMode === 'essay'
                       ? 'bg-orange-50 dark:bg-orange-950/30 border-orange-200 dark:border-orange-800 text-orange-700 dark:text-orange-300'
+                      : isQuizPromptMode === 'draw'
+                      ? 'bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
                       : 'bg-violet-50 dark:bg-violet-950/30 border-violet-200 dark:border-violet-800 text-violet-700 dark:text-violet-300';
-                    const modeLabel = isQuizPromptMode === 'choice' ? '選擇題 Prompt' : isQuizPromptMode === 'essay' ? '申論題 Prompt' : '解析 Prompt';
+                    const modeLabel = isQuizPromptMode === 'choice' ? '選擇題 Prompt' : isQuizPromptMode === 'essay' ? '申論題 Prompt' : isQuizPromptMode === 'draw' ? '畫圖 Prompt' : '解析 Prompt';
                     return (
                       <div className={`w-full rounded-lg border px-3 py-2 text-xs ${modeColor}`}>
                         <div className="flex items-center justify-between mb-1.5">
                           <div className="flex items-center gap-2">
-                            <span className="font-semibold">{isQuizPromptMode === 'choice' ? '☑️' : isQuizPromptMode === 'essay' ? '📝' : '📖'} {modeLabel}</span>
-                            {/* 解析模式才顯示精簡/詳細切換 */}
+                            <span className="font-semibold">{isQuizPromptMode === 'choice' ? '☑️' : isQuizPromptMode === 'essay' ? '📝' : isQuizPromptMode === 'draw' ? '🎨' : '📖'} {modeLabel}</span>
+                            {/* 解析模式才顯示精簡/詳細切換；畫圖模式顯示重繪/概念圖切換 */}
+                            {isQuizPromptMode === 'draw' && (
+                              <div className="flex rounded border border-border overflow-hidden text-xs font-medium">
+                                <button
+                                  onClick={() => setAnalyzePromptDetail('brief')}
+                                  className={`px-3 py-1 transition-colors ${
+                                    analyzePromptDetail === 'brief' ? 'bg-blue-500 text-white' : 'bg-muted text-muted-foreground hover:bg-muted/80'
+                                  }`}
+                                >重新繪製</button>
+                                <button
+                                  onClick={() => setAnalyzePromptDetail('detail')}
+                                  className={`px-3 py-1 transition-colors ${
+                                    analyzePromptDetail === 'detail' ? 'bg-blue-500 text-white' : 'bg-muted text-muted-foreground hover:bg-muted/80'
+                                  }`}
+                                >概念圖</button>
+                              </div>
+                            )}
                             {isQuizPromptMode === false && (
                               <div className="flex rounded border border-border overflow-hidden text-xs font-medium">
                                 <button
@@ -4602,10 +4638,20 @@ ${base}`;
                   ⭐ 申論題表格支援最佳：Grok &gt; Claude &gt; ChatGPT
                 </div>
               )}
+              {isQuizPromptMode === 'draw' && (
+                <div className="text-[10px] text-blue-600 dark:text-blue-400 mb-1.5 flex items-center gap-1">
+                  <svg className="w-3 h-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd"/></svg>
+                  🎨 畫圖推薦：ChatGPT 效果最好（免費有限次），Gemini 免費無限
+                </div>
+              )}
               <div className="text-[10px] text-muted-foreground mb-2">點任一 AI 按鈕，自動複製文字並開啟該 AI</div>
               <div className="flex flex-wrap gap-2">
                 {EXTERNAL_AIS.filter(ai => {
                   if (!ai.hidden) {
+                    // 畫圖模式：只顯示 Google、Gemini、ChatGPT
+                    if (isQuizPromptMode === 'draw') {
+                      return ['google_ai', 'gemini', 'chatgpt'].includes(ai.key);
+                    }
                     // 申論題截圖模式：只顯示 Grok、Claude、ChatGPT
                     if (isOcrScreenshot && isQuizPromptMode === 'essay') {
                       return ['grok', 'claude', 'chatgpt'].includes(ai.key);
@@ -4614,6 +4660,11 @@ ${base}`;
                   }
                   return false;
                 }).sort((a, b) => {
+                  // 畫圖模式：依 Google > Gemini > ChatGPT 排序
+                  if (isQuizPromptMode === 'draw') {
+                    const order = ['google_ai', 'gemini', 'chatgpt'];
+                    return order.indexOf(a.key) - order.indexOf(b.key);
+                  }
                   // 申論題模式：依 Grok > Claude > ChatGPT 排序
                   if (isOcrScreenshot && isQuizPromptMode === 'essay') {
                     const order = ['grok', 'claude', 'chatgpt'];
@@ -4629,9 +4680,13 @@ ${base}`;
                         // 截圖模式：先同步開啟視窗（iOS Safari 要求在同步事件中執行），再 async 複製圖片
                         const tokenStr = importToken ? importToken : '';
                         const ocrPrompt = isQuizPromptMode === 'choice'
-                          ? `請辨識圖片中的選擇題，只處理題目和四個選項都完整的題目，忽略不完整的題目。請回傳 JSON 陣列格式（不要有其他說明文字）：\n[{"q":"題目文字（不含選項），如有表格用 HTML <table> 輸出","opts":["\u9078項一的內容","\u9078項二的內容","\u9078項三的內容","\u9078項四的內容"],"ans":"A","explain":"解析說明","_token":"${tokenStr}"}]\n注意：1) opts 陣列中每個選項只寫選項內容，不要包含 A. B. C. D. 前綴。 2) ans 只填選項字母（A/B/C/D），explain 請給出詳細解析。3) 每一題都必須包含 _token 欄位，內容不變。4) 題目中如有表格，必須用 HTML <table border=\"1\" cellpadding=\"6\" cellspacing=\"0\" style=\"border-collapse:collapse;width:100%;font-size:14px;\"> 格式輸出，禁止用空格模擬對齊。`
+                          ? `請辨識圖片中的選擇題，只處理題目和四個選項都完整的題目，忽略不完整的題目。請回傳 JSON 陣列格式（不要有其他說明文字）：\n[{"q":"題目文字（不含選項），如有表格用 HTML <table> 輸出","opts":["\u9078\u9805\u4e00\u7684\u5167\u5bb9","\u9078\u9805\u4e8c\u7684\u5167\u5bb9","\u9078\u9805\u4e09\u7684\u5167\u5bb9","\u9078\u9805\u56db\u7684\u5167\u5bb9"],"ans":"A","explain":"解析說明","_token":"${tokenStr}"}]\n注意：1) opts 陣列中每個選項只寫選項內容，不要包含 A. B. C. D. 前綴。 2) ans 只填選項字母（A/B/C/D），explain 請給出詳細解析。3) 每一題都必須包含 _token 欄位，內容不變。4) 題目中如有表格，必須用 HTML <table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px;"> 格式輸出，禁止用空格模擬對齊。`
                           : isQuizPromptMode === 'essay'
-                          ? '請將圖片中的所有文字與表格完整辨識，規則如下：\n1. 【純文字段落】：完整保留原文，不增刪任何文字。\n2. 【表格】：必須使用 HTML 格式輸出，格式如下：\n<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px;">\n  <thead><tr style="background:#f0f0f0;"><th>欄位一</th><th>欄位二</th></tr></thead>\n  <tbody><tr><td>資料</td><td>資料</td></tr></tbody>\n</table>\n3. 禁止用空格或 Tab 模擬表格對齊，所有表格一律用 HTML <table> 輸出。\n4. 只輸出辨識後的文字與 HTML 表格，不要加任何說明、標題或前言。'
+                          ? '請將圖片中的所有文字與表格完整辨識，規則如下：\n1. 【純文字段落】：完整保留原文，不増刪任何文字。\n2. 【表格】：必須使用 HTML 格式輸出，格式如下：\n<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px;">\n  <thead><tr style="background:#f0f0f0;"><th>欄位一</th><th>欄位二</th></tr></thead>\n  <tbody><tr><td>資料</td><td>資料</td></tr></tbody>\n</table>\n3. 禁止用空格或 Tab 模擬表格對齊，所有表格一律用 HTML <table> 輸出。\n4. 只輸出辨識後的文字與 HTML 表格，不要加任何說明、標題或前言。'
+                          : isQuizPromptMode === 'draw'
+                          ? (analyzePromptDetail === 'brief'
+                            ? '請分析這張圖片的內容，用清晰專業的方式重新繪製。保留所有資訊和結構，使用標準符號（流程圖/表格/示意圖），讓圖片更易讀、更美觀。'
+                            : '請根據圖片中的文字內容，畫出對應的概念圖或心智圖，用視覺化方式呼現重點概念和它們之間的關係。')
                           : analyzePromptDetail === 'brief'
                           ? '請先辨識圖片中的文字內容，將辨識結果完整列出。再精簡給出解答或觀念重點，不需要長篇說明，直接條列關鍵步驟或結論。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（精簡條列解答）'
                           : '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）';
@@ -4647,6 +4702,8 @@ ${base}`;
                               ? `截圖已複製！在 ${ai.label} 貼上圖片，AI 回傳 JSON 後複製存入選擇題題庫 ☑️`
                               : isQuizPromptMode === 'essay'
                               ? `截圖已複製！在 ${ai.label} 貼上圖片，AI 辨識文字後複製貼入申論題庫 📝`
+                              : isQuizPromptMode === 'draw'
+                              ? `截圖已複製！在 ${ai.label} 貼上圖片，請 AI 重新繪製或生成概念圖 🎨`
                               : `截圖已複製！在 ${ai.label} 貼上圖片後送出！`,
                             { duration: 3000 }
                           );
