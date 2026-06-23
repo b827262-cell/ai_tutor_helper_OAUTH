@@ -239,11 +239,11 @@ export default function OcrSelectionBox({
           />
         ))}
 
-        {/* 確認/取消按鈕 - 固定在框底部 */}
+        {/* 確認/取消按鈕 - 固定在框頂部 */}
         <div
           style={{
             position: 'absolute',
-            bottom: -48,
+            top: -48,
             left: '50%',
             transform: 'translateX(-50%)',
             display: 'flex',
