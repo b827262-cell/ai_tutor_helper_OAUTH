@@ -207,8 +207,8 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [isOcrLoading, setIsOcrLoading] = useState(false); // OCR 辨識中
   const [isOcrScreenshot, setIsOcrScreenshot] = useState(false); // 截圖模式（圖片已複製到剪貼簿）
   const [ocrScreenshotDataUrl, setOcrScreenshotDataUrl] = useState<string>(''); // 截圖 dataUrl
-  const [isQuizPromptMode, setIsQuizPromptMode] = useState<false | 'choice' | 'essay' | 'draw'>(false); // false=解析模式, 'choice'=選擇題測驗, 'essay'=申論題文字辨識, 'draw'=畫圖模式
-  const [analyzePromptDetail, setAnalyzePromptDetail] = useState<'brief' | 'detail' | 'manga' | 'cute' | 'illustration' | 'realistic' | 'sketch' | 'mindmap'>('detail'); // 解析模式：精簡 or 詳細；畫圖模式：風格選擇
+  const [isQuizPromptMode, setIsQuizPromptMode] = useState<false | 'choice' | 'essay' | 'draw' | 'mindmap'>(false); // false=解析模式, 'choice'=選擇題測驗, 'essay'=申論題文字辨識, 'draw'=畫圖模式
+  const [analyzePromptDetail, setAnalyzePromptDetail] = useState<'brief' | 'detail' | 'manga' | 'cute' | 'illustration' | 'realistic' | 'sketch' | 'mindmap_academic' | 'mindmap_colorful' | 'mindmap_simple' | 'mindmap_illustrated' | 'mindmap_flow' | 'mindmap'>('detail'); // 解析模式：精簡 or 詳細；畫圖模式：風格選擇
   const [showEssayPromptPanel, setShowEssayPromptPanel] = useState(false); // 申論題：顯示 Prompt 複製面板
   const [importToken, setImportToken] = useState<string | null>(null); // 一次性匯入驗證碼
   const generateImportTokenMutation = trpc.questionBanks.generateImportToken.useMutation({
@@ -4471,6 +4471,21 @@ ${base}`;
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
                       🎨 畫圖
                     </button>
+                    <button
+                      className={`flex-1 flex items-center justify-center gap-1.5 text-xs px-3 py-2 rounded border transition-colors ${
+                        isQuizPromptMode === 'mindmap'
+                          ? 'bg-teal-500 text-white border-teal-500'
+                          : 'bg-card text-muted-foreground border-border hover:border-teal-400 hover:text-teal-600'
+                      }`}
+                      onClick={() => {
+                        setIsQuizPromptMode('mindmap');
+                        setAnalyzePromptDetail('mindmap_academic');
+                        toast.success('🧠 心智圖模式！選擇風格後點 AI 按鈕，複製 Prompt 貼到外部 AI 生成心智圖', { duration: 2500 });
+                      }}
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" strokeWidth={2}/><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v3m0 12v3M3 12h3m12 0h3m-3.5-6.5-2 2m-7 7-2 2m0-11 2 2m7 7 2 2" /></svg>
+                      🧠 心智圖
+                    </button>
                   </div>
                   {/* 目前模式說明 + Prompt 複製 */}
                   {(() => {
@@ -4487,7 +4502,6 @@ ${base}`;
                             illustration: '【學術教育聲明】本圖片來自台灣法律補習班學術教材，用於司法考試備考教育。請以教育資訊圖表方式呈現，禁止描繪任何暴力或敏感畫面。\n\n請先辨識圖片中的文字內容，提取核心法律概念（概念名稱、條文號碼、層級關係），再用現代扁平插畫風格重新詮釋為資訊圖表。版面結構：16:9 橫式，頂部深色標題欄加中間樹狀或橫向流程圖（每個概念用幾何色塊節點）加底部條文索引列。風格：扁平向量插畫、大膽配色（深藍/珊瑚紅/琉璃綠）、幾何圖形節點、小圖示內嵌在文字旁、整齊對稱排版、繁體中文、白色背景。輸出格式：16:9 橫式，1920x1080 以上，禁止直式或正方形構圖。',
                             realistic: '【學術教育聲明】本圖片來自台灣法律補習班學術教材，用於司法考試備考教育。請以教育資訊圖表方式呈現，禁止描繪任何暴力或敏感畫面。\n\n請先辨識圖片中的文字內容，提取主要法律概念名稱和條文號碼，根據概念的性質自由選擇最能詮釋該概念的寫實場景（例如：競合論指法官審閱多份文件；正當防衛指緊急情境的靜態象徵；罪責指沉思中的人物剪影；刑罰指法院外觀或判決書）。風格：電影級光線、景深模糊背景、溫暖金棕色調。文字疊加：頂部大標題（白色帶陰影）、中間2-3個關鍵概念、底部條文號碼。禁止固定使用天秤或法槌，讓場景服務內容。輸出格式：16:9 橫式，1920x1080 以上，禁止直式或正方形構圖。',
                             sketch: '【學術教育聲明】本圖片來自台灣法律補習班學術教材，用於司法考試備考教育。請以教育資訊圖表方式呈現，禁止描繪任何暴力或敏感畫面。\n\n請先辨識圖片中的文字內容，提取核心法律概念（概念名稱、條文號碼、邏輯關係），再用手繪簡筆畫風格重新詮釋為筆記圖表。版面結構：16:9 橫式，白板或筆記本背景，手繪方框標注每個概念加條文號碼，箭頭連接概念關係，重要術語用紅色手寫圈起。風格：簡拙手繪線條、黑色主筆跡加藍色或紅色點綴、手寫風格繁體中文標注、簡單小圖示配合文字。輸出格式：16:9 橫式，1920x1080 以上，禁止直式或正方形構圖。',
-                            mindmap: '請先辨識圖片中的所有文字內容，將辨識結果完整列出。再根據內容提取核心概念，以 Markdown 心智圖格式輸出（使用縮排層級表示主幹與分支關係）。格式範例：\n# 中心主題\n## 主幹一\n- 分支 1.1\n  - 細節 1.1.1\n## 主幹二\n- 分支 2.1\n請確保層級清晰、概念完整，並在最後附上一段簡短說明。',
                           };
                           return drawPrompts[analyzePromptDetail] ?? drawPrompts['illustration'];
                         })()
@@ -4698,6 +4712,17 @@ ${base}`;
                           ? `請辨識圖片中的選擇題，只處理題目和四個選項都完整的題目，忽略不完整的題目。請回傳 JSON 陣列格式（不要有其他說明文字）：\n[{"q":"題目文字（不含選項），如有表格用 HTML <table> 輸出","opts":["\u9078\u9805\u4e00\u7684\u5167\u5bb9","\u9078\u9805\u4e8c\u7684\u5167\u5bb9","\u9078\u9805\u4e09\u7684\u5167\u5bb9","\u9078\u9805\u56db\u7684\u5167\u5bb9"],"ans":"A","explain":"解析說明","_token":"${tokenStr}"}]\n注意：1) opts 陣列中每個選項只寫選項內容，不要包含 A. B. C. D. 前綴。 2) ans 只填選項字母（A/B/C/D），explain 請給出詳細解析。3) 每一題都必須包含 _token 欄位，內容不變。4) 題目中如有表格，必須用 HTML <table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px;"> 格式輸出，禁止用空格模擬對齊。`
                           : isQuizPromptMode === 'essay'
                           ? '請將圖片中的所有文字與表格完整辨識，規則如下：\n1. 【純文字段落】：完整保留原文，不増刪任何文字。\n2. 【表格】：必須使用 HTML 格式輸出，格式如下：\n<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px;">\n  <thead><tr style="background:#f0f0f0;"><th>欄位一</th><th>欄位二</th></tr></thead>\n  <tbody><tr><td>資料</td><td>資料</td></tr></tbody>\n</table>\n3. 禁止用空格或 Tab 模擬表格對齊，所有表格一律用 HTML <table> 輸出。\n4. 只輸出辨識後的文字與 HTML 表格，不要加任何說明、標題或前言。'
+                          : isQuizPromptMode === 'mindmap'
+                          ? (() => {
+                              const mindmapPrompts: Record<string, string> = {
+                                mindmap_academic: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係。然後根據這些概念，直接生成一張專業學術風格的視覺化心智圖圖片。風格要求：深藍色主調，中心大圓形放置核心主題，主幹節點用深藍/深綠圓角矩形，子節點用較淡色小圓角矩形，節點間用曲線連接，整體專業且整齊、繁體中文標注、專業教材風格，圖片比例16:9橫式。請直接生成圖片，不需要文字說明。',
+                                mindmap_colorful: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係。然後根據這些概念，直接生成一張鮮豔彩色的視覺化心智圖圖片。風格要求：放射狀設計，中心為深色大圓形放置核心主題，4-8個主幹概念各用不同鮮豔彩色（藍/綠/橙/紫/紅/青）的圓角矩形向外放射分佈，每個主幹再延伸2-6個子節點，節點之間用曲線連接，整體配色鮮豔、層次分明、繁體中文標注，圖片比例16:9橫式。請直接生成圖片，不需要文字說明。',
+                                mindmap_simple: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係。然後根據這些概念，直接生成一張簡約清爽的視覺化心智圖圖片。風格要求：白色背景，中心用深色大圓形，主幹用灰藍色圓角矩形，子節點用淡灰小方塊，節點間用細直線連接，整體簡潔、空白充足、繁體中文標注，圖片比例16:9橫式。請直接生成圖片，不需要文字說明。',
+                                mindmap_illustrated: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係。然後根據這些概念，直接生成一張插畫風格的視覺化心智圖圖片。風格要求：放射狀設計，中心大圓形內有主題圖示，每個主幹節點內有小圖示（emoji或簡單圖形）配合文字，子節點用圓形或小標籤表示，整體活潑、彩色豐富、繁體中文標注、專業教材風格，圖片比例16:9橫式。請直接生成圖片，不需要文字說明。',
+                                mindmap_flow: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係。然後根據這些概念，直接生成一張流程圖風格的視覺化心智圖圖片。風格要求：橫向流程圖設計，左到右主幹流程，每個主幹概念用圓角矩形加箭頭指向符連接，子概念向下分支，配色用漸變色（藍→綠→橙）表示層次，繁體中文標注、專業教材風格，圖片比例16:9橫式。請直接生成圖片，不需要文字說明。',
+                              };
+                              return mindmapPrompts[analyzePromptDetail] ?? mindmapPrompts['mindmap_academic'];
+                            })()
                           : isQuizPromptMode === 'draw'
                           ? (() => {
               const drawPrompts: Record<string, string> = {
@@ -4706,7 +4731,6 @@ ${base}`;
                 illustration: '【學術教育聲明】本圖片來自台灣法律補習班學術教材，用於司法考試備考教育。請以教育資訊圖表方式呈現，禁止描繪任何暴力或敏感畫面。\n\n請先辨識圖片中的文字內容，提取核心法律概念（概念名稱、條文號碼、層級關係），再用現代扁平插畫風格重新詮釋為資訊圖表。版面結構：16:9 橫式，頂部深色標題欄加中間樹狀或橫向流程圖（每個概念用幾何色塊節點）加底部條文索引列。風格：扁平向量插畫、大膽配色（深藍/珊瑚紅/琉璃綠）、幾何圖形節點、小圖示內嵌在文字旁、整齊對稱排版、繁體中文、白色背景。輸出格式：16:9 橫式，1920x1080 以上，禁止直式或正方形構圖。',
                 realistic: '【學術教育聲明】本圖片來自台灣法律補習班學術教材，用於司法考試備考教育。請以教育資訊圖表方式呈現，禁止描繪任何暴力或敏感畫面。\n\n請先辨識圖片中的文字內容，提取主要法律概念名稱和條文號碼，根據概念的性質自由選擇最能詮釋該概念的寫實場景（例如：競合論指法官審閱多份文件；正當防衛指緊急情境的靜態象徵；罪責指沉思中的人物剪影；刑罰指法院外觀或判決書）。風格：電影級光線、景深模糊背景、溫暖金棕色調。文字疊加：頂部大標題（白色帶陰影）、中間2-3個關鍵概念、底部條文號碼。禁止固定使用天秤或法槌，讓場景服務內容。輸出格式：16:9 橫式，1920x1080 以上，禁止直式或正方形構圖。',
                 sketch: '【學術教育聲明】本圖片來自台灣法律補習班學術教材，用於司法考試備考教育。請以教育資訊圖表方式呈現，禁止描繪任何暴力或敏感畫面。\n\n請先辨識圖片中的文字內容，提取核心法律概念（概念名稱、條文號碼、邏輯關係），再用手繪簡筆畫風格重新詮釋為筆記圖表。版面結構：16:9 橫式，白板或筆記本背景，手繪方框標注每個概念加條文號碼，箭頭連接概念關係，重要術語用紅色手寫圈起。風格：簡拙手繪線條、黑色主筆跡加藍色或紅色點綴、手寫風格繁體中文標注、簡單小圖示配合文字。輸出格式：16:9 橫式，1920x1080 以上，禁止直式或正方形構圖。',
-                mindmap: '請先辨識圖片中的所有文字內容，將辨識結果完整列出。再根據內容提取核心概念，以 Markdown 心智圖格式輸出（使用縮排層級表示主幹與分支關係）。格式範例：\n# 中心主題\n## 主幹一\n- 分支 1.1\n  - 細節 1.1.1\n## 主幹二\n- 分支 2.1\n請確保層級清晰、概念完整，並在最後附上一段簡短說明。',
               };
               return drawPrompts[analyzePromptDetail] ?? drawPrompts['illustration'];
                             })()
@@ -4714,7 +4738,7 @@ ${base}`;
                           ? '請先辨識圖片中的文字內容，將辨識結果完整列出。再精簡給出解答或觀念重點，不需要長篇說明，直接條列關鍵步驟或結論。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（精簡條列解答）'
                           : '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）';
                         // draw 模式用 baseUrl（不帶 ?q=，不自動送出），其他模式用 url(ocrPrompt)
-                        const openUrl = isQuizPromptMode === 'draw' ? ai.baseUrl : ai.url(ocrPrompt);
+                        const openUrl = (isQuizPromptMode === 'draw' || isQuizPromptMode === 'mindmap') ? ai.baseUrl : ai.url(ocrPrompt);
                         // 先同步開視窗（iOS Safari 不攔截）
                         const newWin = window.open(openUrl, '_blank');
                         // 再 async 複製截圖到剪貼簿
