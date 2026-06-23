@@ -4505,6 +4505,17 @@ ${base}`;
                           };
                           return drawPrompts[analyzePromptDetail] ?? drawPrompts['illustration'];
                         })()
+                      : isQuizPromptMode === 'mindmap'
+                      ? (() => {
+                          const mindmapPrompts: Record<string, string> = {
+                            mindmap_academic: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係。然後根據這些概念，直接生成一張專業學術風格的視覺化心智圖圖片。風格要求：深藍色主調，中心大圓形放置核心主題，主幹節點用深藍/深綠圓角矩形，子節點用較淡色小圓角矩形，節點間用曲線連接，整體專業且整齊、繁體中文標注、專業教材風格，圖片比例16:9橫式。請直接生成圖片，不需要文字說明。',
+                            mindmap_colorful: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係。然後根據這些概念，直接生成一張鮮豔彩色的視覺化心智圖圖片。風格要求：放射狀設計，中心為深色大圓形放置核心主題，4-8個主幹概念各用不同鮮豔彩色（藍/綠/橙/紫/紅/青）的圓角矩形向外放射分佈，每個主幹再延伸2-6個子節點，節點之間用曲線連接，整體配色鮮豔、層次分明、繁體中文標注，圖片比例16:9橫式。請直接生成圖片，不需要文字說明。',
+                            mindmap_simple: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係。然後根據這些概念，直接生成一張簡約清爽的視覺化心智圖圖片。風格要求：白色背景，中心用深色大圓形，主幹用灰藍色圓角矩形，子節點用淡灰小方塊，節點間用細直線連接，整體簡潔、空白充足、繁體中文標注，圖片比例16:9橫式。請直接生成圖片，不需要文字說明。',
+                            mindmap_illustrated: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係。然後根據這些概念，直接生成一張插畫風格的視覺化心智圖圖片。風格要求：放射狀設計，中心大圓形內有主題圖示，每個主幹節點內有小圖示（emoji或簡單圖形）配合文字，子節點用圓形或小標籤表示，整體活潑、彩色豐富、繁體中文標注、專業教材風格，圖片比例16:9橫式。請直接生成圖片，不需要文字說明。',
+                            mindmap_flow: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係。然後根據這些概念，直接生成一張流程圖風格的視覺化心智圖圖片。風格要求：橫向流程圖設計，左到右主幹流程，每個主幹概念用圓角矩形加箭頭指向符連接，子概念向下分支，配色用漸變色（藍→綠→橙）表示層次，繁體中文標注、專業教材風格，圖片比例16:9橫式。請直接生成圖片，不需要文字說明。',
+                          };
+                          return mindmapPrompts[analyzePromptDetail] ?? mindmapPrompts['mindmap_academic'];
+                        })()
                       : analyzePromptDetail === 'brief'
                       ? '請先辨識圖片中的文字內容，將辨識結果完整列出。再精簡給出解答或觀念重點，不需要長篇說明，直接條列關鍵步驟或結論。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（精簡條列解答）'
                       : '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）';
@@ -4514,13 +4525,15 @@ ${base}`;
                       ? 'bg-orange-50 dark:bg-orange-950/30 border-orange-200 dark:border-orange-800 text-orange-700 dark:text-orange-300'
                       : isQuizPromptMode === 'draw'
                       ? 'bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                      : isQuizPromptMode === 'mindmap'
+                      ? 'bg-teal-50 dark:bg-teal-950/30 border-teal-200 dark:border-teal-800 text-teal-700 dark:text-teal-300'
                       : 'bg-violet-50 dark:bg-violet-950/30 border-violet-200 dark:border-violet-800 text-violet-700 dark:text-violet-300';
-                    const modeLabel = isQuizPromptMode === 'choice' ? '選擇題 Prompt' : isQuizPromptMode === 'essay' ? '申論題 Prompt' : isQuizPromptMode === 'draw' ? '畫圖 Prompt' : '解析 Prompt';
+                    const modeLabel = isQuizPromptMode === 'choice' ? '選擇題 Prompt' : isQuizPromptMode === 'essay' ? '申論題 Prompt' : isQuizPromptMode === 'draw' ? '畫圖 Prompt' : isQuizPromptMode === 'mindmap' ? '心智圖 Prompt' : '解析 Prompt';
                     return (
                       <div className={`w-full rounded-lg border px-3 py-2 text-xs ${modeColor}`}>
                         <div className="flex items-center justify-between mb-1.5">
                           <div className="flex items-center gap-2">
-                            <span className="font-semibold">{isQuizPromptMode === 'choice' ? '☑️' : isQuizPromptMode === 'essay' ? '📝' : isQuizPromptMode === 'draw' ? '🎨' : '📖'} {modeLabel}</span>
+                            <span className="font-semibold">{isQuizPromptMode === 'choice' ? '☑️' : isQuizPromptMode === 'essay' ? '📝' : isQuizPromptMode === 'draw' ? '🎨' : isQuizPromptMode === 'mindmap' ? '🧠' : '📖'} {modeLabel}</span>
                             {/* 解析模式才顯示精簡/詳細切換；畫圖模式顯示重繪/概念圖切換 */}
                             {isQuizPromptMode === 'draw' && (
                               <div className="flex flex-wrap gap-1">
@@ -4530,7 +4543,6 @@ ${base}`;
                                   { key: 'illustration', label: '🖼️ 插畫' },
                                   { key: 'realistic', label: '📸 寫實' },
                                   { key: 'sketch', label: '✏️ 簡筆' },
-                                  { key: 'mindmap', label: '🧠 心智圖' },
                                 ] as const).map(style => (
                                   <button
                                     key={style.key}
