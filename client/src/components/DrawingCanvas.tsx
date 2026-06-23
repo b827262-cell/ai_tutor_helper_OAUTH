@@ -2304,7 +2304,14 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
                 size="sm"
                 variant="outline"
                 className="h-7 px-2 text-xs"
-                onClick={onCancel}
+                onClick={() => {
+                  if (onSave) {
+                    // 有 onSave 時，彈出確認對話框讓用戶選擇是否儲存
+                    setShowCloseConfirm(true);
+                  } else {
+                    onCancel();
+                  }
+                }}
                 title="關閉畫板"
               >
                 ✕ 關閉

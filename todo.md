@@ -1204,3 +1204,6 @@ WHERE tutor_subject_video_courses.subject_id = :subjectId
 - [ ] 後台 UI：AdminSmartBooksChapterEditor 每章加入鎖定設定（免費/點數N點/付費）
 - [ ] 學生端 UI：ChaptersTab 鎖定章節顯示鎖頭圖示和所需點數
 - [ ] 學生端 UI：點擊鎖定章節時顯示解鎖對話框（確認扣點數）
+- [x] 隱藏智能書本頁面工具列中的「查看筆記／貼圖筆記」按鈕（暫時不開放）
+- [x] 修復智能手稿畫板按「關閉」後無法儲存到手稿筆記的問題
+

@@ -1922,8 +1922,8 @@ ${base}`;
               </button>
             </div>
 
-            {/* 筆記按鈕：iPad 顯示「手寫筆記」，電腦顯示「貼圖筆記」（浮動視窗，可跨頁） */}
-            {!isTouchDevice && (
+            {/* 筆記按鈕：iPad 顯示「手寫筆記」，電腦顯示「貼圖筆記」（浮動視窗，可跨頁）— 暫時隱藏電腦端按鈕 */}
+            {false && !isTouchDevice && (
               <button
                 className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
                   bookId && pdfNotePages.includes(currentPage)
