@@ -208,7 +208,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [isOcrScreenshot, setIsOcrScreenshot] = useState(false); // 截圖模式（圖片已複製到剪貼簿）
   const [ocrScreenshotDataUrl, setOcrScreenshotDataUrl] = useState<string>(''); // 截圖 dataUrl
   const [isQuizPromptMode, setIsQuizPromptMode] = useState<false | 'choice' | 'essay' | 'draw' | 'mindmap'>(false); // false=解析模式, 'choice'=選擇題測驗, 'essay'=申論題文字辨識, 'draw'=畫圖模式
-  const [analyzePromptDetail, setAnalyzePromptDetail] = useState<'brief' | 'detail' | 'manga' | 'cute' | 'illustration' | 'realistic' | 'sketch' | 'mindmap_academic' | 'mindmap_colorful' | 'mindmap_simple' | 'mindmap_illustrated' | 'mindmap_flow' | 'mindmap'>('detail'); // 解析模式：精簡 or 詳細；畫圖模式：風格選擇
+  const [analyzePromptDetail, setAnalyzePromptDetail] = useState<'brief' | 'detail' | 'manga' | 'cute' | 'illustration' | 'realistic' | 'sketch' | 'mindmap_manga' | 'mindmap_cute' | 'mindmap_illustration' | 'mindmap_realistic' | 'mindmap_sketch'>('detail'); // 解析模式：精簡 or 詳細；畫圖模式：風格選擇
   const [showEssayPromptPanel, setShowEssayPromptPanel] = useState(false); // 申論題：顯示 Prompt 複製面板
   const [importToken, setImportToken] = useState<string | null>(null); // 一次性匯入驗證碼
   const generateImportTokenMutation = trpc.questionBanks.generateImportToken.useMutation({
@@ -4479,7 +4479,7 @@ ${base}`;
                       }`}
                       onClick={() => {
                         setIsQuizPromptMode('mindmap');
-                        setAnalyzePromptDetail('mindmap_academic');
+                        setAnalyzePromptDetail('mindmap_manga');
                         toast.success('🧠 心智圖模式！選擇風格後點 AI 按鈕，複製 Prompt 貼到外部 AI 生成心智圖', { duration: 2500 });
                       }}
                     >
@@ -4508,13 +4508,13 @@ ${base}`;
                       : isQuizPromptMode === 'mindmap'
                       ? (() => {
                           const mindmapPrompts: Record<string, string> = {
-                            mindmap_academic: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係。然後根據這些概念，直接生成一張專業學術風格的視覺化心智圖圖片。風格要求：深藍色主調，中心大圓形放置核心主題，主幹節點用深藍/深綠圓角矩形，子節點用較淡色小圓角矩形，節點間用曲線連接，整體專業且整齊、繁體中文標注、專業教材風格，圖片比例16:9橫式。請直接生成圖片，不需要文字說明。',
-                            mindmap_colorful: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係。然後根據這些概念，直接生成一張鮮豔彩色的視覺化心智圖圖片。風格要求：放射狀設計，中心為深色大圓形放置核心主題，4-8個主幹概念各用不同鮮豔彩色（藍/綠/橙/紫/紅/青）的圓角矩形向外放射分佈，每個主幹再延伸2-6個子節點，節點之間用曲線連接，整體配色鮮豔、層次分明、繁體中文標注，圖片比例16:9橫式。請直接生成圖片，不需要文字說明。',
-                            mindmap_simple: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係。然後根據這些概念，直接生成一張簡約清爽的視覺化心智圖圖片。風格要求：白色背景，中心用深色大圓形，主幹用灰藍色圓角矩形，子節點用淡灰小方塊，節點間用細直線連接，整體簡潔、空白充足、繁體中文標注，圖片比例16:9橫式。請直接生成圖片，不需要文字說明。',
-                            mindmap_illustrated: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係。然後根據這些概念，直接生成一張插畫風格的視覺化心智圖圖片。風格要求：放射狀設計，中心大圓形內有主題圖示，每個主幹節點內有小圖示（emoji或簡單圖形）配合文字，子節點用圓形或小標籤表示，整體活潑、彩色豐富、繁體中文標注、專業教材風格，圖片比例16:9橫式。請直接生成圖片，不需要文字說明。',
-                            mindmap_flow: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係。然後根據這些概念，直接生成一張流程圖風格的視覺化心智圖圖片。風格要求：橫向流程圖設計，左到右主幹流程，每個主幹概念用圓角矩形加箭頭指向符連接，子概念向下分支，配色用漸變色（藍→綠→橙）表示層次，繁體中文標注、專業教材風格，圖片比例16:9橫式。請直接生成圖片，不需要文字說明。',
+                            mindmap_manga: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係，然後直接生成一張漫畫風格的視覺化心智圖圖片，繁體中文標注。',
+                            mindmap_cute: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係，然後直接生成一張可愛卡通風格的視覺化心智圖圖片，繁體中文標注。',
+                            mindmap_illustration: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係，然後直接生成一張插畫風格的視覺化心智圖圖片，繁體中文標注。',
+                            mindmap_realistic: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係，然後直接生成一張寫實風格的視覺化心智圖圖片，繁體中文標注。',
+                            mindmap_sketch: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係，然後直接生成一張簡筆素描風格的視覺化心智圖圖片，繁體中文標注。',
                           };
-                          return mindmapPrompts[analyzePromptDetail] ?? mindmapPrompts['mindmap_academic'];
+                          return mindmapPrompts[analyzePromptDetail] ?? mindmapPrompts['mindmap_manga'];
                         })()
                       : analyzePromptDetail === 'brief'
                       ? '請先辨識圖片中的文字內容，將辨識結果完整列出。再精簡給出解答或觀念重點，不需要長篇說明，直接條列關鍵步驟或結論。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（精簡條列解答）'
@@ -4551,6 +4551,27 @@ ${base}`;
                                       analyzePromptDetail === style.key
                                         ? 'bg-blue-500 text-white border-blue-500'
                                         : 'bg-muted text-muted-foreground border-border hover:border-blue-400 hover:text-blue-600'
+                                    }`}
+                                  >{style.label}</button>
+                                ))}
+                              </div>
+                            )}
+                            {isQuizPromptMode === 'mindmap' && (
+                              <div className="flex flex-wrap gap-1">
+                                {([
+                                  { key: 'mindmap_manga', label: '🎭 漫畫' },
+                                  { key: 'mindmap_cute', label: '🌸 可愛' },
+                                  { key: 'mindmap_illustration', label: '🖼️ 插畫' },
+                                  { key: 'mindmap_realistic', label: '📸 寫實' },
+                                  { key: 'mindmap_sketch', label: '✏️ 簡筆' },
+                                ] as const).map(style => (
+                                  <button
+                                    key={style.key}
+                                    onClick={() => setAnalyzePromptDetail(style.key)}
+                                    className={`px-2.5 py-1 rounded text-xs font-medium transition-colors border ${
+                                      analyzePromptDetail === style.key
+                                        ? 'bg-teal-500 text-white border-teal-500'
+                                        : 'bg-muted text-muted-foreground border-border hover:border-teal-400 hover:text-teal-600'
                                     }`}
                                   >{style.label}</button>
                                 ))}
@@ -4727,13 +4748,13 @@ ${base}`;
                           : isQuizPromptMode === 'mindmap'
                           ? (() => {
                               const mindmapPrompts: Record<string, string> = {
-                                mindmap_academic: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係。然後根據這些概念，直接生成一張專業學術風格的視覺化心智圖圖片。風格要求：深藍色主調，中心大圓形放置核心主題，主幹節點用深藍/深綠圓角矩形，子節點用較淡色小圓角矩形，節點間用曲線連接，整體專業且整齊、繁體中文標注、專業教材風格，圖片比例16:9橫式。請直接生成圖片，不需要文字說明。',
-                                mindmap_colorful: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係。然後根據這些概念，直接生成一張鮮豔彩色的視覺化心智圖圖片。風格要求：放射狀設計，中心為深色大圓形放置核心主題，4-8個主幹概念各用不同鮮豔彩色（藍/綠/橙/紫/紅/青）的圓角矩形向外放射分佈，每個主幹再延伸2-6個子節點，節點之間用曲線連接，整體配色鮮豔、層次分明、繁體中文標注，圖片比例16:9橫式。請直接生成圖片，不需要文字說明。',
-                                mindmap_simple: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係。然後根據這些概念，直接生成一張簡約清爽的視覺化心智圖圖片。風格要求：白色背景，中心用深色大圓形，主幹用灰藍色圓角矩形，子節點用淡灰小方塊，節點間用細直線連接，整體簡潔、空白充足、繁體中文標注，圖片比例16:9橫式。請直接生成圖片，不需要文字說明。',
-                                mindmap_illustrated: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係。然後根據這些概念，直接生成一張插畫風格的視覺化心智圖圖片。風格要求：放射狀設計，中心大圓形內有主題圖示，每個主幹節點內有小圖示（emoji或簡單圖形）配合文字，子節點用圓形或小標籤表示，整體活潑、彩色豐富、繁體中文標注、專業教材風格，圖片比例16:9橫式。請直接生成圖片，不需要文字說明。',
-                                mindmap_flow: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係。然後根據這些概念，直接生成一張流程圖風格的視覺化心智圖圖片。風格要求：橫向流程圖設計，左到右主幹流程，每個主幹概念用圓角矩形加箭頭指向符連接，子概念向下分支，配色用漸變色（藍→綠→橙）表示層次，繁體中文標注、專業教材風格，圖片比例16:9橫式。請直接生成圖片，不需要文字說明。',
+                                mindmap_manga: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係，然後直接生成一張漫畫風格的視覺化心智圖圖片，繁體中文標注。',
+                                mindmap_cute: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係，然後直接生成一張可愛卡通風格的視覺化心智圖圖片，繁體中文標注。',
+                                mindmap_illustration: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係，然後直接生成一張插畫風格的視覺化心智圖圖片，繁體中文標注。',
+                                mindmap_realistic: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係，然後直接生成一張寫實風格的視覺化心智圖圖片，繁體中文標注。',
+                                mindmap_sketch: '請先辨識這張圖片中的所有文字內容，整理出核心主題與各層次的概念關係，然後直接生成一張簡筆素描風格的視覺化心智圖圖片，繁體中文標注。',
                               };
-                              return mindmapPrompts[analyzePromptDetail] ?? mindmapPrompts['mindmap_academic'];
+                              return mindmapPrompts[analyzePromptDetail] ?? mindmapPrompts['mindmap_manga'];
                             })()
                           : isQuizPromptMode === 'draw'
                           ? (() => {
