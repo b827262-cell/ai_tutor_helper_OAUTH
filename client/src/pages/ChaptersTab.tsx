@@ -208,7 +208,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [isOcrScreenshot, setIsOcrScreenshot] = useState(false); // 截圖模式（圖片已複製到剪貼簿）
   const [ocrScreenshotDataUrl, setOcrScreenshotDataUrl] = useState<string>(''); // 截圖 dataUrl
   const [isQuizPromptMode, setIsQuizPromptMode] = useState<false | 'choice' | 'essay' | 'draw'>(false); // false=解析模式, 'choice'=選擇題測驗, 'essay'=申論題文字辨識, 'draw'=畫圖模式
-  const [analyzePromptDetail, setAnalyzePromptDetail] = useState<'brief' | 'detail'>('detail'); // 解析模式：精簡 or 詳細
+  const [analyzePromptDetail, setAnalyzePromptDetail] = useState<'brief' | 'detail' | 'manga' | 'cute' | 'illustration' | 'realistic' | 'sketch'>('detail'); // 解析模式：精簡 or 詳細；畫圖模式：風格選擇
   const [showEssayPromptPanel, setShowEssayPromptPanel] = useState(false); // 申論題：顯示 Prompt 複製面板
   const [importToken, setImportToken] = useState<string | null>(null); // 一次性匯入驗證碼
   const generateImportTokenMutation = trpc.questionBanks.generateImportToken.useMutation({
@@ -4464,7 +4464,8 @@ ${base}`;
                       }`}
                       onClick={() => {
                         setIsQuizPromptMode('draw');
-                        toast.success('畫圖模式！請 AI 重新繪製或生成概念圖 🎨', { duration: 2500 });
+                        setAnalyzePromptDetail('illustration');
+                        toast.success('🎨 畫圖模式！選擇風格後點 AI 按鈕，自動複製 Prompt + 截圖', { duration: 2500 });
                       }}
                     >
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
@@ -4479,9 +4480,16 @@ ${base}`;
                       : isQuizPromptMode === 'essay'
                       ? '請將圖片中的所有文字與表格完整辨識，規則如下：\n1. 【純文字段落】：完整保留原文，不増刪任何文字。\n2. 【表格】：必須使用 HTML 格式輸出，格式如下：\n<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px;">\n  <thead><tr style="background:#f0f0f0;"><th>欄位一</th><th>欄位二</th></tr></thead>\n  <tbody><tr><td>資料</td><td>資料</td></tr></tbody>\n</table>\n3. 禁止用空格或 Tab 模擬表格對齊，所有表格一律用 HTML <table> 輸出。\n4. 只輸出辨識後的文字與 HTML 表格，不要加任何說明、標題或前言。'
                       : isQuizPromptMode === 'draw'
-                      ? (analyzePromptDetail === 'brief'
-                        ? '請分析這張圖片的內容，用清晰專業的方式重新繪製。保留所有資訊和結構，使用標準符號（流程圖/表格/示意圖），讓圖片更易讀、更美觀。'
-                        : '請根據圖片中的文字內容，畫出對應的概念圖或心智圖，用視覺化方式呼現重點概念和它們之間的關係。')
+                      ? (() => {
+                          const drawPrompts: Record<string, string> = {
+                            manga: '請將這張圖片的內容，用日式漫畫風格（漫畫線條、表情話氣泡、小格漫畫分格）重新詮釋與視覺化。風格要求：漫畫線條清晰、人物表情豐富、話氣泡內含關鍵文字、小格排列展示重點概念、繁體中文、白色背景。請確保所有內容正確呈現，適合法律補習班教材。',
+                            cute: '請將這張圖片的內容，用可愛卡通風格（Q版小人、大圓眼、柔和色彩、可愛圖示）重新詮釋與視覺化。風格要求：胖子小人風格、胖帶點、星星閃光裝飾、柔和粉崩色調（粉紅/藍綠/淡黃）、每個概念配一個可愛圖示、繁體中文、白色背景。適合初學者記憶法律概念。',
+                            illustration: '請將這張圖片的內容，用現代扁平插畫風格（幾何形狀、點線面構成、大膽色彩、編輯風格）重新詮釋與視覺化。風格要求：扁平向量插畫、大膽配色（深藍/珊瑚紅/琉璃綠）、小圖示內嵌在文字旁、整齊排版、繁體中文、白色背景。適合簡報與 Podcast 封面。',
+                            realistic: '請將這張圖片的內容，用寫實風格（實際場景、真實人物、專業攝影風格）詮釋法律概念。場景設定：法庭內部、法律書籍、法槌、法官椅、法底天秤。風格要求：電影級光線、進深景淡、溫暖金色調、專業攝影美學、圖片上隱約疊加繁體中文標題。適合法律課程封面。',
+                            sketch: '請將這張圖片的內容，用簡筆畫風格（手繪線條、筆記本風格、黑白為主）詮釋與視覺化。風格要求：簡拙手繪線條、黑色筆跡加少量藍色或紅色點綴、白板/筆記本美學、手寫風格繁體中文標注、簡單小圖示配合文字。適合課堂筆記與快速複習。'
+                          };
+                          return drawPrompts[analyzePromptDetail] ?? drawPrompts['illustration'];
+                        })()
                       : analyzePromptDetail === 'brief'
                       ? '請先辨識圖片中的文字內容，將辨識結果完整列出。再精簡給出解答或觀念重點，不需要長篇說明，直接條列關鍵步驟或結論。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（精簡條列解答）'
                       : '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）';
@@ -4500,19 +4508,24 @@ ${base}`;
                             <span className="font-semibold">{isQuizPromptMode === 'choice' ? '☑️' : isQuizPromptMode === 'essay' ? '📝' : isQuizPromptMode === 'draw' ? '🎨' : '📖'} {modeLabel}</span>
                             {/* 解析模式才顯示精簡/詳細切換；畫圖模式顯示重繪/概念圖切換 */}
                             {isQuizPromptMode === 'draw' && (
-                              <div className="flex rounded border border-border overflow-hidden text-xs font-medium">
-                                <button
-                                  onClick={() => setAnalyzePromptDetail('brief')}
-                                  className={`px-3 py-1 transition-colors ${
-                                    analyzePromptDetail === 'brief' ? 'bg-blue-500 text-white' : 'bg-muted text-muted-foreground hover:bg-muted/80'
-                                  }`}
-                                >重新繪製</button>
-                                <button
-                                  onClick={() => setAnalyzePromptDetail('detail')}
-                                  className={`px-3 py-1 transition-colors ${
-                                    analyzePromptDetail === 'detail' ? 'bg-blue-500 text-white' : 'bg-muted text-muted-foreground hover:bg-muted/80'
-                                  }`}
-                                >概念圖</button>
+                              <div className="flex flex-wrap gap-1">
+                                {([
+                                  { key: 'manga', label: '🎭 漫畫' },
+                                  { key: 'cute', label: '🌸 可愛' },
+                                  { key: 'illustration', label: '🖼️ 插畫' },
+                                  { key: 'realistic', label: '📸 寫實' },
+                                  { key: 'sketch', label: '✏️ 簡筆' },
+                                ] as const).map(style => (
+                                  <button
+                                    key={style.key}
+                                    onClick={() => setAnalyzePromptDetail(style.key)}
+                                    className={`px-2.5 py-1 rounded text-xs font-medium transition-colors border ${
+                                      analyzePromptDetail === style.key
+                                        ? 'bg-blue-500 text-white border-blue-500'
+                                        : 'bg-muted text-muted-foreground border-border hover:border-blue-400 hover:text-blue-600'
+                                    }`}
+                                  >{style.label}</button>
+                                ))}
                               </div>
                             )}
                             {isQuizPromptMode === false && (
@@ -4641,7 +4654,7 @@ ${base}`;
               {isQuizPromptMode === 'draw' && (
                 <div className="text-[10px] text-blue-600 dark:text-blue-400 mb-1.5 flex items-center gap-1">
                   <svg className="w-3 h-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd"/></svg>
-                  🎨 畫圖推薦：ChatGPT 效果最好（免費有限次），Gemini 免費無限
+                  🎨 選風格 → 點 AI 按鈕，自動複製 Prompt+截圖貼到外部 AI 即可生成！ChatGPT 效果最好，Gemini 免費無限
                 </div>
               )}
               <div className="text-[10px] text-muted-foreground mb-2">點任一 AI 按鈕，自動複製文字並開啟該 AI</div>
@@ -4684,9 +4697,16 @@ ${base}`;
                           : isQuizPromptMode === 'essay'
                           ? '請將圖片中的所有文字與表格完整辨識，規則如下：\n1. 【純文字段落】：完整保留原文，不増刪任何文字。\n2. 【表格】：必須使用 HTML 格式輸出，格式如下：\n<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px;">\n  <thead><tr style="background:#f0f0f0;"><th>欄位一</th><th>欄位二</th></tr></thead>\n  <tbody><tr><td>資料</td><td>資料</td></tr></tbody>\n</table>\n3. 禁止用空格或 Tab 模擬表格對齊，所有表格一律用 HTML <table> 輸出。\n4. 只輸出辨識後的文字與 HTML 表格，不要加任何說明、標題或前言。'
                           : isQuizPromptMode === 'draw'
-                          ? (analyzePromptDetail === 'brief'
-                            ? '請分析這張圖片的內容，用清晰專業的方式重新繪製。保留所有資訊和結構，使用標準符號（流程圖/表格/示意圖），讓圖片更易讀、更美觀。'
-                            : '請根據圖片中的文字內容，畫出對應的概念圖或心智圖，用視覺化方式呼現重點概念和它們之間的關係。')
+                          ? (() => {
+                              const drawPrompts: Record<string, string> = {
+                                manga: '請將這張圖片的內容，用日式漫畫風格（漫畫線條、表情話氣泡、小格漫畫分格）重新詮釋與視覺化。風格要求：漫畫線條清晰、人物表情豐富、話氣泡內含關鍵文字、小格排列展示重點概念、繁體中文、白色背景。請確保所有內容正確呈現，適合法律補習班教材。',
+                                cute: '請將這張圖片的內容，用可愛卡通風格（Q版小人、大圓眼、柔和色彩、可愛圖示）重新詮釋與視覺化。風格要求：胖子小人風格、胖帶點、星星閃光裝飾、柔和粉崩色調（粉紅/藍綠/淡黃）、每個概念配一個可愛圖示、繁體中文、白色背景。適合初學者記憶法律概念。',
+                                illustration: '請將這張圖片的內容，用現代扁平插畫風格（幾何形狀、點線面構成、大膽色彩、編輯風格）重新詮釋與視覺化。風格要求：扁平向量插畫、大膽配色（深藍/珊瑚紅/琉璃綠）、小圖示內嵌在文字旁、整齊排版、繁體中文、白色背景。適合簡報與 Podcast 封面。',
+                                realistic: '請將這張圖片的內容，用寫實風格（實際場景、真實人物、專業攝影風格）詮釋法律概念。場景設定：法庭內部、法律書籍、法槌、法官椅、法底天秤。風格要求：電影級光線、進深景淡、溫暖金色調、專業攝影美學、圖片上隱約疊加繁體中文標題。適合法律課程封面。',
+                                sketch: '請將這張圖片的內容，用簡筆畫風格（手繪線條、筆記本風格、黑白為主）詮釋與視覺化。風格要求：簡拙手繪線條、黑色筆跡加少量藍色或紅色點綴、白板/筆記本美學、手寫風格繁體中文標注、簡單小圖示配合文字。適合課堂筆記與快速複習。'
+                              };
+                              return drawPrompts[analyzePromptDetail] ?? drawPrompts['illustration'];
+                            })()
                           : analyzePromptDetail === 'brief'
                           ? '請先辨識圖片中的文字內容，將辨識結果完整列出。再精簡給出解答或觀念重點，不需要長篇說明，直接條列關鍵步驟或結論。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（精簡條列解答）'
                           : '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）';
@@ -4703,7 +4723,7 @@ ${base}`;
                               : isQuizPromptMode === 'essay'
                               ? `截圖已複製！在 ${ai.label} 貼上圖片，AI 辨識文字後複製貼入申論題庫 📝`
                               : isQuizPromptMode === 'draw'
-                              ? `截圖已複製！在 ${ai.label} 貼上圖片，請 AI 重新繪製或生成概念圖 🎨`
+                              ? `截圖 + Prompt 已複製！在 ${ai.label} 貼上圖片即可生成「${{ manga: '🎭漫畫', cute: '🌸可愛', illustration: '🖼️插畫', realistic: '📸寫實', sketch: '✏️簡筆' }[analyzePromptDetail] ?? '插畫'}」風格圖 🎨`
                               : `截圖已複製！在 ${ai.label} 貼上圖片後送出！`,
                             { duration: 3000 }
                           );

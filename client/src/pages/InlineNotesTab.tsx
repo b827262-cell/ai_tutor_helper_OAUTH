@@ -473,7 +473,45 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
       plainText = text.replace(/\*\*(.*?)\*\*/g, '$1').replace(/\*(.*?)\*/g, '$1');
       // 移除行內 code backtick
       plainText = plainText.replace(/`([^`]+)`/g, '$1');
-      lines.push({ text: plainText, style, startOffset: offset, inlineBolds, imageUrl });
+      // 移除 Markdown 連結語法 [text](url) → 只保留 text（用於螢光筆 offset 計算）
+      plainText = plainText.replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g, '$1');
+      // 解析 Markdown 連結 [text](url) 和裸露 URL，記錄位置
+      const inlineLinks: { start: number; end: number; href: string; label: string }[] = [];
+      // 先處理 [text](url) 格式
+      const mdLinkRe = /\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g;
+      let mdMatch: RegExpExecArray | null;
+      let linkPlain = plainText;
+      // 重新計算：在 plainText 中找 [text](url) 並記錄位置
+      // 注意：plainText 已去掉 **，但 [text](url) 還在
+      // 需要在原始 text（去掉**後）中找連結
+      const textForLinks = text.replace(/\*\*(.*?)\*\*/g, '$1').replace(/\*(.*?)\*/g, '$1').replace(/`([^`]+)`/g, '$1');
+      let linkSearchOffset = 0;
+      while ((mdMatch = mdLinkRe.exec(textForLinks)) !== null) {
+        const fullMatch = mdMatch[0]; // [text](url)
+        const label = mdMatch[1];
+        const href = mdMatch[2];
+        const startInPlain = mdMatch.index - (textForLinks.slice(0, mdMatch.index).match(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g) || []).reduce((acc, m) => acc + m.length - (m.match(/\[([^\]]+)\]/)![1].length), 0);
+        // 簡化：直接用 plainText 搜尋 label 位置
+        const labelIdx = plainText.indexOf(label, linkSearchOffset);
+        if (labelIdx !== -1) {
+          inlineLinks.push({ start: labelIdx, end: labelIdx + label.length, href, label });
+          linkSearchOffset = labelIdx + label.length;
+        }
+      }
+      // 再處理裸露 URL（不在 []() 內的）
+      const bareUrlRe = /(?<!\()https?:\/\/[^\s)>"']+/g;
+      let bareMatch: RegExpExecArray | null;
+      while ((bareMatch = bareUrlRe.exec(plainText)) !== null) {
+        const url = bareMatch[0];
+        const urlStart = bareMatch.index;
+        const urlEnd = urlStart + url.length;
+        // 確認此 URL 不在已記錄的連結範圍內
+        const alreadyCovered = inlineLinks.some(l => l.start <= urlStart && l.end >= urlEnd);
+        if (!alreadyCovered) {
+          inlineLinks.push({ start: urlStart, end: urlEnd, href: url, label: url });
+        }
+      }
+      lines.push({ text: plainText, style, startOffset: offset, inlineBolds, imageUrl, inlineLinks } as any);
       offset += plainText.length + 1; // +1 for \n
     }
     const plainText = lines.map(l => l.text).join('\n');
@@ -689,8 +727,35 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
       return (
         <div style={{ lineHeight: 1.9 }}>
           {parsed.lines.map((line, li) => {
-            const { text, style, startOffset, inlineBolds, imageUrl } = line as typeof line & { imageUrl?: string };
-            const children = applyInlineBolds(text, inlineBolds, startOffset, `l${li}`);
+            const { text, style, startOffset, inlineBolds, imageUrl, inlineLinks: lineLinks } = line as typeof line & { imageUrl?: string; inlineLinks?: { start: number; end: number; href: string; label: string }[] };
+            // 若有連結，先把連結部分拆出來，其餘交給 applyInlineBolds
+            const buildChildrenWithLinks = (): React.JSX.Element[] => {
+              const links = lineLinks || [];
+              if (!links.length) return applyInlineBolds(text, inlineBolds, startOffset, `l${li}`);
+              const result: React.JSX.Element[] = [];
+              let pos = 0;
+              const sortedLinks = [...links].sort((a, b) => a.start - b.start);
+              sortedLinks.forEach((lk, lki) => {
+                if (pos < lk.start) {
+                  const seg = applyInlineBolds(text.slice(pos, lk.start), inlineBolds.map(b => ({ start: b.start - pos, end: b.end - pos })).filter(b => b.start < lk.start - pos && b.end > 0), startOffset + pos, `l${li}-pre${lki}`);
+                  result.push(...seg);
+                }
+                const displayLabel = lk.label === lk.href ? (lk.href.length > 40 ? lk.href.slice(0, 40) + '…' : lk.href) : lk.label;
+                result.push(
+                  <a key={`l${li}-link${lki}`} href={lk.href} target="_blank" rel="noopener noreferrer"
+                    style={{ color: '#3b82f6', textDecoration: 'underline', wordBreak: 'break-all', cursor: 'pointer' }}
+                    onClick={e => e.stopPropagation()}
+                  >{displayLabel}</a>
+                );
+                pos = lk.end;
+              });
+              if (pos < text.length) {
+                const seg = applyInlineBolds(text.slice(pos), inlineBolds.map(b => ({ start: b.start - pos, end: b.end - pos })).filter(b => b.end > 0), startOffset + pos, `l${li}-post`);
+                result.push(...seg);
+              }
+              return result;
+            };
+            const children = buildChildrenWithLinks();
             const tapHandler = isTouchDevice && text.trim() ? { onTouchEnd: (e: React.TouchEvent) => handleLineTap(e, text, startOffset) } : {};
             // data-line-start 用於精確計算 offset
             if (style === 'image' && imageUrl) return <div key={li} style={{ margin: '8px 0', borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)' }}><img src={imageUrl} alt="截圖" style={{ width: '100%', maxHeight: 240, objectFit: 'contain', display: 'block' }} /></div>;
