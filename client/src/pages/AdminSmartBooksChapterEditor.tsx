@@ -1573,6 +1573,41 @@ export function ChapterEditor({
                           >
                             {ch.isEnabled !== 0 ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                           </Button>
+                          {/* 鎖定設定按鈕 */}
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className={`h-7 w-7 ${
+                              ch.accessType === 'free' ? 'text-gray-300 hover:text-gray-500'
+                              : ch.accessType === 'points' ? 'text-amber-500 hover:text-amber-700'
+                              : 'text-red-500 hover:text-red-700'
+                            }`}
+                            title={`存取：${ch.accessType === 'free' ? '免費' : ch.accessType === 'points' ? `點數解鎖(${ch.pointsRequired}點)` : '附費訂閱'} — 點擊切換`}
+                            onClick={() => {
+                              const next = ch.accessType === 'free' ? 'points' : ch.accessType === 'points' ? 'paid' : 'free';
+                              const pts = next === 'points' ? (ch.pointsRequired > 0 ? ch.pointsRequired : 50) : 0;
+                              updateChapter.mutate({ id: ch.id, accessType: next, pointsRequired: pts });
+                            }}
+                          >
+                            {ch.accessType === 'free'
+                              ? <Unlock className="w-3.5 h-3.5" />
+                              : <Lock className="w-3.5 h-3.5" />}
+                          </Button>
+                          {/* 點數解鎖時顯示點數輸入 */}
+                          {ch.accessType === 'points' && (
+                            <input
+                              type="number"
+                              min={1}
+                              value={ch.pointsRequired}
+                              className="w-12 text-xs border border-amber-300 rounded px-1 py-0.5 text-center focus:outline-none focus:ring-1 focus:ring-amber-400"
+                              onClick={e => e.stopPropagation()}
+                              onChange={e => {
+                                const val = Number(e.target.value);
+                                if (val > 0) updateChapter.mutate({ id: ch.id, pointsRequired: val });
+                              }}
+                              title="解鎖所需點數"
+                            />
+                          )}
                           {/* 搜尋節頁碼按鈕：有子節且書本有 pdfUrl 才顯示 */}
                           {subTopics.length > 0 && data?.book?.pdfUrl && (
                             <Button

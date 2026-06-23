@@ -41,6 +41,8 @@ import {
   smartBookEssayQuestions,
   tutorSubjects,
   tutorSubjectBooks,
+  userChapterUnlocks,
+  userPoints,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, inArray, count, isNull, isNotNull, or } from "drizzle-orm";
 import { storagePut, storageGet } from "../storage";
@@ -2250,13 +2252,17 @@ export const smartBookAdminRouter = router({
     startPage: z.number().optional(),
     endPage: z.number().optional(),
     isEnabled: z.boolean().optional(),
+    accessType: z.enum(['free', 'points', 'paid']).optional(),
+    pointsRequired: z.number().min(0).optional(),
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
 
-    const { id, isEnabled, ...rest } = input;
+    const { id, isEnabled, accessType, pointsRequired, ...rest } = input;
     const updates: any = { ...rest };
     if (isEnabled !== undefined) updates.isEnabled = isEnabled ? 1 : 0;
+    if (accessType !== undefined) updates.accessType = accessType;
+    if (pointsRequired !== undefined) updates.pointsRequired = pointsRequired;
     await db2.update(smartBookChapters).set(updates).where(eq(smartBookChapters.id, id));
     return { success: true };
   }),
@@ -10259,6 +10265,22 @@ export const smartBookStudentRouter = router({
     // 知識點進度已移除，改由 lessonPointsStudent.getPublished 提供
     const lessonProgressMap: Record<number, { completed: number; total: number }> = {};
 
+    // 取得學生已解鎖的章節（points 類型）
+    const chapterIds = chapters.map(ch => ch.id);
+    let unlockedChapterIds = new Set<number>();
+    if (chapterIds.length > 0 && !isAdmin) {
+      const unlocks = await db2
+        .select({ chapterId: userChapterUnlocks.chapterId })
+        .from(userChapterUnlocks)
+        .where(
+          and(
+            eq(userChapterUnlocks.userId, ctx.user.id),
+            inArray(userChapterUnlocks.chapterId, chapterIds)
+          )
+        );
+      unlockedChapterIds = new Set(unlocks.map(u => u.chapterId));
+    }
+
     return {
       book: {
         id: book.id,
@@ -10273,6 +10295,8 @@ export const smartBookStudentRouter = router({
         const progressPercent = lp && lp.total > 0
           ? Math.round((lp.completed / lp.total) * 100)
           : progress.find(p => p.chapterId === ch.id)?.progressPercent ?? 0;
+        // 判斷是否已解鎖：免費章節或管理員或已解鎖記錄
+        const isUnlocked = isAdmin || ch.accessType === 'free' || unlockedChapterIds.has(ch.id);
         return {
           ...ch,
           progress: progressPercent,
@@ -10280,9 +10304,57 @@ export const smartBookStudentRouter = router({
           lessonCompleted: lp?.completed ?? 0,
           hasLessonPoints: (lp?.total ?? 0) > 0,
           lastPage: progress.find(p => p.chapterId === ch.id)?.lastPage,
+          isUnlocked,
         };
       }),
     };
+  }),
+
+  /** 用點數解鎖章節 */
+  unlockChapter: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    chapterId: z.number(),
+  })).mutation(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+    // 取得章節資訊
+    const [chapter] = await db2.select().from(smartBookChapters)
+      .where(and(eq(smartBookChapters.id, input.chapterId), eq(smartBookChapters.bookId, input.bookId)))
+      .limit(1);
+    if (!chapter) throw new TRPCError({ code: 'NOT_FOUND', message: '章節不存在' });
+    if (chapter.accessType === 'free') throw new TRPCError({ code: 'BAD_REQUEST', message: '此章節已是免費章節' });
+    if (chapter.accessType === 'paid') throw new TRPCError({ code: 'FORBIDDEN', message: '此章節需要訂閱才能解鎖' });
+
+    // 檢查是否已解鎖
+    const [existing] = await db2.select().from(userChapterUnlocks)
+      .where(and(eq(userChapterUnlocks.userId, ctx.user.id), eq(userChapterUnlocks.chapterId, input.chapterId)))
+      .limit(1);
+    if (existing) return { success: true, alreadyUnlocked: true };
+
+    // 檢查點數是否足夠
+    const [userPts] = await db2.select().from(userPoints)
+      .where(eq(userPoints.userId, ctx.user.id))
+      .limit(1);
+    const currentPoints = userPts?.totalPoints ?? 0;
+    const required = chapter.pointsRequired ?? 0;
+    if (currentPoints < required) {
+      throw new TRPCError({ code: 'FORBIDDEN', message: `點數不足，需要 ${required} 點，目前有 ${currentPoints} 點` });
+    }
+
+    // 扣點數
+    await db2.update(userPoints)
+      .set({ totalPoints: sql`total_points - ${required}` })
+      .where(eq(userPoints.userId, ctx.user.id));
+
+    // 記錄解鎖
+    await db2.insert(userChapterUnlocks).values({
+      userId: ctx.user.id,
+      chapterId: input.chapterId,
+      bookId: input.bookId,
+    });
+
+    return { success: true, alreadyUnlocked: false, pointsDeducted: required };
   }),
 
   /** 取得驗證問題 */

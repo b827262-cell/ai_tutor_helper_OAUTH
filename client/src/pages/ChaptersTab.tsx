@@ -1288,8 +1288,23 @@ ${base}`;
   const ratioMap: Record<string, [number, number]> = { '1:1': [1, 1], '3:7': [3, 7], '7:3': [7, 3], '0:1': [0, 1] };
   const [pdfFlex, chatFlex] = ratioMap[splitRatio];
 
-  const { data: chapters = [], isLoading } = trpc.tutorChat.getChapters.useQuery({ bookId });
+  const { data: chapters = [], isLoading, refetch: refetchChapters } = trpc.tutorChat.getChapters.useQuery({ bookId });
   const topChapters = chapters.filter((c) => !c.parentChapterId);
+
+  // 章節解鎖
+  const [unlockDialog, setUnlockDialog] = React.useState<{ open: boolean; chapterId: number; chapterTitle: string; pointsRequired: number; accessType: string } | null>(null);
+  const unlockChapterMutation = trpc.smartBookStudent.unlockChapter.useMutation({
+    onSuccess: (data) => {
+      if (data.alreadyUnlocked) {
+        toast.success('此章節已解鎖！');
+      } else {
+        toast.success(`解鎖成功！扣除 ${data.pointsDeducted} 點`);
+      }
+      setUnlockDialog(null);
+      refetchChapters();
+    },
+    onError: (err) => toast.error(err.message || '解鎖失敗'),
+  });
 
   const [savedBookMsgIds, setSavedBookMsgIds] = React.useState<Set<number>>(new Set());
   const [expandedMsgs, setExpandedMsgs] = React.useState<Set<number>>(new Set());
@@ -1569,6 +1584,47 @@ ${base}`;
       {/* 隱藏的 file input */}
       <input ref={splitFileInputRef} type="file" accept="image/*" className="hidden" onChange={handleSplitFileSelect} />
 
+      {/* 章節解鎖 Dialog */}
+      {unlockDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+          <div className="bg-background border border-border rounded-2xl shadow-2xl p-6 w-full max-w-sm mx-4">
+            <div className="flex flex-col items-center text-center mb-5">
+              <div className="w-14 h-14 rounded-full bg-amber-100 flex items-center justify-center mb-3">
+                <Lock className="w-7 h-7 text-amber-500" />
+              </div>
+              <h2 className="text-lg font-bold text-foreground mb-1">解鎖章節</h2>
+              <p className="text-sm text-muted-foreground mb-1">{unlockDialog.chapterTitle}</p>
+              {unlockDialog.accessType === 'points' ? (
+                <p className="text-sm text-amber-600 font-medium">需要 {unlockDialog.pointsRequired} 點數才能閱讀此章節</p>
+              ) : (
+                <p className="text-sm text-red-600 font-medium">此章節需要訂閱方案才能閱讀</p>
+              )}
+            </div>
+            <div className="flex gap-3">
+              <button
+                className="flex-1 py-2.5 rounded-xl border border-border text-sm text-muted-foreground hover:bg-muted transition-colors"
+                onClick={() => setUnlockDialog(null)}
+              >取消</button>
+              {unlockDialog.accessType === 'points' && (
+                <button
+                  className="flex-1 py-2.5 rounded-xl bg-amber-500 text-white text-sm font-medium hover:bg-amber-600 transition-colors disabled:opacity-50"
+                  disabled={unlockChapterMutation.isPending}
+                  onClick={() => unlockChapterMutation.mutate({ bookId, chapterId: unlockDialog.chapterId })}
+                >
+                  {unlockChapterMutation.isPending ? '解鎖中...' : `用 ${unlockDialog.pointsRequired} 點解鎖`}
+                </button>
+              )}
+              {unlockDialog.accessType === 'paid' && (
+                <button
+                  className="flex-1 py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition-colors"
+                  onClick={() => setUnlockDialog(null)}
+                >了解訂閱方案</button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 購書憑證對話框 */}
       {voucherDialogOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
@@ -1685,13 +1741,22 @@ ${base}`;
                     {chapters.filter(c => c.parentChapterId === chapter.id).map(sub => {
                       const sections = chapters.filter(c => c.parentChapterId === sub.id);
                       const hasSections = sections.length > 0;
+                      const subLocked = sub.accessType !== 'free' && !sub.isUnlocked;
                       return (
                         <div key={sub.id}>
                           <button
-                            className={`w-full text-left pl-4 pr-2 py-1.5 rounded-md hover:text-primary hover:bg-primary/5 transition-colors ${
-                              (currentPage >= (sub.startPage ?? 1) && currentPage <= (sub.endPage ?? sub.startPage ?? 1)) ? 'text-primary font-medium' : 'text-muted-foreground'
+                            className={`w-full text-left pl-4 pr-2 py-1.5 rounded-md transition-colors ${
+                              subLocked
+                                ? 'text-muted-foreground/50 hover:bg-amber-50 hover:text-amber-700'
+                                : `hover:text-primary hover:bg-primary/5 ${
+                                  (currentPage >= (sub.startPage ?? 1) && currentPage <= (sub.endPage ?? sub.startPage ?? 1)) ? 'text-primary font-medium' : 'text-muted-foreground'
+                                }`
                             }`}
                             onClick={() => {
+                              if (subLocked) {
+                                setUnlockDialog({ open: true, chapterId: sub.id, chapterTitle: sub.title, pointsRequired: sub.pointsRequired ?? 0, accessType: sub.accessType ?? 'points' });
+                                return;
+                              }
                               if (sub.startPage) jumpToPage(sub.startPage);
                               setSelectedChapterId(sub.id);
                               setSelectedChapterTitle(sub.title);
@@ -1700,27 +1765,55 @@ ${base}`;
                               autoChapterTimerRef.current = setTimeout(() => { autoChapterDetectRef.current = true; }, 3000);
                             }}
                           >
-                            <span className="block break-words whitespace-normal leading-relaxed" style={{ fontSize: `${Math.max(10, fontSize - 3)}px` }}>▸ {sub.title}</span>
+                            <span className="flex items-center gap-1 break-words whitespace-normal leading-relaxed" style={{ fontSize: `${Math.max(10, fontSize - 3)}px` }}>
+                              {subLocked
+                                ? <Lock className="w-3 h-3 flex-shrink-0 text-amber-500" />
+                                : <span className="text-[0.6em]">▸</span>}
+                              {sub.title}
+                              {subLocked && sub.accessType === 'points' && (
+                                <span className="ml-auto flex-shrink-0 text-[9px] text-amber-600 bg-amber-100 px-1 rounded">{sub.pointsRequired}點</span>
+                              )}
+                              {subLocked && sub.accessType === 'paid' && (
+                                <span className="ml-auto flex-shrink-0 text-[9px] text-red-600 bg-red-100 px-1 rounded">訂閱</span>
+                              )}
+                            </span>
                           </button>
                           {/* 節（第三層） */}
-                          {hasSections && sections.map(sec => (
-                            <button
-                              key={sec.id}
-                              className={`w-full text-left pl-7 pr-2 py-1 rounded-md hover:text-primary hover:bg-primary/5 transition-colors ${
-                                (currentPage >= (sec.startPage ?? 1) && currentPage <= (sec.endPage ?? sec.startPage ?? 1)) ? 'text-primary font-medium' : 'text-muted-foreground/70'
-                              }`}
-                              onClick={() => {
-                                if (sec.startPage) jumpToPage(sec.startPage);
-                                setSelectedChapterId(sec.id);
-                                setSelectedChapterTitle(sec.title);
-                                autoChapterDetectRef.current = false;
-                                if (autoChapterTimerRef.current) clearTimeout(autoChapterTimerRef.current);
-                                autoChapterTimerRef.current = setTimeout(() => { autoChapterDetectRef.current = true; }, 3000);
-                              }}
-                            >
-                              <span className="block break-words whitespace-normal leading-relaxed" style={{ fontSize: `${Math.max(9, fontSize - 4)}px` }}>  – {sec.title}</span>
-                            </button>
-                          ))}
+                          {hasSections && !subLocked && sections.map(sec => {
+                            const secLocked = sec.accessType !== 'free' && !sec.isUnlocked;
+                            return (
+                              <button
+                                key={sec.id}
+                                className={`w-full text-left pl-7 pr-2 py-1 rounded-md transition-colors ${
+                                  secLocked
+                                    ? 'text-muted-foreground/40 hover:bg-amber-50 hover:text-amber-700'
+                                    : `hover:text-primary hover:bg-primary/5 ${
+                                      (currentPage >= (sec.startPage ?? 1) && currentPage <= (sec.endPage ?? sec.startPage ?? 1)) ? 'text-primary font-medium' : 'text-muted-foreground/70'
+                                    }`
+                                }`}
+                                onClick={() => {
+                                  if (secLocked) {
+                                    setUnlockDialog({ open: true, chapterId: sec.id, chapterTitle: sec.title, pointsRequired: sec.pointsRequired ?? 0, accessType: sec.accessType ?? 'points' });
+                                    return;
+                                  }
+                                  if (sec.startPage) jumpToPage(sec.startPage);
+                                  setSelectedChapterId(sec.id);
+                                  setSelectedChapterTitle(sec.title);
+                                  autoChapterDetectRef.current = false;
+                                  if (autoChapterTimerRef.current) clearTimeout(autoChapterTimerRef.current);
+                                  autoChapterTimerRef.current = setTimeout(() => { autoChapterDetectRef.current = true; }, 3000);
+                                }}
+                              >
+                                <span className="flex items-center gap-1 break-words whitespace-normal leading-relaxed" style={{ fontSize: `${Math.max(9, fontSize - 4)}px` }}>
+                                  {secLocked ? <Lock className="w-2.5 h-2.5 flex-shrink-0 text-amber-500" /> : <span className="text-[0.6em]">–</span>}
+                                  {sec.title}
+                                  {secLocked && sec.accessType === 'points' && (
+                                    <span className="ml-auto flex-shrink-0 text-[9px] text-amber-600 bg-amber-100 px-1 rounded">{sec.pointsRequired}點</span>
+                                  )}
+                                </span>
+                              </button>
+                            );
+                          })}
                         </div>
                       );
                     })}

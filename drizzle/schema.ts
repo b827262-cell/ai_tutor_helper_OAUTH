@@ -1,4 +1,4 @@
-import { mysqlTable, mysqlSchema, AnyMySqlColumn, index, uniqueIndex, int, timestamp, mysqlEnum, varchar, text, json, longtext, tinyint, bigint, mediumtext } from "drizzle-orm/mysql-core"
+import { mysqlTable, mysqlSchema, AnyMySqlColumn, index, uniqueIndex, unique, int, timestamp, mysqlEnum, varchar, text, json, longtext, tinyint, bigint, mediumtext } from "drizzle-orm/mysql-core"
 import { sql } from "drizzle-orm"
 
 export const announcementReads = mysqlTable("announcement_reads", {
@@ -2425,6 +2425,10 @@ export const smartBookChapters = mysqlTable("smart_book_chapters", {
   splitStatus: varchar("split_status", { length: 20 }).default("none"),
   /** 是否開放給學生：1=開放, 0=關閉（如序、推薦序等不相關章節） */
   isEnabled: tinyint("is_enabled").default(1).notNull(),
+  /** 存取類型：free=免費, points=需點數解鎖, paid=需付費訂閱 */
+  accessType: mysqlEnum("access_type", ['free', 'points', 'paid']).default('free').notNull(),
+  /** 解鎖所需點數（accessType=points 時有效） */
+  pointsRequired: int("points_required").default(0).notNull(),
   /** 章節向量（用於語意相似度搜尋），JSON 陣列格式 */
   embedding: mediumtext("embedding"),
   /** 一條龍生成的知識點 JSON（batchAutoProcess 快取用） */
@@ -2443,6 +2447,21 @@ export const smartBookChapters = mysqlTable("smart_book_chapters", {
 ]);
 export type SmartBookChapter = typeof smartBookChapters.$inferSelect;
 export type InsertSmartBookChapter = typeof smartBookChapters.$inferInsert;
+
+// 學生章節解鎖記錄表
+export const userChapterUnlocks = mysqlTable("user_chapter_unlocks", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  chapterId: int("chapter_id").notNull(),
+  bookId: int("book_id").notNull(),
+  unlockedAt: timestamp("unlocked_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+},
+(table) => [
+  index("ucu_userId_chapterId_idx").on(table.userId, table.chapterId),
+  index("ucu_userId_bookId_idx").on(table.userId, table.bookId),
+  unique("ucu_user_chapter_uq").on(table.userId, table.chapterId),
+]);
+export type UserChapterUnlock = typeof userChapterUnlocks.$inferSelect;
 
 // 購書驗證記錄表
 export const smartBookVerifications = mysqlTable("smart_book_verifications", {

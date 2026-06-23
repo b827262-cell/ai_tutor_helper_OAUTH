@@ -2672,6 +2672,7 @@ ${aiAnswer.slice(0, 1500)}
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { userChapterUnlocks } = await import('../../drizzle/schema');
       const chapters = await db
         .select({
           id: smartBookChapters.id,
@@ -2683,11 +2684,23 @@ ${aiAnswer.slice(0, 1500)}
           guideQuestions: smartBookChapters.guideQuestions,
           parentChapterId: smartBookChapters.parentChapterId,
           sortOrder: smartBookChapters.sortOrder,
+          accessType: smartBookChapters.accessType,
+          pointsRequired: smartBookChapters.pointsRequired,
         })
         .from(smartBookChapters)
         .where(and(eq(smartBookChapters.bookId, input.bookId), eq(smartBookChapters.isEnabled, 1)))
         .orderBy(asc(smartBookChapters.startPage), asc(smartBookChapters.sortOrder), asc(smartBookChapters.id));
-      return chapters;
+
+      // 取得用戶已解鎖的章節 ID
+      const unlocks = await db.select({ chapterId: userChapterUnlocks.chapterId })
+        .from(userChapterUnlocks)
+        .where(and(eq(userChapterUnlocks.userId, ctx.user.id), eq(userChapterUnlocks.bookId, input.bookId)));
+      const unlockedIds = new Set(unlocks.map(u => u.chapterId));
+
+      return chapters.map(ch => ({
+        ...ch,
+        isUnlocked: ch.accessType === 'free' || unlockedIds.has(ch.id),
+      }));
     }),
 
   // 取得章節完整文字內容（供同學忍帶書時復習）

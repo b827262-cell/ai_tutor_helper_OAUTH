@@ -1193,3 +1193,14 @@ WHERE tutor_subject_video_courses.subject_id = :subjectId
 - [x] MyQuestionBankTab.tsx：空狀態說明建庫步驟、新增題庫表單（含建庫說明）
 - [x] QuizPlayer 互動測驗介面（一題一題、選項隨機打亂、答後顯示解析、計分、錯題回顧）
 - [x] 題庫列表：預覽展開、開始測驗、刪除功能
+
+## 章節鎖定功能（2026-06-23）
+
+- [ ] 資料庫：smart_book_chapters 加入 access_type（free/points/paid）和 points_required 欄位
+- [ ] 資料庫：建立 user_chapter_unlocks 表（記錄學生已解鎖的章節）
+- [ ] 後端 API：updateChapter 支援 accessType/pointsRequired 更新
+- [ ] 後端 API：getChapters 回傳 accessType/pointsRequired 及學生解鎖狀態
+- [ ] 後端 API：unlockChapter mutation（扣點數並記錄解鎖）
+- [ ] 後台 UI：AdminSmartBooksChapterEditor 每章加入鎖定設定（免費/點數N點/付費）
+- [ ] 學生端 UI：ChaptersTab 鎖定章節顯示鎖頭圖示和所需點數
+- [ ] 學生端 UI：點擊鎖定章節時顯示解鎖對話框（確認扣點數）
