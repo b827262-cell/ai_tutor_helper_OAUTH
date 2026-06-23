@@ -2172,29 +2172,7 @@ ${base}`;
                 )}
               </>
             )}
-            {isQuickBtnVisible('showLessonPoints', true) && (
-            <button
-                className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg transition-colors flex-shrink-0 ml-auto ${
-                  showChat ? 'bg-primary text-white' : 'text-primary hover:bg-primary/10 border border-primary/30'
-                }`}
-                onClick={() => {
-                  if (showChat || rightPanelMode === 'pasteNote') {
-                    // 面板開啟中（不管什麼模式）：直接關閉
-                    setShowChat(false);
-                    setRightPanelMode('knowledge'); // 重設模式，避免 pasteNote 條件讓面板繼續顯示
-                    localStorage.setItem('ibrain_show_chat_panel', 'false');
-                  } else {
-                    // 面板關閉中：開啟知識點
-                    setShowChat(true);
-                    localStorage.setItem('ibrain_show_chat_panel', 'true');
-                    setRightPanelMode('knowledge');
-                  }
-                }}
-                title={showChat ? '關閉知識點' : '開啟知識點'}
-              >
-                <span className="font-medium">知識點整理</span>
-              </button>
-            )}
+            {/* 知識點整理按鈕暫時隱藏 */}
           </div>
           {/* 第二排：筆記工具列 */}
           <div className="flex flex-col gap-0 px-3 pb-2 select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none' }}>
@@ -3147,14 +3125,7 @@ ${base}`;
                   >◄ 返回</button>
                 )}
                 {/* tab 切換 */}
-                {isQuickBtnVisible('showLessonPoints', true) && (
-                  <button
-                    className={`text-xs px-2.5 py-1 rounded-lg font-medium transition-colors ${
-                      rightPanelMode === 'knowledge' ? 'bg-primary text-white' : 'text-muted-foreground hover:bg-muted'
-                    }`}
-                    onClick={() => setRightPanelMode('knowledge')}
-                  >📚 知識點</button>
-                )}
+                {/* 📚 知識點 tab 暫時隱藏 */}
                 {aiChatPanelEnabled && (
                   <button
                     className={`text-xs px-2.5 py-1 rounded-lg font-medium transition-colors ${
