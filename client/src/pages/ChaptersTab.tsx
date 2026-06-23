@@ -68,10 +68,8 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [showSidebar, setShowSidebar] = useState(true);
   // 電腦版預設開啟 AI 問答面板，iPad/觸控裝置預設關閉
   const [showChat, setShowChat] = useState(() => {
-    // 從 localStorage 讀取上次的面板開關狀態，如果沒有記錄則根據裝置類型決定
-    const saved = localStorage.getItem('ibrain_show_chat_panel');
-    if (saved !== null) return saved === 'true';
-    return !('ontouchstart' in window || navigator.maxTouchPoints > 1);
+    // 知識點面板預設關閉（知識點功能已隱藏，避免空白面板佔版面）
+    return false;
   });
   // 右側面板模式：'knowledge'（知識點）| 'chat'（AI 問答）| 'pasteNote'（貼回AI筆記）
   const [rightPanelMode, setRightPanelMode] = useState<'knowledge' | 'chat' | 'pasteNote'>('knowledge');
