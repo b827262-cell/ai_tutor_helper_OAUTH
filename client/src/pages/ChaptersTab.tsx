@@ -4723,7 +4723,11 @@ ${base}`;
                               : isQuizPromptMode === 'essay'
                               ? `截圖已複製！在 ${ai.label} 貼上圖片，AI 辨識文字後複製貼入申論題庫 📝`
                               : isQuizPromptMode === 'draw'
-                              ? `截圖 + Prompt 已複製！在 ${ai.label} 貼上圖片即可生成「${{ manga: '🎭漫畫', cute: '🌸可愛', illustration: '🖼️插畫', realistic: '📸寫實', sketch: '✏️簡筆' }[analyzePromptDetail] ?? '插畫'}」風格圖 🎨`
+                              ? ai.key === 'gemini'
+                                ? `Prompt 已複製！請在 Gemini 輸入框點選「🖐 生成」tag，再貼上 Prompt 生成「${{ manga: '🎭漫畫', cute: '🌸可愛', illustration: '🖼️插畫', realistic: '📸寫實', sketch: '✏️簡筆' }[analyzePromptDetail] ?? '插畫'}」風格圖 🎨`
+                                : ai.key === 'google_ai'
+                                ? `Prompt 已複製！請在 Google AI 搜尋框貼上 Prompt，點「生成圖片」即可 🎨`
+                                : `截圖 + Prompt 已複製！在 ${ai.label} 貼上圖片即可生成「${{ manga: '🎭漫畫', cute: '🌸可愛', illustration: '🖼️插畫', realistic: '📸寫實', sketch: '✏️簡筆' }[analyzePromptDetail] ?? '插畫'}」風格圖 🎨`
                               : `截圖已複製！在 ${ai.label} 貼上圖片後送出！`,
                             { duration: 3000 }
                           );
@@ -4761,7 +4765,7 @@ ${base}`;
                   </button>
                 ))}
               </div>
-              <p className="text-[10px] text-muted-foreground mt-2">{isOcrScreenshot ? <>📸 先「複製 Prompt」貼到 AI 輸入框，再「複製圖片」貼到 AI 對話框一起送出。選擇題回傳 JSON 後複製，到「我的題庫」貼入儲存！</> : <>ℹ️ 文字已複製到剪貼簿，在 AI 話框直接貼上（Ctrl+V / 長按貼上）即可。</>}</p>
+              <p className="text-[10px] text-muted-foreground mt-2">{isOcrScreenshot ? isQuizPromptMode === 'draw' ? <>🎨 <b>Gemini</b>：輸入框點「🖐 生成」tag 再貼 Prompt｜<b>ChatGPT</b>：貼 Prompt 後再貼圖片一起送出</> : <>📸 先「複製 Prompt」貼到 AI 輸入框，再「複製圖片」貼到 AI 對話框一起送出。選擇題回傳 JSON 後複製，到「我的題庫」貼入儲存！</> : <>ℹ️ 文字已複製到剪貼簿，在 AI 話框直接貼上（Ctrl+V / 長按貼上）即可。</>}</p>
             </div>
           </div>
         </div>
