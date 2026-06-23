@@ -2869,6 +2869,24 @@ export const smartBookAdminRouter = router({
     return { success: true };
   }),
 
+  /** 批次更新章節存取類型（鎖定/解鎖） */
+  batchUpdateChapters: adminProcedure.input(z.object({
+    ids: z.array(z.number()).min(1),
+    accessType: z.enum(['free', 'points', 'paid']).optional(),
+    pointsRequired: z.number().min(0).optional(),
+    isEnabled: z.boolean().optional(),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const updateData: Record<string, any> = {};
+    if (input.accessType !== undefined) updateData.accessType = input.accessType;
+    if (input.pointsRequired !== undefined) updateData.pointsRequired = input.pointsRequired;
+    if (input.isEnabled !== undefined) updateData.isEnabled = input.isEnabled ? 1 : 0;
+    if (Object.keys(updateData).length === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "沒有提供要更新的欄位" });
+    await db2.update(smartBookChapters).set(updateData).where(inArray(smartBookChapters.id, input.ids));
+    return { success: true, updated: input.ids.length };
+  }),
+
   /** 批次刪除節（子章節） */
   batchDeleteChapters: adminProcedure.input(z.object({
     ids: z.array(z.number()).min(1),

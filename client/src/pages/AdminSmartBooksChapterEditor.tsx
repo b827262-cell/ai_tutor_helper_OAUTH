@@ -897,6 +897,9 @@ export function ChapterEditor({
   const [editingSubTitleValue, setEditingSubTitleValue] = useState('');
   const [selectedSubIds, setSelectedSubIds] = useState<Set<number>>(new Set());
   const [batchDeleteChapterId, setBatchDeleteChapterId] = useState<number | null>(null);
+  // 主章節批次鎖定狀態
+  const [selectedMainIds, setSelectedMainIds] = useState<Set<number>>(new Set());
+  const [batchLockPointsInput, setBatchLockPointsInput] = useState(50);
   const [ocrLoading, setOcrLoading] = useState(false);
   const ocrImageMutation = trpc.smartBookMarkdown.ocrImage.useMutation();
   const [ocrPageLoading, setOcrPageLoading] = useState(false);
@@ -924,6 +927,15 @@ export function ChapterEditor({
       setBatchDeleteChapterId(null);
       utils.smartBookAdmin.getById.invalidate({ id: bookId });
     }
+  });
+
+  const batchUpdateChapters = trpc.smartBookAdmin.batchUpdateChapters.useMutation({
+    onSuccess: (data) => {
+      setSelectedMainIds(new Set());
+      utils.smartBookAdmin.getById.invalidate({ id: bookId });
+      toast.success(`已更新 ${data.updated} 個章節`);
+    },
+    onError: (err) => toast.error(err.message),
   });
 
   const chapters = data?.chapters || [];
@@ -1338,7 +1350,62 @@ export function ChapterEditor({
             <p className="text-xs mt-1">可手動新增或重新處理書本</p>
           </div>
         ) : (
-          mainChapters.map((ch: any) => {
+          <>
+          {/* 主章節批次操作工具列 */}
+          <div className="flex items-center gap-2 px-1 py-1 border-b border-gray-100 mb-1">
+            <input
+              type="checkbox"
+              className="w-3.5 h-3.5 cursor-pointer"
+              checked={mainChapters.length > 0 && mainChapters.every((ch: any) => selectedMainIds.has(ch.id))}
+              ref={el => { if (el) el.indeterminate = selectedMainIds.size > 0 && !mainChapters.every((ch: any) => selectedMainIds.has(ch.id)); }}
+              onChange={e => {
+                if (e.target.checked) setSelectedMainIds(new Set(mainChapters.map((ch: any) => ch.id)));
+                else setSelectedMainIds(new Set());
+              }}
+              title="全選/取消全選"
+            />
+            <span className="text-xs text-gray-400">
+              {selectedMainIds.size > 0 ? `已選 ${selectedMainIds.size} 個${chapterLabel}` : `全選`}
+            </span>
+            {selectedMainIds.size > 0 && (
+              <>
+                <button
+                  className="text-xs text-green-600 hover:text-green-800 font-medium px-2 py-0.5 border border-green-300 rounded hover:bg-green-50 disabled:opacity-50"
+                  disabled={batchUpdateChapters.isPending}
+                  onClick={() => batchUpdateChapters.mutate({ ids: Array.from(selectedMainIds), accessType: 'free', pointsRequired: 0 })}
+                >
+                  🔓 全部免費
+                </button>
+                <button
+                  className="text-xs text-amber-600 hover:text-amber-800 font-medium px-2 py-0.5 border border-amber-300 rounded hover:bg-amber-50 disabled:opacity-50"
+                  disabled={batchUpdateChapters.isPending}
+                  onClick={() => batchUpdateChapters.mutate({ ids: Array.from(selectedMainIds), accessType: 'points', pointsRequired: batchLockPointsInput })}
+                >
+                  🔒 點數解鎖
+                </button>
+                <input
+                  type="number"
+                  min={1}
+                  value={batchLockPointsInput}
+                  onChange={e => setBatchLockPointsInput(Number(e.target.value) || 50)}
+                  className="w-14 text-xs border border-amber-300 rounded px-1 py-0.5 text-center focus:outline-none focus:ring-1 focus:ring-amber-400"
+                  title="點數解鎖所需點數"
+                />
+                <button
+                  className="text-xs text-red-600 hover:text-red-800 font-medium px-2 py-0.5 border border-red-300 rounded hover:bg-red-50 disabled:opacity-50"
+                  disabled={batchUpdateChapters.isPending}
+                  onClick={() => batchUpdateChapters.mutate({ ids: Array.from(selectedMainIds), accessType: 'paid' })}
+                >
+                  🔒 附費訂閱
+                </button>
+                <button
+                  className="text-xs text-gray-400 hover:text-gray-600 ml-auto"
+                  onClick={() => setSelectedMainIds(new Set())}
+                >取消選取</button>
+              </>
+            )}
+          </div>
+          {mainChapters.map((ch: any) => {
             const subTopics = getSubTopics(ch.id);
             const hasSubs = subTopics.length > 0;
             const isExpanded = expandedId === ch.id;
@@ -1348,6 +1415,7 @@ export function ChapterEditor({
               <div key={ch.id}>
                 <div
                   className={`border rounded-lg p-3 transition-colors ${
+                    selectedMainIds.has(ch.id) ? "border-amber-300 bg-amber-50" :
                     currentChapter?.id === ch.id ? "border-blue-400 bg-blue-50" : "border-gray-200 bg-white"
                   }`}
                 >
@@ -1401,6 +1469,18 @@ export function ChapterEditor({
                   ) : (
                     <div>
                       <div className="flex items-start justify-between gap-2">
+                        <input
+                          type="checkbox"
+                          className="w-3.5 h-3.5 shrink-0 mt-1 cursor-pointer"
+                          checked={selectedMainIds.has(ch.id)}
+                          onChange={e => {
+                            const next = new Set(selectedMainIds);
+                            if (e.target.checked) next.add(ch.id);
+                            else next.delete(ch.id);
+                            setSelectedMainIds(next);
+                          }}
+                          onClick={e => e.stopPropagation()}
+                        />
                         <div className="flex-1 min-w-0">
                           {editingId === ch.id ? null : (
                             <div className="flex items-center gap-1 group/title">
