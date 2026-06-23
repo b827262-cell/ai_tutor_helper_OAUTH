@@ -239,15 +239,13 @@ export default function OcrSelectionBox({
           />
         ))}
 
-        {/* 確認/取消按鈕 - 固定在框頂部 */}
+        {/* 確認按鈕 - 固定在框左側中央 */}
         <div
           style={{
             position: 'absolute',
-            top: -48,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            display: 'flex',
-            gap: 8,
+            top: '50%',
+            left: -112,
+            transform: 'translateY(-50%)',
             zIndex: 53,
             pointerEvents: 'auto',
             whiteSpace: 'nowrap',
@@ -255,16 +253,17 @@ export default function OcrSelectionBox({
         >
           <button
             style={{
-              padding: '8px 20px',
+              padding: '10px 16px',
               background: maskMode ? '#dc2626' : '#f97316',
               color: 'white',
               border: 'none',
               borderRadius: 20,
-              fontSize: 15,
+              fontSize: 14,
               fontWeight: 600,
               cursor: 'pointer',
               boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
               touchAction: 'manipulation',
+              display: 'block',
             }}
             onMouseDown={e => e.stopPropagation()}
             onTouchStart={e => { e.stopPropagation(); e.preventDefault(); }}
@@ -272,17 +271,32 @@ export default function OcrSelectionBox({
           >
             {maskMode ? '🚫 確認遮住' : '✓ OCR 辨識'}
           </button>
+        </div>
+
+        {/* 取消按鈕 - 固定在框右側中央 */}
+        <div
+          style={{
+            position: 'absolute',
+            top: '50%',
+            right: -80,
+            transform: 'translateY(-50%)',
+            zIndex: 53,
+            pointerEvents: 'auto',
+            whiteSpace: 'nowrap',
+          }}
+        >
           <button
             style={{
-              padding: '8px 16px',
+              padding: '10px 16px',
               background: 'rgba(0,0,0,0.55)',
               color: 'white',
               border: 'none',
               borderRadius: 20,
-              fontSize: 15,
+              fontSize: 14,
               cursor: 'pointer',
               boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
               touchAction: 'manipulation',
+              display: 'block',
             }}
             onMouseDown={e => e.stopPropagation()}
             onTouchStart={e => { e.stopPropagation(); e.preventDefault(); }}
