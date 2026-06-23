@@ -14,7 +14,7 @@ export interface ExternalAI {
 export const EXTERNAL_AIS: ExternalAI[] = [
   {
     key: 'google_ai',
-    label: 'Google 搜尋',
+    label: 'Google AI',
     color: 'bg-[#ea4335]',
     hoverColor: 'hover:bg-[#cc3527]',
     baseUrl: 'https://www.google.com/search?udm=50',
