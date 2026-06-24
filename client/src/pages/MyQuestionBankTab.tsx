@@ -834,7 +834,15 @@ function AppendQuestionsModal({
             <>
               <div className="text-sm text-muted-foreground bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
                 <p className="font-medium text-blue-700 dark:text-blue-300 mb-1">📋 選擇題 JSON 格式</p>
-                <p className="text-xs">貼入 AI 回傳的 JSON 陣列，每題包含 q（題目）、opts（選項）、ans（答案）、explain（解析）</p>
+                <p className="text-xs mb-2">貼入 AI 回傳的 JSON 陣列，每題包含 q（題目）、opts（選項）、ans（答案）、explain（解析）</p>
+                <div className="text-xs text-blue-600 dark:text-blue-400 space-y-1 border-t border-blue-200 dark:border-blue-700 pt-2">
+                  <p className="font-medium">💡 操作步驟：</p>
+                  <p>1️⃣ 在「智能書本」頁面，截圖選取內容區塊</p>
+                  <p>2️⃣ 點「📝 出題」模式 → 複製 Prompt 1 + 圖片 → 貼入外部 AI</p>
+                  <p>3️⃣ AI 出題後，再複製 Prompt 2 → AI 回傳 JSON</p>
+                  <p>4️⃣ 複製 JSON 內容，貼入下方框內，點「解析並加入題庫」</p>
+                  <p className="text-orange-600 dark:text-orange-400">✨ 也可直接在截圖彈窗點「📥 貼入我的題庫」一鍵完成！</p>
+                </div>
               </div>
               <textarea
                 className="w-full h-52 bg-muted border border-border rounded-xl p-3 text-sm font-mono resize-none focus:outline-none focus:ring-2 focus:ring-primary/40"
@@ -1111,7 +1119,12 @@ export function MyQuestionBankTab({ bookId }: { bookId?: number }) {
         </div>
       ) : (
         <div className="space-y-3">
-          {banks.map(bank => (
+          {/* 錯題本置頂，其餘依原順序 */}
+          {[...banks].sort((a, b) => {
+            if (a.title === '錯題本') return -1;
+            if (b.title === '錯題本') return 1;
+            return 0;
+          }).map(bank => (
             <BankCard
               key={bank.id}
               bank={bank}
@@ -1316,6 +1329,7 @@ function BankCard({
           >
             {bank.questionType === 'essay' ? '📖 查看題目' : '▶ 開始練習'}
           </button>
+          {!isWrongBook && (
           <button
             className="text-muted-foreground hover:text-red-500 transition-colors p-1"
             onClick={onDelete}
@@ -1323,6 +1337,7 @@ function BankCard({
           >
             🗑
           </button>
+          )}
         </div>
       </div>
 
@@ -1330,7 +1345,9 @@ function BankCard({
       {expanded && (
         <div className="border-t border-border bg-muted/30 px-4 py-3">
           {questions.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-4">尚無題目，點「+ 加入題目」開始累積</p>
+            <p className="text-sm text-muted-foreground text-center py-4">
+              {isWrongBook ? '尚無錯題，繼續努力！' : '尚無題目，點「+ 加入題目」開始累積'}
+            </p>
           ) : (
             <>
               {/* 批次工具列 */}
