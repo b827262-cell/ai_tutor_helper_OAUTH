@@ -4616,7 +4616,7 @@ ${base}`;
                                 </button>
                               </div>
                             </div>
-                            <div className="font-mono text-[10px] leading-relaxed bg-white/50 dark:bg-black/20 rounded p-2 max-h-16 overflow-y-auto whitespace-pre-wrap break-all select-all">{generatePrompt1}</div>
+                            <div className="font-mono text-[10px] leading-relaxed bg-white/50 dark:bg-black/20 rounded p-2 max-h-16 overflow-y-auto whitespace-pre-wrap break-all select-all text-gray-800 dark:text-gray-200">{generatePrompt1}</div>
                           </div>
                           {/* Prompt 2 */}
                           <div>
@@ -4637,7 +4637,7 @@ ${base}`;
                                 複製 Prompt 2
                               </button>
                             </div>
-                            <div className="font-mono text-[10px] leading-relaxed bg-white/50 dark:bg-black/20 rounded p-2 max-h-16 overflow-y-auto whitespace-pre-wrap break-all select-all">{generatePrompt2}</div>
+                            <div className="font-mono text-[10px] leading-relaxed bg-white/50 dark:bg-black/20 rounded p-2 max-h-16 overflow-y-auto whitespace-pre-wrap break-all select-all text-gray-800 dark:text-gray-200">{generatePrompt2}</div>
                           </div>
                         </div>
                       );
