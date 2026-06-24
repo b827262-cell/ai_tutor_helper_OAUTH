@@ -3534,8 +3534,8 @@ export function PasteNoteTabPanel({
             className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/20 rounded-t-lg flex-shrink-0"
             title="從智能筆記叫回"
           ><FolderOpen className="w-3.5 h-3.5" /> 叫回筆記</button> */}
-          {/* 比較分析 Tab：至少 2 個不同 AI 來源才顯示 */}
-          {new Set(pasteNoteCards.filter(c => c.content.trim()).map(c => c.aiKey)).size >= 2 && (
+          {/* 比較分析 Tab：至少 2 個有內容的卡片就顯示 */}
+          {pasteNoteCards.filter(c => c.content.trim()).length >= 2 && (
             <button
               onClick={() => { setShowCompare(true); setActiveCardId(null); }}
               className={`flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-t-lg border border-b-0 mr-1 flex-shrink-0 transition-colors ${
