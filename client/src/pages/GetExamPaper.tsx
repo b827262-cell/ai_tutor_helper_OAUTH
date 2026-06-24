@@ -134,8 +134,12 @@ export default function GetExamPaper() {
   // ── 點擊外部關閉下拉面板 ──
   useEffect(() => {
     const handler = (e: MouseEvent) => {
-      if (favPanelRef.current && !favPanelRef.current.contains(e.target as Node)) setShowFavPanel(false);
-      if (notesPanelRef.current && !notesPanelRef.current.contains(e.target as Node)) setShowNotesPanel(false);
+      const target = e.target as Node;
+      // 檢查是否點擊到標記為面板內部的元素（包含 fixed 定位的面板）
+      const isInsideFav = (e.target as Element)?.closest?.('[data-panel="fav"]');
+      const isInsideNotes = (e.target as Element)?.closest?.('[data-panel="notes"]');
+      if (!isInsideFav) setShowFavPanel(false);
+      if (!isInsideNotes) setShowNotesPanel(false);
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
@@ -297,7 +301,7 @@ export default function GetExamPaper() {
   const TopRightButtons = () => (
     <div className="absolute top-4 right-4 flex items-center gap-2 z-20">
       {/* 我的最愛按鈕 */}
-      <div ref={favPanelRef} className="relative">
+      <div ref={favPanelRef} data-panel="fav" className="relative">
         <button
           onClick={() => { setShowFavPanel(v => !v); setShowNotesPanel(false); }}
           className={`flex items-center gap-1.5 text-xs px-3 py-2 rounded-xl border font-medium transition-colors shadow-sm ${
@@ -317,7 +321,7 @@ export default function GetExamPaper() {
 
         {/* 我的最愛下拉面板 — 固定在頁面頂部置中 */}
         {showFavPanel && (
-          <div className="fixed top-16 left-1/2 -translate-x-1/2 w-full bg-white rounded-2xl border border-yellow-200 shadow-xl z-50 overflow-hidden" style={{maxWidth:'672px'}}>
+          <div data-panel="fav" className="fixed top-16 left-1/2 -translate-x-1/2 w-full bg-white rounded-2xl border border-yellow-200 shadow-xl z-50 overflow-hidden" style={{maxWidth:'672px'}}>
             <div className="px-4 py-3 border-b border-yellow-100 bg-yellow-50">
               <p className="text-sm font-semibold text-yellow-800 mb-2">⭐ 我的最愛考古題</p>
               <div className="relative">
@@ -397,7 +401,7 @@ export default function GetExamPaper() {
       </div>
 
       {/* 考古題筆記按鈕 */}
-      <div ref={notesPanelRef} className="relative static">
+      <div ref={notesPanelRef} data-panel="notes" className="relative static">
         <button
           onClick={() => { setShowNotesPanel(v => !v); setShowFavPanel(false); }}
           className={`flex items-center gap-1.5 text-xs px-3 py-2 rounded-xl border font-medium transition-colors shadow-sm ${
@@ -417,7 +421,7 @@ export default function GetExamPaper() {
 
         {/* 考古題筆記下拉面板 — 固定在頁面頂部，與內容等寬置中，Tab 分頁 */}
         {showNotesPanel && (
-          <div className="fixed top-16 left-1/2 -translate-x-1/2 w-full max-w-2xl bg-white rounded-2xl border border-amber-200 shadow-xl z-50 overflow-hidden flex flex-col" style={{maxWidth:'672px', maxHeight:'82vh'}}>
+          <div data-panel="notes" className="fixed top-16 left-1/2 -translate-x-1/2 w-full max-w-2xl bg-white rounded-2xl border border-amber-200 shadow-xl z-50 overflow-hidden flex flex-col" style={{maxWidth:'672px', maxHeight:'82vh'}}>
             {/* 標題列 */}
             <div className="px-4 pt-3 pb-2 border-b border-amber-100 bg-amber-50 flex-shrink-0">
               <div className="flex items-center justify-between mb-2">
