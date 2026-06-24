@@ -1087,6 +1087,7 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
             <><FileJson className="w-4 h-4 mr-1" />匯入 JSON</>
           )}
         </Button>
+        {false && (
         <Button
           variant="outline"
           size="sm"
@@ -1101,7 +1102,9 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
             <><Zap className="w-4 h-4 mr-1" />⚡ 一鍵全書流程</>
           )}
         </Button>
+        )}
         {/* ② 一鍵提取原文 */}
+        {false && (
         <Button
           variant="outline"
           size="sm"
@@ -1122,7 +1125,9 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
             <><span className="mr-1 font-bold text-blue-500">②</span><FileText className="w-4 h-4 mr-1" />一鍵提取原文 {rawProgressData?.totalPages ? `(${rawProgressData.donePages ?? 0}/${rawProgressData.totalPages})` : ''}</>
           )}
         </Button>
+        )}
         {/* ③ 一鍵建庫 */}
+        {false && (
         <Button
           variant="outline"
           size="sm"
@@ -1143,6 +1148,7 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
             <><span className="mr-1 font-bold text-teal-500">③</span><FileText className="w-4 h-4 mr-1" />一鍵建庫 {mdProgressData?.totalPages ? `(${mdProgressData.donePages ?? 0}/${mdProgressData.totalPages})` : ''}</>
           )}
         </Button>
+        )}
         {/* 一鍵清除章號前綴（已隱藏）*/}
         {false && (
         <Button
@@ -1161,7 +1167,7 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
         </Button>
         )}
         {/* ④ 換算節頁碼 */}
-        {book.pdfUrl && (
+        {false && book.pdfUrl && (
           <Button variant="outline" size="sm" className="text-violet-600 border-violet-200 hover:bg-violet-50 hover:text-violet-700"
             onClick={() => {
               setRecalcContentStartPage('');
@@ -1217,7 +1223,7 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
           </>
         )}
         {/* 📄 拆頁優化 */}
-        {book.pdfUrl ? (
+        {false && book.pdfUrl ? (
           <Button variant="outline" size="sm" className="text-blue-600 border-blue-200 hover:bg-blue-50"
             onClick={() => splitBookPagesMutation.mutate({ bookId })} disabled={splitBookPagesMutation.isPending || !!splitJobId} title="將書本 PDF 拆成單頁儲存，提升學生開啟速度">
             {splitJobId ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />拆頁中 {splitProgress?.currentPage ?? 0}/{splitProgress?.totalPages ?? 0}</> : <><FileText className="w-4 h-4 mr-1" />📄 拆頁優化{bookPagesSummary?.splitPageCount ? `（已完成 ${bookPagesSummary.splitPageCount} 頁）` : ''}</>}
@@ -1238,7 +1244,7 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
           </div>
         )}
         {/* 刪除原始 PDF */}
-        {book.pdfUrl && (bookPagesSummary?.splitPageCount ?? 0) > 0 ? (
+        {false && book.pdfUrl && (bookPagesSummary?.splitPageCount ?? 0) > 0 ? (
           <Button variant="outline" size="sm" className="text-red-600 border-red-200 hover:bg-red-50" onClick={() => setShowDeletePdfConfirm(true)}
             title="拆頁完成後可刪除原始完整 PDF，提升資料安全"
           >
@@ -1264,6 +1270,7 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
           </Dialog>
         )}
         {/* 📄 上傳 MD 全文 */}
+        {false && (
         <Button
           variant="outline"
           size="sm"
@@ -1273,7 +1280,9 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
         >
           <FileText className="w-4 h-4 mr-1" />📄 上傳 MD
         </Button>
+        )}
         {/* 🧠 重新生成知識點 */}
+        {false && (
         <Button
           variant="outline"
           size="sm"
@@ -1288,6 +1297,7 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
             <><Sparkles className="w-4 h-4 mr-1" />🧠 重新生成知識點</>
           )}
         </Button>
+        )}
         {/* 📄 上傳 MD 全文 Dialog */}
         {showUploadMdDialog && (
           <Dialog open onOpenChange={(open) => { if (!open && !uploadMdLoading) setShowUploadMdDialog(false); }}>
@@ -1351,12 +1361,14 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
           </Dialog>
         )}
         {/* ⑤ 備課設計 */}
+        {false && (
         <a
           href={`/admin/smart-book-unit-qa/${bookId}?from=bookEditor`}
           className="inline-flex items-center gap-1 px-3 py-1.5 text-sm border border-green-200 text-green-700 rounded-md hover:bg-green-50 transition-colors font-medium"
         >
           <span className="mr-1 font-bold text-green-500">④</span><BookOpenCheck className="w-4 h-4" />備課設計
         </a>
+        )}
       </div>
       {/* 🧠 重新生成知識點 Dialog */}
       {showRegenLessonDialog && (
