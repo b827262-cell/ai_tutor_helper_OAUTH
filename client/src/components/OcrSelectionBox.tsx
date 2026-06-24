@@ -242,13 +242,15 @@ export default function OcrSelectionBox({
           />
         ))}
 
-        {/* 確認按鈕 - 固定在框左側中央 */}
+        {/* 確認按鈕 - 動態位置：若框靠近左邊（x < 15%）則顯示在框內右下，否則顯示在框左側 */}
         <div
           style={{
             position: 'absolute',
-            top: '50%',
-            left: -112,
-            transform: 'translateY(-50%)',
+            top: x < 15 ? 'auto' : '50%',
+            bottom: x < 15 ? 8 : undefined,
+            right: x < 15 ? 8 : undefined,
+            left: x < 15 ? undefined : -112,
+            transform: x < 15 ? undefined : 'translateY(-50%)',
             zIndex: 53,
             pointerEvents: 'auto',
             whiteSpace: 'nowrap',
@@ -276,13 +278,15 @@ export default function OcrSelectionBox({
           </button>
         </div>
 
-        {/* 整頁擷取按鈕 + 取消按鈕 - 固定在框右側 */}
+        {/* 整頁擷取按鈕 + 取消按鈕 - 動態位置：若框靠近右邊（x+width > 85%）則顯示在框內左下，否則顯示在框右側 */}
         <div
           style={{
             position: 'absolute',
-            top: '50%',
-            right: -90,
-            transform: 'translateY(-50%)',
+            top: (x + width) > 85 ? 'auto' : '50%',
+            bottom: (x + width) > 85 ? 8 : undefined,
+            left: (x + width) > 85 ? 8 : undefined,
+            right: (x + width) > 85 ? undefined : -90,
+            transform: (x + width) > 85 ? undefined : 'translateY(-50%)',
             zIndex: 53,
             pointerEvents: 'auto',
             whiteSpace: 'nowrap',

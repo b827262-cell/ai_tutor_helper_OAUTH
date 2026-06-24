@@ -4628,42 +4628,39 @@ export const savedNotesRouter = router({
     .input(z.object({
       ids: z.array(z.number()).min(1).max(100),
       folderName: z.string().min(1).max(100),
-      createIfNotExists: z.boolean().optional(), // 若資料夾不存在則自動建立
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      // 若需要自動建立資料夾佔位記錄
-      if (input.createIfNotExists) {
-        const [existing] = await db.select({ id: smartBookSavedMessages.id })
-          .from(smartBookSavedMessages)
-          .where(and(
-            eq(smartBookSavedMessages.userId, ctx.user.id),
-            eq(smartBookSavedMessages.folderName, input.folderName),
-            eq(smartBookSavedMessages.content, '__folder_placeholder__'),
-          ))
-          .limit(1);
-        if (!existing) {
-          await db.insert(smartBookSavedMessages).values({
-            bookId: 0,
-            userId: ctx.user.id,
-            title: `「${input.folderName}」資料夾`,
-            question: null,
-            content: '__folder_placeholder__',
-            subjectName: null,
-            folderName: input.folderName,
-          } as any);
-        }
-      }
-      // 批次更新 folderName
+      // 考古題筆記的「資料夾」是用 examTag 欄位分類，批次更新 examTag
       await db
         .update(smartBookSavedMessages)
-        .set({ folderName: input.folderName, updatedAt: new Date().toISOString().replace('T', ' ').slice(0, 19) })
+        .set({ examTag: input.folderName, updatedAt: new Date().toISOString().replace('T', ' ').slice(0, 19) } as any)
         .where(and(
           eq(smartBookSavedMessages.userId, ctx.user.id),
           inArrayDrizzle(smartBookSavedMessages.id, input.ids),
         ));
       return { success: true, count: input.ids.length };
+    }),
+
+  // 考古題資料夾改名（更新所有該 examTag 的筆記）
+  renameExamFolder: protectedProcedure
+    .input(z.object({
+      oldName: z.string().min(1).max(100),
+      newName: z.string().min(1).max(100),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db
+        .update(smartBookSavedMessages)
+        .set({ examTag: input.newName } as any)
+        .where(and(
+          eq(smartBookSavedMessages.userId, ctx.user.id),
+          sql`exam_tag = ${input.oldName}`,
+          sql`folder_name = '高點考古題'`,
+        ));
+      return { success: true };
     }),
 
   // 取得所有考古題標籤（含筆記數）

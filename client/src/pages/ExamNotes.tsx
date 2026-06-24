@@ -372,12 +372,27 @@ export default function ExamNotes() {
     onError: () => toast.error("移動失敗"),
   });
 
-  const handleBatchMove = () => {
-    const name = moveFolderName.trim();
+  const handleBatchMove = (targetFolder?: string) => {
+    const name = (targetFolder ?? moveFolderName).trim();
     if (!name) { toast.error("請輸入資料夾名稱"); return; }
     if (selectedIds.size === 0) { toast.error("請先勾選筆記"); return; }
-    batchMoveToFolderMutation.mutate({ ids: Array.from(selectedIds), folderName: name, createIfNotExists: true });
+    batchMoveToFolderMutation.mutate({ ids: Array.from(selectedIds), folderName: name });
   };
+
+  // ── 資料夾改名 ──
+  const [renamingTag, setRenamingTag] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const renameExamFolderMutation = trpc.savedNotes.renameExamFolder.useMutation({
+    onSuccess: (_data, variables) => {
+      utils.savedNotes.getExamTags.invalidate();
+      utils.savedNotes.list.invalidate();
+      if (selectedTag === variables.oldName) setSelectedTag(variables.newName);
+      setRenamingTag(null);
+      setRenameValue("");
+      toast.success(`已將「${variables.oldName}」改名為「${variables.newName}」`);
+    },
+    onError: () => toast.error("改名失敗"),
+  });
 
   // ── 儲存新筆記 ──
   const saveNoteMutation = trpc.savedNotes.save.useMutation({
@@ -515,24 +530,51 @@ export default function ExamNotes() {
                     <p className="text-[10px] text-muted-foreground/60 uppercase tracking-wider font-medium">標籤資料夾</p>
                   </div>
                   {tags.map((t: any) => (
-                    <button
-                      key={t.examTag}
-                      onClick={() => { setSelectedTag(t.examTag); setGlobalSearch(""); setSelectedNoteId(null); }}
-                      className={`w-full flex items-center gap-2 px-3 py-2 text-sm transition-colors ${
-                        selectedTag === t.examTag
-                          ? "bg-amber-50 text-amber-700 font-medium"
-                          : "text-foreground hover:bg-amber-50/50"
-                      }`}
-                    >
-                      {selectedTag === t.examTag
-                        ? <FolderOpen className="w-4 h-4 text-amber-500 flex-shrink-0" />
-                        : <Folder className="w-4 h-4 text-amber-400 flex-shrink-0" />
-                      }
-                      <span className="flex-1 text-left truncate">{t.examTag}</span>
-                      <span className="text-xs text-muted-foreground bg-amber-100 rounded-full px-1.5 py-0.5">
-                        {t.count}
-                      </span>
-                    </button>
+                    <div key={t.examTag} className="group relative">
+                      {renamingTag === t.examTag ? (
+                        <div className="flex items-center gap-1 px-2 py-1.5">
+                          <Input
+                            value={renameValue}
+                            onChange={e => setRenameValue(e.target.value)}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter' && renameValue.trim()) renameExamFolderMutation.mutate({ oldName: t.examTag, newName: renameValue.trim() });
+                              if (e.key === 'Escape') { setRenamingTag(null); setRenameValue(''); }
+                            }}
+                            className="flex-1 h-6 text-xs border-amber-300"
+                            autoFocus
+                          />
+                          <button onClick={() => renameValue.trim() && renameExamFolderMutation.mutate({ oldName: t.examTag, newName: renameValue.trim() })} className="p-0.5 text-amber-600 hover:text-amber-800">
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                          <button onClick={() => { setRenamingTag(null); setRenameValue(''); }} className="p-0.5 text-muted-foreground hover:text-foreground">
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => { setSelectedTag(t.examTag); setGlobalSearch(""); setSelectedNoteId(null); }}
+                          className={`w-full flex items-center gap-2 px-3 py-2 text-sm transition-colors ${
+                            selectedTag === t.examTag
+                              ? "bg-amber-50 text-amber-700 font-medium"
+                              : "text-foreground hover:bg-amber-50/50"
+                          }`}
+                        >
+                          {selectedTag === t.examTag
+                            ? <FolderOpen className="w-4 h-4 text-amber-500 flex-shrink-0" />
+                            : <Folder className="w-4 h-4 text-amber-400 flex-shrink-0" />
+                          }
+                          <span className="flex-1 text-left truncate">{t.examTag}</span>
+                          <span className="text-xs text-muted-foreground bg-amber-100 rounded-full px-1.5 py-0.5">{t.count}</span>
+                          <button
+                            onClick={e => { e.stopPropagation(); setRenamingTag(t.examTag); setRenameValue(t.examTag); }}
+                            className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-amber-200 text-amber-500 transition-opacity"
+                            title="改名"
+                          >
+                            <Pencil className="w-3 h-3" />
+                          </button>
+                        </button>
+                      )}
+                    </div>
                   ))}
                 </>
               )}
@@ -579,22 +621,40 @@ export default function ExamNotes() {
                       移入資料夾
                     </button>
                   ) : (
-                    <div className="flex gap-1">
-                      <Input
-                        value={moveFolderName}
-                        onChange={e => setMoveFolderName(e.target.value)}
-                        onKeyDown={e => { if (e.key === 'Enter') handleBatchMove(); if (e.key === 'Escape') { setShowMoveInput(false); setMoveFolderName(''); } }}
-                        placeholder="資料夾名稱..."
-                        className="flex-1 h-7 text-xs border-amber-300"
-                        autoFocus
-                      />
-                      <button
-                        onClick={handleBatchMove}
-                        disabled={batchMoveToFolderMutation.isPending || !moveFolderName.trim()}
-                        className="px-2 rounded bg-amber-500 text-white hover:bg-amber-600 disabled:opacity-40 transition-colors"
-                      >
-                        {batchMoveToFolderMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                      </button>
+                    <div className="space-y-1.5">
+                      {/* 現有資料夾快選 */}
+                      {tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {tags.map((t: any) => (
+                            <button
+                              key={t.examTag}
+                              onClick={() => handleBatchMove(t.examTag)}
+                              disabled={batchMoveToFolderMutation.isPending}
+                              className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 hover:bg-amber-200 border border-amber-200 transition-colors disabled:opacity-40"
+                            >
+                              {t.examTag}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {/* 新建資料夾輸入 */}
+                      <div className="flex gap-1">
+                        <Input
+                          value={moveFolderName}
+                          onChange={e => setMoveFolderName(e.target.value)}
+                          onKeyDown={e => { if (e.key === 'Enter') handleBatchMove(); if (e.key === 'Escape') { setShowMoveInput(false); setMoveFolderName(''); } }}
+                          placeholder="新資料夾名稱..."
+                          className="flex-1 h-7 text-xs border-amber-300"
+                          autoFocus
+                        />
+                        <button
+                          onClick={() => handleBatchMove()}
+                          disabled={batchMoveToFolderMutation.isPending || !moveFolderName.trim()}
+                          className="px-2 rounded bg-amber-500 text-white hover:bg-amber-600 disabled:opacity-40 transition-colors"
+                        >
+                          {batchMoveToFolderMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
