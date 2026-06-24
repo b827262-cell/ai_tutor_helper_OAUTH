@@ -1729,6 +1729,7 @@ export default function PdfViewer({
             ref={pdfRelativeContainerRef}
             className="relative"
             style={{
+              minWidth: 'fit-content',
               // 書寫模式下全面禁止文字選取
               userSelect: highlightMode ? 'none' : undefined,
               WebkitUserSelect: highlightMode ? 'none' : undefined,
