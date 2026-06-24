@@ -1702,9 +1702,24 @@ ${base}`;
       {showSidebar && (
         <div className="w-52 flex-shrink-0 border-r border-border overflow-y-auto bg-muted/20" style={{ fontSize: `${Math.max(11, fontSize - 2)}px` }}>
           <div className="p-3">
-            <p className="font-semibold text-muted-foreground mb-1 uppercase tracking-wide" style={{ fontSize: `${Math.max(9, fontSize - 5)}px` }}>章節目錄</p>
+            <p className="font-semibold text-muted-foreground mb-1 uppercase tracking-wide" style={{ fontSize: `${Math.max(9, fontSize - 5)}px` }}>{topChapters.length > 0 ? '章節目錄' : '頁碼跳頁'}</p>
             {isLoading ? (
               <div className="flex justify-center py-4"><Loader2 className="w-4 h-4 animate-spin text-muted-foreground" /></div>
+            ) : topChapters.length === 0 && (selectedBook?.totalPages ?? 0) > 0 ? (
+              // 無章節時：顯示頁碼按鈕列表
+              <div className="grid grid-cols-4 gap-1">
+                {Array.from({ length: selectedBook!.totalPages }, (_, i) => i + 1).map(pg => (
+                  <button
+                    key={pg}
+                    className={`text-center py-1 rounded text-xs transition-colors ${
+                      currentPage === pg
+                        ? 'bg-primary text-primary-foreground font-bold'
+                        : 'hover:bg-primary/10 hover:text-primary text-muted-foreground'
+                    }`}
+                    onClick={() => jumpToPage(pg)}
+                  >{pg}</button>
+                ))}
+              </div>
             ) : (
               <div className="space-y-1.5">
                 {topChapters.map((chapter) => {

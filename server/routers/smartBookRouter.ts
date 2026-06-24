@@ -1767,6 +1767,11 @@ async function splitBookPagesAsync(bookId: number) {
     const totalPages = pdfDoc.getPageCount();
     // 刪除舊的拆頁資料
     await db2.delete(smartBookPages).where(eq(smartBookPages.bookId, bookId));
+    // 更新狀態：開始拆頁
+    await db2.update(smartBooks).set({
+      processingStatus: 'processing',
+      processingStep: `📄 拆頁中 0/${totalPages} 頁...`,
+    }).where(eq(smartBooks.id, bookId));
     // 逐頁切割並上傳
     for (let i = 0; i < totalPages; i++) {
       const singlePageDoc = await PDFDocument.create();
@@ -1777,7 +1782,18 @@ async function splitBookPagesAsync(bookId: number) {
       const pageKey = `book-pages/${bookId}/page_${String(i + 1).padStart(4, '0')}.pdf`;
       const { url: pageUrl } = await storagePut(pageKey, pageBuffer, 'application/pdf');
       await db2.insert(smartBookPages).values({ bookId, pageNumber: i + 1, pageUrl, pageKey });
+      // 每 10 頁更新一次進度（避免過多 DB 寫入）
+      if ((i + 1) % 10 === 0 || i + 1 === totalPages) {
+        await db2.update(smartBooks).set({
+          processingStep: `📄 拆頁中 ${i + 1}/${totalPages} 頁...`,
+        }).where(eq(smartBooks.id, bookId));
+      }
     }
+    // 拆頁完成，更新狀態為 ready
+    await db2.update(smartBooks).set({
+      processingStatus: 'ready',
+      processingStep: `✅ 拆頁完成，共 ${totalPages} 頁（可立即使用）`,
+    }).where(eq(smartBooks.id, bookId));
     console.log(`[splitBookPagesAsync] 書本 ${bookId} 拆頁完成，共 ${totalPages} 頁`);
   } catch (err: any) {
     console.error(`[splitBookPagesAsync] 書本 ${bookId} 拆頁失敗:`, err?.message);
