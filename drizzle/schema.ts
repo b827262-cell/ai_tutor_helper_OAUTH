@@ -2792,6 +2792,7 @@ export const smartBookSavedMessages = mysqlTable("smart_book_saved_messages", {
   questionText: text("question_text"),                    // 比較分析的題目文字
   standardAnswer: varchar("standard_answer", { length: 50 }), // 比較分析的標準答案（選擇題選項或申論題）
   compareResult: text("compare_result"),                  // 比較分析結果（Markdown）
+  examTag: varchar("exam_tag", { length: 100 }),             // 考古題分類標籤（如「台大115年」、「115年會計」）
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 },

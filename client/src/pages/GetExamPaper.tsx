@@ -56,6 +56,16 @@ export default function GetExamPaper() {
   const [favSearch, setFavSearch] = useState("");
   const [showFavPanel, setShowFavPanel] = useState(false);
   const [showNotesPanel, setShowNotesPanel] = useState(false);
+  // ── 考古題筆記面板狀態 ──
+  const [notesSearch, setNotesSearch] = useState("");
+  const [selectedTag, setSelectedTag] = useState<string | null | undefined>(undefined); // undefined=全部
+  const [quickPasteContent, setQuickPasteContent] = useState("");
+  const [quickPasteTag, setQuickPasteTag] = useState("");
+  const [tagInput, setTagInput] = useState("");
+  const [showTagSuggestions, setShowTagSuggestions] = useState(false);
+  // 儲存筆記時的標籤輸入（閱讀器內）
+  const [readerNoteTag, setReaderNoteTag] = useState("");
+  const [showReaderTagSuggestions, setShowReaderTagSuggestions] = useState(false);
 
   // ── 閱讀器狀態 ──
   const [currentPage, setCurrentPage] = useState(1);
@@ -81,17 +91,43 @@ export default function GetExamPaper() {
     onSuccess: () => {
       utils.savedNotes.list.invalidate();
       utils.savedNotes.totalCount.invalidate();
+      utils.savedNotes.getExamTags.invalidate();
     },
   });
 
   // ── 考古題筆記查詢 ──
+  const [notesPage] = useState(1);
   const { data: examNotes, isLoading: notesLoading } = trpc.savedNotes.list.useQuery(
-    { folderName: '高點考古題', page: 1, pageSize: 50 },
+    {
+      folderName: '高點考古題',
+      page: notesPage,
+      pageSize: 50,
+      keyword: notesSearch || undefined,
+      examTag: selectedTag,
+    },
     { enabled: showNotesPanel || !readerUrl }
   );
 
+  // ── 考古題標籤查詢 ──
+  const { data: examTags } = trpc.savedNotes.getExamTags.useQuery(undefined, {
+    enabled: showNotesPanel,
+  });
+
   const deleteNoteMutation = trpc.savedNotes.delete.useMutation({
     onSuccess: () => { utils.savedNotes.list.invalidate(); utils.savedNotes.totalCount.invalidate(); },
+  });
+
+  // ── 快速貼入筆記（在面板直接貼入）──
+  const quickSaveNoteMutation = trpc.savedNotes.save.useMutation({
+    onSuccess: () => {
+      utils.savedNotes.list.invalidate();
+      utils.savedNotes.totalCount.invalidate();
+      utils.savedNotes.getExamTags.invalidate();
+      setQuickPasteContent("");
+      setQuickPasteTag("");
+      toast.success("已儲存到「高點考古題」筆記！");
+    },
+    onError: () => toast.error("儲存失敗，請稍後再試"),
   });
 
   // ── 點擊外部關閉下拉面板 ──
@@ -209,6 +245,8 @@ export default function GetExamPaper() {
     if (!newCardContent.trim()) return;
     const content = newCardContent.trim();
     setNewCardContent("");
+    const tag = readerNoteTag.trim() || undefined;
+    setReaderNoteTag("");
     const id = Date.now().toString();
     setPasteCards(prev => [...prev, { id, content, saving: true, saved: false }]);
     try {
@@ -217,6 +255,7 @@ export default function GetExamPaper() {
         content,
         folderName: '高點考古題',
         pdfPage: currentPage,
+        examTag: tag,
       });
       setPasteCards(prev => prev.map(c => c.id === id ? { ...c, saving: false, saved: true } : c));
       toast.success("已儲存到「高點考古題」筆記！");
@@ -224,6 +263,17 @@ export default function GetExamPaper() {
       setPasteCards(prev => prev.map(c => c.id === id ? { ...c, saving: false } : c));
       toast.error("儲存失敗，請稍後再試");
     }
+  };
+
+  // ── 在筆記面板內快速貼入儲存 ──
+  const handleQuickSaveNote = () => {
+    if (!quickPasteContent.trim()) return;
+    quickSaveNoteMutation.mutate({
+      title: `高點考古題 ${new Date().toLocaleDateString('zh-TW')}`,
+      content: quickPasteContent.trim(),
+      folderName: '高點考古題',
+      examTag: quickPasteTag.trim() || undefined,
+    });
   };
 
   // ── 進入閱讀器 ──
@@ -366,18 +416,56 @@ export default function GetExamPaper() {
 
         {/* 考古題筆記下拉面板 — 固定在頁面頂部，與內容等寬置中 */}
         {showNotesPanel && (
-          <div className="fixed top-16 left-1/2 -translate-x-1/2 w-full max-w-2xl bg-white rounded-2xl border border-amber-200 shadow-xl z-50 overflow-hidden mx-4" style={{maxWidth:'672px'}}>
-            <div className="px-4 py-3 border-b border-amber-100 bg-amber-50">
-              <p className="text-sm font-semibold text-amber-800">📝 考古題筆記</p>
-              <p className="text-xs text-muted-foreground mt-0.5">從 PDF 截圖問 AI 後貼回儲存的筆記</p>
+          <div className="fixed top-16 left-1/2 -translate-x-1/2 w-full max-w-2xl bg-white rounded-2xl border border-amber-200 shadow-xl z-50 overflow-hidden flex flex-col" style={{maxWidth:'672px', maxHeight:'80vh'}}>
+            {/* 標題列 */}
+            <div className="px-4 py-3 border-b border-amber-100 bg-amber-50 flex-shrink-0">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-semibold text-amber-800">📝 考古題筆記</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">從 PDF 截圖問 AI 後貼回儲存的筆記</p>
+                </div>
+                <button onClick={() => setShowNotesPanel(false)} className="text-muted-foreground hover:text-foreground p-1"><X className="w-4 h-4" /></button>
+              </div>
+              {/* 搜尋框 */}
+              <div className="relative mt-2">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+                <input
+                  value={notesSearch}
+                  onChange={e => setNotesSearch(e.target.value)}
+                  placeholder="搜尋筆記標題、內容、標籤..."
+                  className="w-full pl-8 pr-3 py-1.5 text-xs border border-amber-200 rounded-lg bg-white focus:outline-none focus:border-amber-400"
+                />
+              </div>
+              {/* 標籤篩選列 */}
+              {examTags && examTags.length > 0 && (
+                <div className="flex gap-1.5 mt-2 flex-wrap">
+                  <button
+                    onClick={() => setSelectedTag(undefined)}
+                    className={`text-[10px] px-2 py-0.5 rounded-full border transition-colors ${
+                      selectedTag === undefined ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-amber-600 border-amber-300 hover:bg-amber-50'
+                    }`}
+                  >全部</button>
+                  {examTags.map((t: any) => (
+                    <button
+                      key={t.examTag}
+                      onClick={() => setSelectedTag(selectedTag === t.examTag ? undefined : t.examTag)}
+                      className={`text-[10px] px-2 py-0.5 rounded-full border transition-colors ${
+                        selectedTag === t.examTag ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-amber-600 border-amber-300 hover:bg-amber-50'
+                      }`}
+                    >{t.examTag} <span className="opacity-60">({t.count})</span></button>
+                  ))}
+                </div>
+              )}
             </div>
-<div className="max-h-[70vh] overflow-y-auto">
+
+            {/* 筆記列表（可捲動） */}
+            <div className="flex-1 overflow-y-auto">
               {notesLoading ? (
                 <div className="py-8 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-amber-400" /></div>
               ) : !examNotes || (examNotes as any[]).length === 0 ? (
                 <div className="py-8 text-center">
                   <BookOpen className="w-8 h-8 text-amber-200 mx-auto mb-2" />
-                  <p className="text-xs text-muted-foreground">還沒有考古題筆記</p>
+                  <p className="text-xs text-muted-foreground">{notesSearch || selectedTag !== undefined ? '找不到符合條件的筆記' : '還沒有考古題筆記'}</p>
                   <p className="text-[10px] text-muted-foreground/60 mt-1">開啟 PDF 截圖問 AI，再貼回筆記儲存</p>
                 </div>
               ) : (
@@ -386,7 +474,12 @@ export default function GetExamPaper() {
                     <div key={note.id} className="p-3 rounded-xl bg-amber-50 border border-amber-100 group">
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex-1 min-w-0">
-                          <p className="text-xs font-medium text-foreground truncate">{note.title}</p>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="text-xs font-medium text-foreground truncate">{note.title}</p>
+                            {note.examTag && (
+                              <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-200 text-amber-700 font-medium flex-shrink-0">{note.examTag}</span>
+                            )}
+                          </div>
                           <p className="text-[10px] text-muted-foreground mt-0.5">
                             {new Date(note.createdAt).toLocaleDateString('zh-TW')}
                           </p>
@@ -403,6 +496,56 @@ export default function GetExamPaper() {
                   ))}
                 </div>
               )}
+            </div>
+
+            {/* 貼入新筆記區（固定在底部） */}
+            <div className="border-t border-amber-100 bg-amber-50/50 px-4 py-3 flex-shrink-0">
+              <p className="text-[10px] text-amber-700 font-medium mb-1.5">➕ 貼入新筆記</p>
+              <Textarea
+                value={quickPasteContent}
+                onChange={e => setQuickPasteContent(e.target.value)}
+                placeholder="將 AI 解答貼入此處..."
+                className="text-xs resize-none bg-white"
+                style={{ height: '80px', overflowY: 'auto' }}
+              />
+              {/* 標籤輸入 */}
+              <div className="relative mt-1.5">
+                <input
+                  value={quickPasteTag}
+                  onChange={e => { setQuickPasteTag(e.target.value); setShowTagSuggestions(true); }}
+                  onFocus={() => setShowTagSuggestions(true)}
+                  onBlur={() => setTimeout(() => setShowTagSuggestions(false), 150)}
+                  placeholder="分類標籤（如：台大115年、115年會計）—可不填"
+                  className="w-full px-2.5 py-1 text-xs border border-amber-200 rounded-lg bg-white focus:outline-none focus:border-amber-400"
+                />
+                {/* 標籤建議下拉 */}
+                {showTagSuggestions && examTags && examTags.length > 0 && (
+                  <div className="absolute bottom-full left-0 right-0 mb-1 bg-white border border-amber-200 rounded-lg shadow-lg z-10 max-h-32 overflow-y-auto">
+                    {examTags
+                      .filter((t: any) => !quickPasteTag || t.examTag.includes(quickPasteTag))
+                      .map((t: any) => (
+                        <button
+                          key={t.examTag}
+                          onMouseDown={() => { setQuickPasteTag(t.examTag); setShowTagSuggestions(false); }}
+                          className="w-full text-left px-3 py-1.5 text-xs hover:bg-amber-50 flex items-center justify-between"
+                        >
+                          <span>{t.examTag}</span>
+                          <span className="text-[10px] text-muted-foreground">{t.count} 則</span>
+                        </button>
+                      ))
+                    }
+                  </div>
+                )}
+              </div>
+              <Button
+                onClick={handleQuickSaveNote}
+                disabled={!quickPasteContent.trim() || quickSaveNoteMutation.isPending}
+                size="sm"
+                className="w-full mt-1.5 gap-1.5"
+              >
+                {quickSaveNoteMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                儲存筆記
+              </Button>
             </div>
           </div>
         )}
@@ -552,6 +695,35 @@ export default function GetExamPaper() {
                   className="text-sm resize-none"
                   style={{ height: '120px', overflowY: 'auto' }}
                 />
+                {/* 標籤輸入（閱讀器內） */}
+                <div className="relative">
+                  <input
+                    value={readerNoteTag}
+                    onChange={e => { setReaderNoteTag(e.target.value); setShowReaderTagSuggestions(true); }}
+                    onFocus={() => setShowReaderTagSuggestions(true)}
+                    onBlur={() => setTimeout(() => setShowReaderTagSuggestions(false), 150)}
+                    placeholder="分類標籤（如：台大115年）—可不填"
+                    className="w-full px-2.5 py-1.5 text-xs border border-border rounded-lg bg-background focus:outline-none focus:border-amber-400"
+                  />
+                  {/* 標籤建議下拉 */}
+                  {showReaderTagSuggestions && examTags && examTags.length > 0 && (
+                    <div className="absolute bottom-full left-0 right-0 mb-1 bg-white border border-amber-200 rounded-lg shadow-lg z-10 max-h-28 overflow-y-auto">
+                      {examTags
+                        .filter((t: any) => !readerNoteTag || t.examTag.includes(readerNoteTag))
+                        .map((t: any) => (
+                          <button
+                            key={t.examTag}
+                            onMouseDown={() => { setReaderNoteTag(t.examTag); setShowReaderTagSuggestions(false); }}
+                            className="w-full text-left px-3 py-1.5 text-xs hover:bg-amber-50 flex items-center justify-between"
+                          >
+                            <span>{t.examTag}</span>
+                            <span className="text-[10px] text-muted-foreground">{t.count} 則</span>
+                          </button>
+                        ))
+                      }
+                    </div>
+                  )}
+                </div>
                 <Button
                   onClick={handleAddCard}
                   disabled={!newCardContent.trim()}

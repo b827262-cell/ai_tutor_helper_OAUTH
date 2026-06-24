@@ -4120,6 +4120,7 @@ export const savedNotesRouter = router({
       questionText: z.string().optional(),
       standardAnswer: z.string().max(50).optional(),
       compareResult: z.string().optional(),
+      examTag: z.string().max(100).optional(), // 考古題分類標籤
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -4165,6 +4166,7 @@ export const savedNotesRouter = router({
         questionText: input.questionText ?? null,
         standardAnswer: input.standardAnswer ?? null,
         compareResult: input.compareResult ?? null,
+        examTag: input.examTag ?? null,
       } as any);
       return { success: true, insertId: (insertResult as any)?.insertId };
     }),
@@ -4227,6 +4229,7 @@ export const savedNotesRouter = router({
       keyword: z.string().optional(),
       subjectName: z.string().optional(),
       folderName: z.string().nullable().optional(), // null = 未分類，不傳 = 全部
+      examTag: z.string().nullable().optional(), // 考古題標籤篩選
       page: z.number().min(1).default(1),
       pageSize: z.number().min(1).max(50).default(20),
     }))
@@ -4255,6 +4258,14 @@ export const savedNotesRouter = router({
         // 全部：排除 ai_answer（避免污染全部列表）
         conditions.push(sql`(note_type IS NULL OR note_type != 'ai_answer')`);
       }
+      // examTag 篩選
+      if (input.examTag !== undefined) {
+        if (input.examTag === null) {
+          conditions.push(sql`exam_tag IS NULL`);
+        } else {
+          conditions.push(sql`exam_tag = ${input.examTag}`);
+        }
+      }
       if (input.keyword) {
         const kw = `%${input.keyword}%`;
         conditions.push(
@@ -4262,6 +4273,8 @@ export const savedNotesRouter = router({
             like(smartBookSavedMessages.title, kw),
             like(smartBookSavedMessages.question, kw),
             like(smartBookSavedMessages.note, kw),
+            like(smartBookSavedMessages.content, kw),
+            sql`exam_tag LIKE ${kw}`,
           )!
         );
       }
@@ -4285,6 +4298,7 @@ export const savedNotesRouter = router({
           questionText: sql<string | null>`question_text`,
           standardAnswer: sql<string | null>`standard_answer`,
           compareResult: sql<string | null>`compare_result`,
+          examTag: sql<string | null>`exam_tag`,
           createdAt: smartBookSavedMessages.createdAt,
           updatedAt: smartBookSavedMessages.updatedAt,
         })
@@ -4609,7 +4623,45 @@ export const savedNotesRouter = router({
       return { success: true };
     }),
 
-  // 針對筆記內容呼叫 AI 問答
+  // 取得所有考古題標籤（含筆記數）
+  getExamTags: protectedProcedure
+    .query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const rows = await db
+        .select({
+          examTag: sql<string>`exam_tag`,
+          count: sql<number>`COUNT(*)`,
+        })
+        .from(smartBookSavedMessages)
+        .where(and(
+          eq(smartBookSavedMessages.userId, ctx.user.id),
+          sql`exam_tag IS NOT NULL`,
+          sql`folder_name = '\u9ad8\u9ede\u8003\u53e4\u984c'`,
+          sql`(content IS NULL OR content != '__folder_placeholder__')`,
+        ))
+        .groupBy(sql`exam_tag`)
+        .orderBy(desc(sql`COUNT(*)`));
+      return rows;
+    }),
+
+  // 更新考古題筆記的 examTag
+  updateExamTag: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      examTag: z.string().max(100).nullable(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db
+        .update(smartBookSavedMessages)
+        .set({ examTag: input.examTag } as any)
+        .where(and(eq(smartBookSavedMessages.id, input.id), eq(smartBookSavedMessages.userId, ctx.user.id)));
+      return { success: true };
+    }),
+
+  // 针對筆記內容呼叫 AI 問答
   askAI: protectedProcedure
     .input(z.object({
       noteId: z.number(),
