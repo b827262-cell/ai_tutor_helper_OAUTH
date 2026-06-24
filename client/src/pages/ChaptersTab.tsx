@@ -226,6 +226,8 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
       toast.success(`✅ 已存入題庫！共 ${res.newTotal} 題`, { duration: 3000 });
       setShowPasteToBank(false);
       setPasteJsonText('');
+      // 立即更新題庫列表
+      utils.questionBanks.list.invalidate();
     },
     onError: (e) => toast.error(`存入失敗：${e.message}`),
   });

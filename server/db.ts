@@ -9878,6 +9878,22 @@ export async function getBankQuestions(bankId: number, userId: number): Promise<
     .orderBy(bankQuestions.seqNo);
 }
 
+/** 取得使用者所有選擇題題庫的題目（綜合練習用） */
+export async function getAllChoiceQuestions(userId: number): Promise<BankQuestion[]> {
+  const db = await getDb();
+  if (!db) return [];
+  // 先取得所有屬於此使用者的選擇題題庫 id
+  const choiceBanks = await db.select({ id: questionBanks.id })
+    .from(questionBanks)
+    .where(and(eq(questionBanks.userId, userId), eq(questionBanks.questionType, 'choice')));
+  if (choiceBanks.length === 0) return [];
+  const bankIds = choiceBanks.map(b => b.id);
+  // 取得所有題目
+  return db.select().from(bankQuestions)
+    .where(and(inArray(bankQuestions.bankId, bankIds), eq(bankQuestions.userId, userId)))
+    .orderBy(bankQuestions.bankId, bankQuestions.seqNo);
+}
+
 /** 追加題目到題庫（選擇題：JSON 陣列；申論題：單題） */
 export async function appendQuestionsToBank(data: {
   bankId: number;

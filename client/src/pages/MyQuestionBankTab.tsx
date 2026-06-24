@@ -989,10 +989,40 @@ export function MyQuestionBankTab({ bookId }: { bookId?: number }) {
   const [appendBank, setAppendBank] = useState<QuestionBank | null>(null);
   const [playingBank, setPlayingBank] = useState<QuestionBank | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [showCombined, setShowCombined] = useState(false); // 綜合練習模式
 
   const banks: QuestionBank[] = (data?.data as any[]) || [];
+  const choiceBanks = banks.filter(b => b.questionType === 'choice');
 
-  // ─── 測驗/複習介面 ───────────────────────────────────────────────────────────────────
+  // 綜合練習：取得所有選擇題題庫的題目
+  const { data: allQData, isLoading: allQLoading } = trpc.questionBanks.getAllChoiceQuestions.useQuery(
+    undefined,
+    { enabled: showCombined }
+  );
+  const allChoiceQuestions: BankQuestion[] = (allQData?.data as any[]) || [];
+
+  // 綜合練習介面
+  if (showCombined) {
+    const combinedBank: QuestionBank = {
+      id: -1,
+      title: '🎯 綜合練習',
+      questionType: 'choice',
+      questionCount: allChoiceQuestions.length,
+      createdAt: '',
+    };
+    return allQLoading ? (
+      <div className="flex items-center justify-center py-16 text-muted-foreground text-sm">載入所有題目中...</div>
+    ) : (
+      <PlayingView
+        bank={combinedBank}
+        preloadedQuestions={allChoiceQuestions}
+        onClose={() => setShowCombined(false)}
+        onAppend={() => {}}
+      />
+    );
+  }
+
+  // ─── 测驗/復習介面 ───────────────────────────────────────────────────────────────────
   if (playingBank) {
     // 錯題本本身不提供「加入錯題本」功能（避免循環新增）
     const isWrongBook = playingBank.title === '錯題本';
@@ -1026,12 +1056,22 @@ export function MyQuestionBankTab({ bookId }: { bookId?: number }) {
             </span>
           )}
         </div>
-        <button
-          className="flex items-center gap-1.5 bg-primary text-primary-foreground text-sm font-medium px-4 py-2 rounded-xl hover:bg-primary/90 transition-colors"
-          onClick={() => setShowCreate(true)}
-        >
-          + 新增題庫
-        </button>
+        <div className="flex items-center gap-2">
+          {choiceBanks.length >= 2 && (
+            <button
+              className="flex items-center gap-1.5 bg-amber-500 text-white text-sm font-medium px-4 py-2 rounded-xl hover:bg-amber-600 transition-colors"
+              onClick={() => setShowCombined(true)}
+            >
+              🎯 綜合練習
+            </button>
+          )}
+          <button
+            className="flex items-center gap-1.5 bg-primary text-primary-foreground text-sm font-medium px-4 py-2 rounded-xl hover:bg-primary/90 transition-colors"
+            onClick={() => setShowCreate(true)}
+          >
+            + 新增題庫
+          </button>
+        </div>
       </div>
 
       {/* 空狀態 */}
@@ -1447,15 +1487,22 @@ function PlayingView({
   onClose,
   onAppend,
   onSaveWrong,
+  preloadedQuestions,
 }: {
   bank: QuestionBank;
   onClose: () => void;
   onAppend: () => void;
   onSaveWrong?: (wrongQuestions: BankQuestion[]) => void;
+  preloadedQuestions?: BankQuestion[]; // 綜合練習時外部傳入題目
 }) {
   const utils = trpc.useUtils();
-  const { data, isLoading } = trpc.questionBanks.getQuestions.useQuery({ bankId: bank.id });
-  const rawQuestions: BankQuestion[] = (data?.data as any[]) || [];
+  // 若有預先載入的題目（綜合練習），就不發起 API
+  const isCombined = !!preloadedQuestions;
+  const { data, isLoading } = trpc.questionBanks.getQuestions.useQuery(
+    { bankId: bank.id },
+    { enabled: !isCombined }
+  );
+  const rawQuestions: BankQuestion[] = isCombined ? preloadedQuestions : ((data?.data as any[]) || []);
   const [quizSettings, setQuizSettings] = useState<QuizSettings | null>(null);
   const isWrongBook = bank.title === '錯題本';
 
