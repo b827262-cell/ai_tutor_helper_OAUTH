@@ -155,6 +155,7 @@ const AdminExamSourceManager = lazy(() => import("./pages/AdminExamSourceManager
 const AdminQuestionBankCenter = lazy(() => import("./pages/AdminQuestionBankCenter"));
 const AdminQuestionBankImport = lazy(() => import("./pages/AdminQuestionBankImport"));
 const GetExamPaper = lazy(() => import("./pages/GetExamPaper"));
+const ExamNotes = lazy(() => import("./pages/ExamNotes"));
 
 
 function Router() {
@@ -305,6 +306,7 @@ function Router() {
       <Route path="/admin/question-bank-center" component={AdminQuestionBankCenter} />
       <Route path="/admin/question-bank-center/:setId" component={AdminQuestionBankCenter} />
       <Route path="/exam-paper" component={GetExamPaper} />
+      <Route path="/exam-notes" component={ExamNotes} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />
