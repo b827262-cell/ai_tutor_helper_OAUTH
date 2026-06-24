@@ -416,7 +416,7 @@ export default function GetExamPaper() {
         {/* ── 截圖問 AI 對話框 ─────────────────────────────────── */}
         {showAiDialog && screenshotDataUrl && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-            <div className="bg-card rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+            <div className="bg-card rounded-2xl shadow-2xl w-full max-w-lg flex flex-col" style={{maxHeight:'90vh'}}>
               {/* 標題列 */}
               <div className="flex items-center justify-between px-4 py-3 border-b border-border">
                 <p className="text-sm font-semibold text-foreground flex items-center gap-1.5">
@@ -428,10 +428,10 @@ export default function GetExamPaper() {
                 </button>
               </div>
 
-              <div className="p-4 space-y-4">
+              <div className="p-4 space-y-3 overflow-y-auto flex-1">
                 {/* 截圖預覽 */}
                 <div className="rounded-xl overflow-hidden border border-border bg-gray-50 dark:bg-gray-900">
-                  <img src={screenshotDataUrl} alt="截圖" className="w-full object-contain max-h-48" />
+                  <img src={screenshotDataUrl} alt="截圖" className="w-full object-contain" style={{maxHeight:'120px'}} />
                 </div>
 
                 {/* 解析 Prompt 區 */}
@@ -457,7 +457,7 @@ export default function GetExamPaper() {
                   </div>
 
                   {/* Prompt 文字 + 複製按鈕 */}
-                  <div className="bg-muted rounded-lg p-2.5 text-[10px] leading-relaxed font-mono whitespace-pre-wrap break-all select-all max-h-20 overflow-y-auto">
+                  <div className="bg-muted rounded-lg p-2.5 text-[10px] leading-relaxed font-mono whitespace-pre-wrap break-all select-all overflow-y-auto" style={{maxHeight:'60px'}}>
                     {promptText}
                   </div>
                   <div className="flex gap-2">
