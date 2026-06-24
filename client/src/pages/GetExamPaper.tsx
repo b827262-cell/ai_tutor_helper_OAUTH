@@ -8,9 +8,10 @@ import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   ArrowLeft, ExternalLink, FileText, Camera, BookmarkPlus,
-  X, Loader2, Save, Check, Star, BookOpen, Search, Trash2, Edit2,
+  X, Loader2, Save, Check, Star, BookOpen, Search, Trash2, Edit2, PenLine,
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
@@ -414,138 +415,145 @@ export default function GetExamPaper() {
           )}
         </button>
 
-        {/* 考古題筆記下拉面板 — 固定在頁面頂部，與內容等寬置中 */}
+        {/* 考古題筆記下拉面板 — 固定在頁面頂部，與內容等寬置中，Tab 分頁 */}
         {showNotesPanel && (
-          <div className="fixed top-16 left-1/2 -translate-x-1/2 w-full max-w-2xl bg-white rounded-2xl border border-amber-200 shadow-xl z-50 overflow-hidden flex flex-col" style={{maxWidth:'672px', maxHeight:'80vh'}}>
+          <div className="fixed top-16 left-1/2 -translate-x-1/2 w-full max-w-2xl bg-white rounded-2xl border border-amber-200 shadow-xl z-50 overflow-hidden flex flex-col" style={{maxWidth:'672px', maxHeight:'82vh'}}>
             {/* 標題列 */}
-            <div className="px-4 py-3 border-b border-amber-100 bg-amber-50 flex-shrink-0">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-semibold text-amber-800">📝 考古題筆記</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">從 PDF 截圖問 AI 後貼回儲存的筆記</p>
-                </div>
+            <div className="px-4 pt-3 pb-2 border-b border-amber-100 bg-amber-50 flex-shrink-0">
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-sm font-semibold text-amber-800">📝 考古題筆記</p>
                 <button onClick={() => setShowNotesPanel(false)} className="text-muted-foreground hover:text-foreground p-1"><X className="w-4 h-4" /></button>
               </div>
-              {/* 搜尋框 */}
-              <div className="relative mt-2">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-                <input
-                  value={notesSearch}
-                  onChange={e => setNotesSearch(e.target.value)}
-                  placeholder="搜尋筆記標題、內容、標籤..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs border border-amber-200 rounded-lg bg-white focus:outline-none focus:border-amber-400"
-                />
-              </div>
-              {/* 標籤篩選列 */}
-              {examTags && examTags.length > 0 && (
-                <div className="flex gap-1.5 mt-2 flex-wrap">
-                  <button
-                    onClick={() => setSelectedTag(undefined)}
-                    className={`text-[10px] px-2 py-0.5 rounded-full border transition-colors ${
-                      selectedTag === undefined ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-amber-600 border-amber-300 hover:bg-amber-50'
-                    }`}
-                  >全部</button>
-                  {examTags.map((t: any) => (
-                    <button
-                      key={t.examTag}
-                      onClick={() => setSelectedTag(selectedTag === t.examTag ? undefined : t.examTag)}
-                      className={`text-[10px] px-2 py-0.5 rounded-full border transition-colors ${
-                        selectedTag === t.examTag ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-amber-600 border-amber-300 hover:bg-amber-50'
-                      }`}
-                    >{t.examTag} <span className="opacity-60">({t.count})</span></button>
-                  ))}
-                </div>
-              )}
-            </div>
+              <Tabs defaultValue="browse" className="w-full">
+                <TabsList className="w-full mb-0">
+                  <TabsTrigger value="browse" className="flex-1 gap-1.5 text-xs"><BookOpen className="w-3.5 h-3.5" />瀏覽筆記</TabsTrigger>
+                  <TabsTrigger value="add" className="flex-1 gap-1.5 text-xs"><PenLine className="w-3.5 h-3.5" />貼入新筆記</TabsTrigger>
+                </TabsList>
 
-            {/* 筆記列表（可捲動） */}
-            <div className="flex-1 overflow-y-auto">
-              {notesLoading ? (
-                <div className="py-8 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-amber-400" /></div>
-              ) : !examNotes || (examNotes as any[]).length === 0 ? (
-                <div className="py-8 text-center">
-                  <BookOpen className="w-8 h-8 text-amber-200 mx-auto mb-2" />
-                  <p className="text-xs text-muted-foreground">{notesSearch || selectedTag !== undefined ? '找不到符合條件的筆記' : '還沒有考古題筆記'}</p>
-                  <p className="text-[10px] text-muted-foreground/60 mt-1">開啟 PDF 截圖問 AI，再貼回筆記儲存</p>
-                </div>
-              ) : (
-                <div className="p-2 space-y-2">
-                  {(examNotes as any[]).map((note: any) => (
-                    <div key={note.id} className="p-3 rounded-xl bg-amber-50 border border-amber-100 group">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <p className="text-xs font-medium text-foreground truncate">{note.title}</p>
-                            {note.examTag && (
-                              <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-200 text-amber-700 font-medium flex-shrink-0">{note.examTag}</span>
-                            )}
-                          </div>
-                          <p className="text-[10px] text-muted-foreground mt-0.5">
-                            {new Date(note.createdAt).toLocaleDateString('zh-TW')}
-                          </p>
-                        </div>
-                        <button
-                          onClick={() => { if (confirm('確定刪除這則筆記？')) deleteNoteMutation.mutate({ id: note.id }); }}
-                          className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-red-50 text-red-400 transition-opacity flex-shrink-0"
-                        ><Trash2 className="w-3 h-3" /></button>
-                      </div>
-                      <div className="text-xs text-muted-foreground mt-1.5 prose prose-xs max-w-none prose-headings:text-foreground prose-headings:font-semibold prose-p:my-1 prose-li:my-0.5 prose-ul:my-1 prose-ol:my-1">
-                        <Streamdown>{note.content}</Streamdown>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* 貼入新筆記區（固定在底部） */}
-            <div className="border-t border-amber-100 bg-amber-50/50 px-4 py-3 flex-shrink-0">
-              <p className="text-[10px] text-amber-700 font-medium mb-1.5">➕ 貼入新筆記</p>
-              <Textarea
-                value={quickPasteContent}
-                onChange={e => setQuickPasteContent(e.target.value)}
-                placeholder="將 AI 解答貼入此處..."
-                className="text-xs resize-none bg-white"
-                style={{ height: '80px', overflowY: 'auto' }}
-              />
-              {/* 標籤輸入 */}
-              <div className="relative mt-1.5">
-                <input
-                  value={quickPasteTag}
-                  onChange={e => { setQuickPasteTag(e.target.value); setShowTagSuggestions(true); }}
-                  onFocus={() => setShowTagSuggestions(true)}
-                  onBlur={() => setTimeout(() => setShowTagSuggestions(false), 150)}
-                  placeholder="分類標籤（如：台大115年、115年會計）—可不填"
-                  className="w-full px-2.5 py-1 text-xs border border-amber-200 rounded-lg bg-white focus:outline-none focus:border-amber-400"
-                />
-                {/* 標籤建議下拉 */}
-                {showTagSuggestions && examTags && examTags.length > 0 && (
-                  <div className="absolute bottom-full left-0 right-0 mb-1 bg-white border border-amber-200 rounded-lg shadow-lg z-10 max-h-32 overflow-y-auto">
-                    {examTags
-                      .filter((t: any) => !quickPasteTag || t.examTag.includes(quickPasteTag))
-                      .map((t: any) => (
+                {/* ── Tab 1：瀏覽筆記 ── */}
+                <TabsContent value="browse" className="mt-0">
+                  {/* 搜尋框 */}
+                  <div className="relative mt-2">
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+                    <Input
+                      value={notesSearch}
+                      onChange={e => setNotesSearch(e.target.value)}
+                      placeholder="搜尋筆記標題、內容、標籤..."
+                      className="pl-8 text-xs h-8 border-amber-200 focus-visible:border-amber-400"
+                    />
+                  </div>
+                  {/* 標籤篩選列 */}
+                  {examTags && examTags.length > 0 && (
+                    <div className="flex gap-1.5 mt-2 flex-wrap">
+                      <button
+                        onClick={() => setSelectedTag(undefined)}
+                        className={`text-[10px] px-2 py-0.5 rounded-full border transition-colors ${
+                          selectedTag === undefined ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-amber-600 border-amber-300 hover:bg-amber-50'
+                        }`}
+                      >全部</button>
+                      {examTags.map((t: any) => (
                         <button
                           key={t.examTag}
-                          onMouseDown={() => { setQuickPasteTag(t.examTag); setShowTagSuggestions(false); }}
-                          className="w-full text-left px-3 py-1.5 text-xs hover:bg-amber-50 flex items-center justify-between"
-                        >
-                          <span>{t.examTag}</span>
-                          <span className="text-[10px] text-muted-foreground">{t.count} 則</span>
-                        </button>
-                      ))
-                    }
+                          onClick={() => setSelectedTag(selectedTag === t.examTag ? undefined : t.examTag)}
+                          className={`text-[10px] px-2 py-0.5 rounded-full border transition-colors ${
+                            selectedTag === t.examTag ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-amber-600 border-amber-300 hover:bg-amber-50'
+                          }`}
+                        >{t.examTag} <span className="opacity-60">({t.count})</span></button>
+                      ))}
+                    </div>
+                  )}
+                  {/* 筆記列表（可捲動） */}
+                  <div className="overflow-y-auto" style={{maxHeight:'calc(82vh - 220px)'}}>
+                    {notesLoading ? (
+                      <div className="py-8 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-amber-400" /></div>
+                    ) : !examNotes || (examNotes as any[]).length === 0 ? (
+                      <div className="py-8 text-center">
+                        <BookOpen className="w-8 h-8 text-amber-200 mx-auto mb-2" />
+                        <p className="text-xs text-muted-foreground">{notesSearch || selectedTag !== undefined ? '找不到符合條件的筆記' : '還沒有考古題筆記'}</p>
+                        <p className="text-[10px] text-muted-foreground/60 mt-1">切換到「貼入新筆記」頁籤新增筆記</p>
+                      </div>
+                    ) : (
+                      <div className="p-2 space-y-2">
+                        {(examNotes as any[]).map((note: any) => (
+                          <div key={note.id} className="p-3 rounded-xl bg-amber-50 border border-amber-100 group">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <p className="text-xs font-medium text-foreground truncate">{note.title}</p>
+                                  {note.examTag && (
+                                    <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-200 text-amber-700 font-medium flex-shrink-0">{note.examTag}</span>
+                                  )}
+                                </div>
+                                <p className="text-[10px] text-muted-foreground mt-0.5">
+                                  {new Date(note.createdAt).toLocaleDateString('zh-TW')}
+                                </p>
+                              </div>
+                              <button
+                                onClick={() => { if (confirm('確定刪除這則筆記？')) deleteNoteMutation.mutate({ id: note.id }); }}
+                                className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-red-50 text-red-400 transition-opacity flex-shrink-0"
+                              ><Trash2 className="w-3 h-3" /></button>
+                            </div>
+                            <div className="text-xs text-muted-foreground mt-1.5 prose prose-xs max-w-none prose-headings:text-foreground prose-headings:font-semibold prose-p:my-1 prose-li:my-0.5 prose-ul:my-1 prose-ol:my-1">
+                              <Streamdown>{note.content}</Streamdown>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-              <Button
-                onClick={handleQuickSaveNote}
-                disabled={!quickPasteContent.trim() || quickSaveNoteMutation.isPending}
-                size="sm"
-                className="w-full mt-1.5 gap-1.5"
-              >
-                {quickSaveNoteMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                儲存筆記
-              </Button>
+                </TabsContent>
+
+                {/* ── Tab 2：貼入新筆記 ── */}
+                <TabsContent value="add" className="mt-0 pb-3">
+                  <div className="flex flex-col gap-2 mt-2">
+                    <Textarea
+                      value={quickPasteContent}
+                      onChange={e => setQuickPasteContent(e.target.value)}
+                      placeholder="將 AI 解答貼入此處..."
+                      className="text-xs resize-none bg-white"
+                      style={{ height: '200px', overflowY: 'auto' }}
+                    />
+                    {/* 標籤輸入 */}
+                    <div className="relative">
+                      <Input
+                        value={quickPasteTag}
+                        onChange={e => { setQuickPasteTag(e.target.value); setShowTagSuggestions(true); }}
+                        onFocus={() => setShowTagSuggestions(true)}
+                        onBlur={() => setTimeout(() => setShowTagSuggestions(false), 150)}
+                        placeholder="分類標籤（如：台大115年、115年會計）—可不填"
+                        className="text-xs h-8 border-amber-200"
+                      />
+                      {/* 標籤建議下拉 */}
+                      {showTagSuggestions && examTags && examTags.length > 0 && (
+                        <div className="absolute bottom-full left-0 right-0 mb-1 bg-white border border-amber-200 rounded-lg shadow-lg z-10 max-h-32 overflow-y-auto">
+                          {examTags
+                            .filter((t: any) => !quickPasteTag || t.examTag.includes(quickPasteTag))
+                            .map((t: any) => (
+                              <button
+                                key={t.examTag}
+                                onMouseDown={() => { setQuickPasteTag(t.examTag); setShowTagSuggestions(false); }}
+                                className="w-full text-left px-3 py-1.5 text-xs hover:bg-amber-50 flex items-center justify-between"
+                              >
+                                <span>{t.examTag}</span>
+                                <span className="text-[10px] text-muted-foreground">{t.count} 則</span>
+                              </button>
+                            ))
+                          }
+                        </div>
+                      )}
+                    </div>
+                    <Button
+                      onClick={handleQuickSaveNote}
+                      disabled={!quickPasteContent.trim() || quickSaveNoteMutation.isPending}
+                      size="sm"
+                      className="w-full gap-1.5"
+                    >
+                      {quickSaveNoteMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                      儲存筆記
+                    </Button>
+                  </div>
+                </TabsContent>
+              </Tabs>
             </div>
           </div>
         )}
@@ -577,7 +585,7 @@ export default function GetExamPaper() {
         {/* 頂部工具列 */}
         <div className="flex items-center gap-2 px-3 py-2 bg-card border-b border-border flex-shrink-0">
           <button
-            onClick={() => { setReaderUrl(null); setShowPastePanel(false); setPasteCards([]); setIsOcrMode(false); setShowAiDialog(false); }}
+            onClick={() => { setReaderUrl(null); setShowPastePanel(false); setPasteCards([]); setIsOcrMode(false); setShowAiDialog(false); setScreenshotDataUrl(null); }}
             className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors flex-shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -697,13 +705,13 @@ export default function GetExamPaper() {
                 />
                 {/* 標籤輸入（閱讀器內） */}
                 <div className="relative">
-                  <input
+                  <Input
                     value={readerNoteTag}
                     onChange={e => { setReaderNoteTag(e.target.value); setShowReaderTagSuggestions(true); }}
                     onFocus={() => setShowReaderTagSuggestions(true)}
                     onBlur={() => setTimeout(() => setShowReaderTagSuggestions(false), 150)}
                     placeholder="分類標籤（如：台大115年）—可不填"
-                    className="w-full px-2.5 py-1.5 text-xs border border-border rounded-lg bg-background focus:outline-none focus:border-amber-400"
+                    className="text-xs h-8 border-border"
                   />
                   {/* 標籤建議下拉 */}
                   {showReaderTagSuggestions && examTags && examTags.length > 0 && (
