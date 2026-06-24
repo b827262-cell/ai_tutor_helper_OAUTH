@@ -4429,7 +4429,7 @@ ${base}`;
             </div>
 
             {/* 可編輯文字區 */}
-            <div className="flex-1 overflow-hidden p-4">
+            <div className="flex-1 overflow-y-auto p-4">
               {isOcrScreenshot ? (
                 <div className="flex flex-col items-center gap-3">
                   <img src={ocrScreenshotDataUrl} alt="截圖預覽" className="max-w-full max-h-48 rounded-lg border border-border object-contain" />
@@ -4888,8 +4888,10 @@ ${base}`;
                           ? '請辨識圖片中的文字內容，用白話文重新解釋每個法律概念，讓初學者也能理解，並舉一個生活中的實際例子說明。若圖片中有英文文字，請以中英對照方式呈現（英文原文 + 繁體中文翻譯）。所有文字必須使用繁體中文。'
                           : analyzePromptDetail === 'keypoints'
                           ? '請辨識圖片中的文字內容，分析這段內容在司法考試中最可能出現的考點，列出：1.高頻考點（附條文號碼）2.常見題型 3.答題關鍵字 4.易混淆概念提醒。若圖片中有英文文字，請以中英對照方式呈現（英文原文 + 繁體中文翻譯）。所有文字必須使用繁體中文。'
+                          : isQuizPromptMode === 'generate'
+                          ? '請辨識圖片中的文字內容，根據此內容出一道選擇題，附四個選項（A/B/C/D）、正確答案及詳細解析。所有文字使用繁體中文。'
                           : '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）';
-                        // draw 模式用 baseUrl（不帶 ?q=，不自動送出），其他模式用 url(ocrPrompt)
+                        // draw/mindmap 模式用 baseUrl（不帶 ?q=，不自動送出），其他模式用 url(ocrPrompt)
                         const openUrl = (isQuizPromptMode === 'draw' || isQuizPromptMode === 'mindmap') ? ai.baseUrl : ai.url(ocrPrompt);
                         // 先同步開視窗（iOS Safari 不攔截）
                         const newWin = window.open(openUrl, '_blank');
@@ -4914,6 +4916,8 @@ ${base}`;
                                 : ai.key === 'google_ai'
                                 ? `Prompt 已複製！請在 Google AI 搜尋框貼上 Prompt，點「生成圖片」即可 🎨`
                                 : `截圖 + Prompt 已複製！在 ${ai.label} 貼上圖片即可生成「${{ manga: '🎭漫畫', cute: '🌸可愛', illustration: '🖼️插畫', realistic: '📸寫實', sketch: '✏️簡筆' }[analyzePromptDetail] ?? '插畫'}」風格圖 🎨`
+                              : isQuizPromptMode === 'generate'
+                              ? `截圖已複製！在 ${ai.label} 貼上圖片 + Prompt 1，AI 出題後再用 Prompt 2 轉 JSON 📝`
                               : `截圖已複製！在 ${ai.label} 貼上圖片後送出！`,
                             { duration: 3000 }
                           );
