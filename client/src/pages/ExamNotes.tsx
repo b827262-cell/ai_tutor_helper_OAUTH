@@ -34,7 +34,7 @@ export default function ExamNotes() {
   const { data: examNotes, isLoading: notesLoading } = trpc.savedNotes.list.useQuery({
     folderName: "高點考古題",
     page: 1,
-    pageSize: 100,
+    pageSize: 50,
     keyword: notesSearch || undefined,
     examTag: selectedTag,
   });
