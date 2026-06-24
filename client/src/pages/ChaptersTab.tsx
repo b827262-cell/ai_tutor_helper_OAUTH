@@ -4565,8 +4565,8 @@ ${base}`;
                     const modeLabel = isQuizPromptMode === 'choice' ? '選擇題 Prompt' : isQuizPromptMode === 'essay' ? '申論題 Prompt' : isQuizPromptMode === 'draw' ? '畫圖 Prompt' : isQuizPromptMode === 'mindmap' ? '心智圖 Prompt' : isQuizPromptMode === 'generate' ? '出題 Prompt' : '解析 Prompt';
                     // generate 模式：特殊的兩段 Prompt UI
                     if (isQuizPromptMode === 'generate') {
-                      const generatePrompt1 = '請辨識圖片中的文字內容，根據此內容出一道選擇題，附四個選項（A/B/C/D）、正確答案及詳細解析。所有文字使用繁體中文。';
-                      const generatePrompt2 = '請將上面的題目轉成以下 JSON 格式，只輸出 JSON 不要其他說明：\n[{"q":"題目","opts":["選項A","選項B","選項C","選項D"],"ans":"A","explain":"解析"}]';
+                      const generatePrompt1 = '請辨識圖片中的文字內容，根據此內容出一道選擇題。只呈現「題目」和「四個選項（A/B/C/D）」，不要附上答案和解析（讓學生先作答）。所有文字使用繁體中文。';
+                      const generatePrompt2 = '請公布上面那道題的正確答案，並給出詳細解析。接著請將該題轉成以下 JSON 格式，只輸出 JSON 不要其他說明：\n[{"q":"題目","opts":["選項A","選項B","選項C","選項D"],"ans":"A","explain":"解析"}]';
                       return (
                         <div className="w-full rounded-lg border px-3 py-2 text-xs bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 space-y-2">
                           <div className="font-semibold flex items-center gap-1.5">
@@ -4575,8 +4575,8 @@ ${base}`;
                           </div>
                           {/* 步驟說明 */}
                           <div className="text-[10px] leading-relaxed bg-amber-100/60 dark:bg-amber-900/20 rounded p-2 space-y-0.5">
-                            <div>📌 <span className="font-medium">步驟 1：</span>複製 Prompt 1 + 複製圖片 → 貼到外部 AI（如 ChatGPT）→ AI 出題作答看解析</div>
-                            <div>📌 <span className="font-medium">步驟 2（選用）：</span>覺得是好題 → 複製 Prompt 2 → 貼到<span className="font-medium">同一 AI 對話</span> → 複製 JSON → 貼回題庫</div>
+                            <div>📌 <span className="font-medium">步驟 1：</span>複製 Prompt 1 + 複製圖片 → 貼到 AI → AI 只出題目和選項（不含答案）→ 先作答！</div>
+                            <div>📌 <span className="font-medium">步驟 2（選用）：</span>作答完後 → 複製 Prompt 2 → 貼到<span className="font-medium">同一 AI 對話</span> → AI 公布答案+解析+JSON → 複製 JSON 貼回題庫</div>
                           </div>
                           {/* Prompt 1 */}
                           <div>
@@ -4889,7 +4889,7 @@ ${base}`;
                           : analyzePromptDetail === 'keypoints'
                           ? '請辨識圖片中的文字內容，分析這段內容在司法考試中最可能出現的考點，列出：1.高頻考點（附條文號碼）2.常見題型 3.答題關鍵字 4.易混淆概念提醒。若圖片中有英文文字，請以中英對照方式呈現（英文原文 + 繁體中文翻譯）。所有文字必須使用繁體中文。'
                           : isQuizPromptMode === 'generate'
-                          ? '請辨識圖片中的文字內容，根據此內容出一道選擇題，附四個選項（A/B/C/D）、正確答案及詳細解析。所有文字使用繁體中文。'
+                          ? '請辨識圖片中的文字內容，根據此內容出一道選擇題。只呈現「題目」和「四個選項（A/B/C/D）」，不要附上答案和解析（讓學生先作答）。所有文字使用繁體中文。'
                           : '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）';
                         // draw/mindmap 模式用 baseUrl（不帶 ?q=，不自動送出），其他模式用 url(ocrPrompt)
                         const openUrl = (isQuizPromptMode === 'draw' || isQuizPromptMode === 'mindmap') ? ai.baseUrl : ai.url(ocrPrompt);
