@@ -15,6 +15,7 @@ import {
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { EXTERNAL_AIS } from "@/lib/externalAIs";
+import Streamdown from "streamdown";
 
 // ─── 考古題我的最愛 (localStorage) ───────────────────────
 const EXAM_FAVORITES_KEY = 'ibrain_exam_favorites';
@@ -395,7 +396,9 @@ export default function GetExamPaper() {
                           className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-red-50 text-red-400 transition-opacity flex-shrink-0"
                         ><Trash2 className="w-3 h-3" /></button>
                       </div>
-                      <p className="text-xs text-muted-foreground mt-1.5 whitespace-pre-wrap">{note.content}</p>
+                      <div className="text-xs text-muted-foreground mt-1.5 prose prose-xs max-w-none prose-headings:text-foreground prose-headings:font-semibold prose-p:my-1 prose-li:my-0.5 prose-ul:my-1 prose-ol:my-1">
+                        <Streamdown>{note.content}</Streamdown>
+                      </div>
                     </div>
                   ))}
                 </div>
