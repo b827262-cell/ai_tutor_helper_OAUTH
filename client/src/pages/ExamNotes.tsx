@@ -1,29 +1,274 @@
 /**
  * 考古題筆記頁面 /exam-notes
  * 左側：標籤資料夾列表 + 搜尋框
- * 右側：選中資料夾的筆記列表（點擊展開完整內容）
+ * 中間：筆記列表
+ * 右側：筆記內容（螢光筆 + 備注）
  * 頂部 Tab：瀏覽筆記 / 貼入新筆記
  */
-import { useState } from "react";
+import { useState, useCallback, useRef } from "react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   ArrowLeft, Search, Trash2, Save, Loader2, BookOpen, PenLine, Tag,
-  FolderOpen, Folder, ChevronRight, FileText, Plus,
+  FolderOpen, Folder, ChevronRight, FileText, Plus, MessageSquare, X,
+  Pencil, Check,
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { Streamdown } from "streamdown";
 
+// ─── 型別 ───────────────────────────────────────────────
+type MarkType = "highlight" | "color" | "underline" | "bold";
+
+interface Highlight {
+  id: string;
+  start: number;
+  end: number;
+  color: string;
+  markType?: MarkType;
+  bold?: boolean;
+  annotation?: string;
+  text: string;
+}
+
+// ─── 螢光筆顏色選項 ──────────────────────────────────────
+const HIGHLIGHT_COLORS = [
+  { label: "黃色", value: "#fef08a", text: "#713f12" },
+  { label: "綠色", value: "#bbf7d0", text: "#14532d" },
+  { label: "藍色", value: "#bfdbfe", text: "#1e3a8a" },
+  { label: "粉色", value: "#fbcfe8", text: "#831843" },
+  { label: "橘色", value: "#fed7aa", text: "#7c2d12" },
+];
+
+const TEXT_COLORS = [
+  { label: "紅色", value: "#dc2626" },
+  { label: "藍色", value: "#2563eb" },
+  { label: "綠色", value: "#16a34a" },
+  { label: "橘色", value: "#ea580c" },
+  { label: "紫色", value: "#9333ea" },
+];
+
+// ─── 帶螢光筆標記的文字渲染元件 ─────────────────────────
+function HighlightedContent({
+  content,
+  highlights,
+  onAddHighlight,
+}: {
+  content: string;
+  highlights: Highlight[];
+  onAddHighlight: (h: Highlight) => void;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [toolbar, setToolbar] = useState<{
+    x: number; y: number; selectedText: string;
+    startOffset: number; endOffset: number;
+  } | null>(null);
+  const [annotationInput, setAnnotationInput] = useState("");
+  const [showAnnotation, setShowAnnotation] = useState(false);
+  const [activeAnnotation, setActiveAnnotation] = useState<Highlight | null>(null);
+  const [boldToggle, setBoldToggle] = useState(false);
+
+  const handleMouseUp = useCallback(() => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !containerRef.current) return;
+    const range = sel.getRangeAt(0);
+    const containerText = containerRef.current.innerText;
+    const preRange = range.cloneRange();
+    preRange.selectNodeContents(containerRef.current);
+    preRange.setEnd(range.startContainer, range.startOffset);
+    const start = preRange.toString().length;
+    const end = start + range.toString().length;
+    if (end <= start) return;
+
+    const rect = range.getBoundingClientRect();
+    const containerRect = containerRef.current.getBoundingClientRect();
+    setToolbar({
+      x: rect.left - containerRect.left + rect.width / 2,
+      y: rect.top - containerRect.top - 8,
+      selectedText: containerText.slice(start, end),
+      startOffset: start,
+      endOffset: end,
+    });
+    setAnnotationInput("");
+    setShowAnnotation(false);
+  }, []);
+
+  const applyMark = (markType: MarkType, color: string) => {
+    if (!toolbar) return;
+    const h: Highlight = {
+      id: Date.now().toString(),
+      start: toolbar.startOffset,
+      end: toolbar.endOffset,
+      color,
+      markType,
+      bold: boldToggle || undefined,
+      text: toolbar.selectedText,
+      annotation: annotationInput.trim() || undefined,
+    };
+    onAddHighlight(h);
+    setToolbar(null);
+    setBoldToggle(false);
+    window.getSelection()?.removeAllRanges();
+  };
+
+  const renderSegments = () => {
+    if (!highlights.length) return <Streamdown>{content}</Streamdown>;
+    const sorted = [...highlights].sort((a, b) => a.start - b.start);
+    const segments: JSX.Element[] = [];
+    let cursor = 0;
+
+    sorted.forEach((h) => {
+      const s = Math.max(h.start, cursor);
+      const e = h.end;
+      if (s >= e) return;
+      if (cursor < s) {
+        segments.push(<span key={`plain-${cursor}`}>{content.slice(cursor, s)}</span>);
+      }
+      const markType = h.markType || "highlight";
+      const colorObj = HIGHLIGHT_COLORS.find(c => c.value === h.color) || HIGHLIGHT_COLORS[0];
+      const markStyle: React.CSSProperties = {
+        borderRadius: "2px",
+        padding: "0 1px",
+        cursor: h.annotation ? "pointer" : "default",
+        fontWeight: h.bold ? "bold" : undefined,
+        ...(markType === "highlight" ? {
+          backgroundColor: h.color,
+          color: colorObj.text,
+        } : markType === "color" ? {
+          color: h.color,
+          backgroundColor: "transparent",
+        } : markType === "underline" ? {
+          textDecoration: "underline",
+          textDecorationColor: h.color,
+          backgroundColor: "transparent",
+          color: "inherit",
+        } : {
+          fontWeight: "bold",
+          backgroundColor: "transparent",
+          color: "inherit",
+        }),
+      };
+      segments.push(
+        <span key={h.id} style={{ position: "relative", display: "inline" }}>
+          <mark
+            style={markStyle}
+            onClick={(e) => {
+              if (!h.annotation) return;
+              setActiveAnnotation(activeAnnotation?.id === h.id ? null : h);
+            }}
+          >
+            {content.slice(s, e)}
+            {h.annotation && (
+              <MessageSquare style={{ display: "inline", width: 12, height: 12, marginLeft: 2, verticalAlign: "middle", opacity: 0.7 }} />
+            )}
+          </mark>
+          {activeAnnotation?.id === h.id && (
+            <span style={{
+              position: "absolute", left: 0, top: "100%", zIndex: 50,
+              background: "#1d4ed8", color: "#ffffff", borderRadius: 8,
+              padding: "7px 12px", fontSize: 12, fontWeight: 600,
+              maxWidth: 260, whiteSpace: "pre-wrap",
+              boxShadow: "0 4px 16px rgba(29,78,216,0.5)",
+              border: "2px solid #3b82f6", marginTop: 6,
+            }}>
+              💬 {h.annotation}
+            </span>
+          )}
+        </span>
+      );
+      cursor = e;
+    });
+
+    if (cursor < content.length) {
+      segments.push(<span key="plain-end">{content.slice(cursor)}</span>);
+    }
+    return <>{segments}</>;
+  };
+
+  return (
+    <div style={{ position: "relative" }}>
+      {/* 螢光筆工具列 */}
+      {toolbar && (
+        <div style={{
+          position: "absolute",
+          left: Math.max(0, toolbar.x - 140),
+          top: toolbar.y - 80,
+          zIndex: 100,
+          background: "#1e293b",
+          borderRadius: 10,
+          padding: "8px 10px",
+          boxShadow: "0 4px 20px rgba(0,0,0,0.4)",
+          minWidth: 280,
+        }}>
+          <div style={{ display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap", marginBottom: showAnnotation ? 8 : 0 }}>
+            <span style={{ color: "#94a3b8", fontSize: 10, minWidth: 28 }}>螢光筆</span>
+            {HIGHLIGHT_COLORS.map((c) => (
+              <button key={c.value} onClick={() => applyMark("highlight", c.value)}
+                style={{ width: 18, height: 18, borderRadius: "50%", background: c.value, border: "2px solid rgba(255,255,255,0.3)", cursor: "pointer", flexShrink: 0 }}
+                title={`螢光筆—${c.label}`} />
+            ))}
+            <span style={{ width: 1, height: 16, background: "#475569", margin: "0 2px" }} />
+            <span style={{ color: "#94a3b8", fontSize: 10, minWidth: 28 }}>變色</span>
+            {TEXT_COLORS.map((c) => (
+              <button key={c.value} onClick={() => applyMark("color", c.value)}
+                style={{ width: 18, height: 18, borderRadius: "50%", background: c.value, border: "2px solid rgba(255,255,255,0.3)", cursor: "pointer", flexShrink: 0 }}
+                title={`文字變色—${c.label}`} />
+            ))}
+            <span style={{ width: 1, height: 16, background: "#475569", margin: "0 2px" }} />
+            <button onClick={() => applyMark("underline", "#60a5fa")}
+              style={{ color: "#94a3b8", background: "none", border: "1px solid #475569", borderRadius: 4, cursor: "pointer", fontSize: 12, padding: "1px 6px", textDecoration: "underline", fontWeight: 600 }}
+              title="底線">U</button>
+            <button onClick={() => setBoldToggle(b => !b)}
+              style={{ color: boldToggle ? "#f8fafc" : "#94a3b8", background: boldToggle ? "#3b82f6" : "none", border: "1px solid " + (boldToggle ? "#3b82f6" : "#475569"), borderRadius: 4, cursor: "pointer", fontSize: 12, padding: "1px 6px", fontWeight: 700 }}
+              title="加粗">B</button>
+            <span style={{ width: 1, height: 16, background: "#475569", margin: "0 2px" }} />
+            <button onClick={() => setShowAnnotation(!showAnnotation)}
+              style={{ color: showAnnotation ? "#60a5fa" : "#94a3b8", background: "none", border: "none", cursor: "pointer", display: "flex", alignItems: "center", gap: 2 }}
+              title="加旁注">
+              <MessageSquare size={13} />
+              <span style={{ fontSize: 10 }}>旁注</span>
+            </button>
+            <button onClick={() => setToolbar(null)}
+              style={{ marginLeft: "auto", color: "#94a3b8", background: "none", border: "none", cursor: "pointer" }}>
+              <X size={14} />
+            </button>
+          </div>
+          {showAnnotation && (
+            <div style={{ display: "flex", gap: 6 }}>
+              <input autoFocus value={annotationInput} onChange={(e) => setAnnotationInput(e.target.value)}
+                placeholder="輸入補充說明..."
+                style={{ flex: 1, background: "#334155", border: "1px solid #475569", borderRadius: 6, padding: "4px 8px", color: "#f1f5f9", fontSize: 12 }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") applyMark("highlight", HIGHLIGHT_COLORS[0].value);
+                  if (e.key === "Escape") setToolbar(null);
+                }} />
+              <button onClick={() => applyMark("highlight", HIGHLIGHT_COLORS[0].value)}
+                style={{ background: "#3b82f6", color: "white", border: "none", borderRadius: 6, padding: "4px 10px", cursor: "pointer", fontSize: 12 }}>確認</button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 內容區 */}
+      <div ref={containerRef} onMouseUp={handleMouseUp}
+        onClick={(e) => { if ((e.target as HTMLElement).tagName !== "MARK") setActiveAnnotation(null); }}
+        style={{ lineHeight: 1.8, userSelect: "text", cursor: "text" }}>
+        {highlights.length > 0 ? renderSegments() : <Streamdown>{content}</Streamdown>}
+      </div>
+    </div>
+  );
+}
+
+// ─── 主頁面 ──────────────────────────────────────────────
 export default function ExamNotes() {
   const [, navigate] = useLocation();
   const utils = trpc.useUtils();
 
   // ── 左側欄狀態 ──
   const [globalSearch, setGlobalSearch] = useState("");
-  const [selectedTag, setSelectedTag] = useState<string | null>(null); // null = 全部未分類
+  const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [selectedNoteId, setSelectedNoteId] = useState<number | null>(null);
 
   // ── 貼入新筆記狀態 ──
@@ -32,6 +277,14 @@ export default function ExamNotes() {
   const [pasteTitle, setPasteTitle] = useState("");
   const [pasteTag, setPasteTag] = useState("");
   const [showTagSuggestions, setShowTagSuggestions] = useState(false);
+
+  // ── 螢光筆狀態 ──
+  const [highlights, setHighlights] = useState<Highlight[]>([]);
+  const highlightSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // ── 備注狀態 ──
+  const [noteInput, setNoteInput] = useState("");
+  const [editingNote, setEditingNote] = useState(false);
 
   // ── 查詢標籤（資料夾）──
   const { data: examTags } = trpc.savedNotes.getExamTags.useQuery(undefined);
@@ -45,6 +298,32 @@ export default function ExamNotes() {
     examTag: selectedTag ?? undefined,
   });
 
+  // ── 取得單筆完整筆記（含 highlights、note）──
+  const { data: fullNote } = trpc.savedNotes.get.useQuery(
+    { id: selectedNoteId! },
+    { enabled: !!selectedNoteId }
+  );
+
+  // 當選中筆記變更時，載入 highlights 和 note
+  const prevNoteIdRef = useRef<number | null>(null);
+  if (fullNote && fullNote.id !== prevNoteIdRef.current) {
+    prevNoteIdRef.current = fullNote.id;
+    try {
+      setHighlights(fullNote.highlights ? JSON.parse(fullNote.highlights) : []);
+    } catch { setHighlights([]); }
+    setNoteInput(fullNote.note || "");
+    setEditingNote(false);
+  }
+
+  // ── 更新筆記 mutation ──
+  const updateMutation = trpc.savedNotes.update.useMutation({
+    onSuccess: () => {
+      utils.savedNotes.get.invalidate({ id: selectedNoteId! });
+      toast.success("已儲存", { duration: 1200 });
+    },
+    onError: () => toast.error("儲存失敗"),
+  });
+
   // ── 刪除筆記 ──
   const deleteNoteMutation = trpc.savedNotes.delete.useMutation({
     onSuccess: () => {
@@ -52,6 +331,8 @@ export default function ExamNotes() {
       utils.savedNotes.totalCount.invalidate();
       utils.savedNotes.getExamTags.invalidate();
       setSelectedNoteId(null);
+      setHighlights([]);
+      setNoteInput("");
       toast.success("已刪除");
     },
     onError: () => toast.error("刪除失敗"),
@@ -82,6 +363,21 @@ export default function ExamNotes() {
       examTag: pasteTag.trim() || undefined,
     } as any);
   };
+
+  // ── 螢光筆：自動儲存 ──
+  const handleAddHighlight = useCallback((h: Highlight) => {
+    setHighlights((prev) => {
+      const next = [...prev, h];
+      if (highlightSaveTimer.current) clearTimeout(highlightSaveTimer.current);
+      highlightSaveTimer.current = setTimeout(() => {
+        if (selectedNoteId) {
+          updateMutation.mutate({ id: selectedNoteId, highlights: JSON.stringify(next) });
+        }
+      }, 800);
+      return next;
+    });
+    toast.success("標記已儲存", { duration: 1200 });
+  }, [selectedNoteId]);
 
   const tags = (examTags as any[]) ?? [];
   const notes = (examNotes as any[]) ?? [];
@@ -142,7 +438,6 @@ export default function ExamNotes() {
         <div className="flex-1 flex overflow-hidden">
           {/* ── 左側欄：標籤資料夾 ── */}
           <div className="w-56 flex-shrink-0 bg-white border-r border-amber-100 flex flex-col overflow-hidden">
-            {/* 搜尋框 */}
             <div className="p-3 border-b border-amber-50">
               <div className="relative">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
@@ -154,10 +449,7 @@ export default function ExamNotes() {
                 />
               </div>
             </div>
-
-            {/* 資料夾列表 */}
             <div className="flex-1 overflow-y-auto py-2">
-              {/* 全部 */}
               <button
                 onClick={() => { setSelectedTag(null); setGlobalSearch(""); setSelectedNoteId(null); }}
                 className={`w-full flex items-center gap-2 px-3 py-2 text-sm transition-colors ${
@@ -176,7 +468,6 @@ export default function ExamNotes() {
                 </span>
               </button>
 
-              {/* 各標籤資料夾 */}
               {tags.length > 0 && (
                 <>
                   <div className="px-3 py-1.5 mt-1">
@@ -220,12 +511,7 @@ export default function ExamNotes() {
             <div className="p-3 border-b border-amber-100 bg-white">
               <p className="text-xs font-medium text-amber-700 flex items-center gap-1.5">
                 <FileText className="w-3.5 h-3.5" />
-                {globalSearch
-                  ? `搜尋「${globalSearch}」`
-                  : selectedTag
-                    ? selectedTag
-                    : "全部筆記"
-                }
+                {globalSearch ? `搜尋「${globalSearch}」` : selectedTag ? selectedTag : "全部筆記"}
                 <span className="ml-auto text-muted-foreground font-normal">{notes.length} 則</span>
               </p>
             </div>
@@ -283,10 +569,10 @@ export default function ExamNotes() {
             {selectedNote ? (
               <>
                 {/* 內容標頭 */}
-                <div className="flex-shrink-0 px-6 py-4 border-b border-amber-100 bg-amber-50/30 flex items-start justify-between gap-4">
-                  <div>
-                    <h2 className="text-base font-semibold text-foreground">{selectedNote.title}</h2>
-                    <div className="flex items-center gap-2 mt-1">
+                <div className="flex-shrink-0 px-6 py-3 border-b border-amber-100 bg-amber-50/30 flex items-center justify-between gap-4">
+                  <div className="flex-1 min-w-0">
+                    <h2 className="text-sm font-semibold text-foreground truncate">{selectedNote.title}</h2>
+                    <div className="flex items-center gap-2 mt-0.5">
                       <span className="text-xs text-muted-foreground">
                         {new Date(selectedNote.createdAt).toLocaleDateString("zh-TW")}
                       </span>
@@ -298,21 +584,96 @@ export default function ExamNotes() {
                       )}
                     </div>
                   </div>
-                  <button
-                    onClick={() => {
-                      if (confirm("確定刪除這則筆記？")) {
-                        deleteNoteMutation.mutate({ id: selectedNote.id });
-                      }
-                    }}
-                    className="flex-shrink-0 p-2 rounded-lg hover:bg-red-50 text-red-400 transition-colors"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-1 flex-shrink-0">
+                    <span className="text-[10px] text-muted-foreground/60 mr-1">框選文字可標記螢光筆</span>
+                    {highlights.length > 0 && (
+                      <button
+                        onClick={() => {
+                          if (confirm("清除所有螢光筆標記？")) {
+                            setHighlights([]);
+                            updateMutation.mutate({ id: selectedNote.id, highlights: "[]" });
+                          }
+                        }}
+                        className="text-xs text-muted-foreground hover:text-red-500 transition-colors px-2 py-1 rounded"
+                      >
+                        清除標記
+                      </button>
+                    )}
+                    <button
+                      onClick={() => {
+                        if (confirm("確定刪除這則筆記？")) {
+                          deleteNoteMutation.mutate({ id: selectedNote.id });
+                        }
+                      }}
+                      className="p-1.5 rounded-lg hover:bg-red-50 text-red-400 transition-colors"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
-                {/* 筆記內容（Markdown 渲染，可捲動）*/}
-                <div className="flex-1 overflow-y-auto px-6 py-5">
-                  <div className="prose prose-sm max-w-none prose-headings:text-foreground prose-headings:font-semibold prose-p:my-2 prose-li:my-0.5 prose-ul:my-2 prose-ol:my-2 prose-a:text-amber-600">
-                    <Streamdown>{selectedNote.content}</Streamdown>
+
+                {/* AI 回覆內容（螢光筆區）*/}
+                <div className="flex-1 overflow-y-auto px-6 py-4">
+                  <div className="prose prose-sm max-w-none prose-headings:text-foreground prose-headings:font-semibold prose-p:my-2 prose-li:my-0.5 prose-ul:my-2 prose-ol:my-2 prose-a:text-amber-600 text-sm leading-relaxed">
+                    <HighlightedContent
+                      content={selectedNote.content || ""}
+                      highlights={highlights}
+                      onAddHighlight={handleAddHighlight}
+                    />
+                  </div>
+
+                  {/* 個人備注區 */}
+                  <div className="mt-6 pt-4 border-t border-amber-100">
+                    <div className="flex items-center justify-between mb-2">
+                      <p className="text-xs font-medium text-amber-700 flex items-center gap-1.5">
+                        <PenLine className="w-3.5 h-3.5" />
+                        我的備注
+                      </p>
+                      {!editingNote && (
+                        <button
+                          onClick={() => setEditingNote(true)}
+                          className="text-xs text-muted-foreground hover:text-amber-600 flex items-center gap-1 transition-colors"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          {fullNote?.note ? "編輯" : "新增備注"}
+                        </button>
+                      )}
+                    </div>
+
+                    {editingNote ? (
+                      <div className="space-y-2">
+                        <Textarea
+                          value={noteInput}
+                          onChange={(e) => setNoteInput(e.target.value)}
+                          placeholder="在這裡寫下心得、重點整理或補充說明..."
+                          className="min-h-[120px] text-sm resize-none border-amber-200 focus-visible:border-amber-400"
+                          autoFocus
+                        />
+                        <div className="flex gap-2 justify-end">
+                          <Button size="sm" variant="ghost" onClick={() => { setEditingNote(false); setNoteInput(fullNote?.note || ""); }}>
+                            取消
+                          </Button>
+                          <Button
+                            size="sm"
+                            onClick={() => {
+                              updateMutation.mutate({ id: selectedNote.id, note: noteInput });
+                              setEditingNote(false);
+                            }}
+                            disabled={updateMutation.isPending}
+                            className="bg-amber-500 hover:bg-amber-600 text-white"
+                          >
+                            {updateMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
+                            儲存
+                          </Button>
+                        </div>
+                      </div>
+                    ) : fullNote?.note ? (
+                      <div className="text-sm text-foreground bg-amber-50/50 rounded-lg p-3 border border-amber-100">
+                        <Streamdown>{fullNote.note}</Streamdown>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-muted-foreground/60 italic py-2">尚未新增備注，點擊「新增備注」開始記錄</p>
+                    )}
                   </div>
                 </div>
               </>
@@ -362,7 +723,6 @@ export default function ExamNotes() {
                     className="pl-9 border-amber-200 focus-visible:border-amber-400"
                   />
                 </div>
-                {/* 歷史標籤建議 */}
                 {showTagSuggestions && filteredTagSuggestions.length > 0 && (
                   <div className="absolute left-0 right-0 mt-1 bg-white border border-amber-200 rounded-xl shadow-lg z-10 max-h-40 overflow-y-auto">
                     <p className="px-3 py-1.5 text-[10px] text-muted-foreground border-b border-amber-50">
