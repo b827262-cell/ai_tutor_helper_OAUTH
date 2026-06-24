@@ -1018,6 +1018,15 @@ export function MyQuestionBankTab({ bookId }: { bookId?: number }) {
         preloadedQuestions={allChoiceQuestions}
         onClose={() => setShowCombined(false)}
         onAppend={() => {}}
+        onSaveWrong={(wrongQs) => saveToWrongBookMutation.mutate({
+          bookId: bookId ?? 0,
+          questions: wrongQs.map(q => ({
+            questionText: q.questionText,
+            optionsJson: q.optionsJson ?? undefined,
+            answer: q.answer ?? undefined,
+            explanation: q.explanation ?? undefined,
+          })),
+        })}
       />
     );
   }
