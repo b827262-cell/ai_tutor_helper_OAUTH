@@ -683,45 +683,43 @@ export default function GetExamPaper() {
 
                 {/* 解析 Prompt 區 */}
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs font-medium text-foreground">📋 解析 Prompt</p>
-                    <div className="flex rounded border border-border overflow-hidden text-xs font-medium">
-                      {([
-                        { key: 'brief' as const, label: '精簡' },
-                        { key: 'detail' as const, label: '詳細' },
-                        { key: 'plain' as const, label: '🔁 白話文' },
-                        { key: 'keypoints' as const, label: '🎯 考點' },
-                        { key: comicStyle, label: '🎨 漫畫' },
-                      ]).map(opt => (
-                        <button
-                          key={opt.key}
-                          onClick={() => setPromptMode(opt.key)}
-                          className={`px-2.5 py-1 transition-colors border-r border-border last:border-r-0 ${
-                            promptMode === opt.key ? 'bg-blue-500 text-white' : 'bg-muted text-muted-foreground hover:bg-muted/80'
-                          }`}
-                        >{opt.label}</button>
-                      ))}
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-medium text-foreground shrink-0">📋 解析 Prompt</p>
+                    <div className="flex items-center gap-1.5">
+                      {/* 漫畫風格下拉選單（緊接在 tab 旁） */}
+                      {(promptMode === 'comic_japanese' || promptMode === 'comic_ancient') && (
+                        <select
+                          value={comicStyle}
+                          onChange={(e) => {
+                            const v = e.target.value as 'comic_japanese' | 'comic_ancient';
+                            setComicStyle(v);
+                            setPromptMode(v);
+                          }}
+                          className="text-[10px] px-1.5 py-0.5 rounded border border-border bg-muted text-foreground cursor-pointer"
+                        >
+                          <option value="comic_japanese">🗾 日式</option>
+                          <option value="comic_ancient">📜 古今</option>
+                        </select>
+                      )}
+                      <div className="flex rounded border border-border overflow-hidden text-xs font-medium">
+                        {([
+                          { key: 'brief' as const, label: '精簡' },
+                          { key: 'detail' as const, label: '詳細' },
+                          { key: 'plain' as const, label: '🔁 白話' },
+                          { key: 'keypoints' as const, label: '🎯 考點' },
+                          { key: comicStyle, label: '🎨 漫畫' },
+                        ]).map(opt => (
+                          <button
+                            key={opt.key}
+                            onClick={() => setPromptMode(opt.key)}
+                            className={`px-2 py-1 transition-colors border-r border-border last:border-r-0 ${
+                              promptMode === opt.key ? 'bg-blue-500 text-white' : 'bg-muted text-muted-foreground hover:bg-muted/80'
+                            }`}
+                          >{opt.label}</button>
+                        ))}
+                      </div>
                     </div>
                   </div>
-
-                  {/* 漫畫風格下拉選單 */}
-                  {(promptMode === 'comic_japanese' || promptMode === 'comic_ancient') && (
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] text-muted-foreground whitespace-nowrap">🎨 風格：</span>
-                      <select
-                        value={comicStyle}
-                        onChange={(e) => {
-                          const v = e.target.value as 'comic_japanese' | 'comic_ancient';
-                          setComicStyle(v);
-                          setPromptMode(v);
-                        }}
-                        className="flex-1 text-[10px] px-2 py-1 rounded border border-border bg-muted text-foreground cursor-pointer"
-                      >
-                        <option value="comic_japanese">🗾 日式漫畫</option>
-                        <option value="comic_ancient">📜 以古喻今</option>
-                      </select>
-                    </div>
-                  )}
 
                   <div className="bg-muted rounded-lg p-2.5 text-[10px] leading-relaxed font-mono whitespace-pre-wrap break-all select-all overflow-y-auto" style={{maxHeight: (promptMode === 'comic_japanese' || promptMode === 'comic_ancient') ? '120px' : '60px'}}>
                     {promptText}
