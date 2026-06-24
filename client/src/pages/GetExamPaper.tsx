@@ -121,7 +121,7 @@ export default function GetExamPaper() {
   // ─────────────────────────────────────────────────────────
   if (readerUrl) {
     return (
-      <div className="flex flex-col h-screen bg-background overflow-hidden">
+      <div className="flex flex-col h-screen bg-gray-100 dark:bg-gray-900 overflow-hidden">
         {/* 頂部工具列 */}
         <div className="flex items-center gap-2 px-3 py-2 bg-card border-b border-border flex-shrink-0">
           {/* 返回按鈕 */}
@@ -165,9 +165,9 @@ export default function GetExamPaper() {
         </div>
 
         {/* 主體：PDF 閱讀器 + 貼回筆記面板 */}
-        <div className="flex flex-1 overflow-hidden">
+        <div className="flex flex-1 overflow-hidden justify-center">
           {/* PDF 閱讀器 */}
-          <div className={`flex flex-col ${showPastePanel ? 'w-1/2' : 'flex-1'} overflow-hidden transition-all`}>
+          <div className={`flex flex-col ${showPastePanel ? 'w-1/2' : 'w-full max-w-4xl'} overflow-hidden transition-all bg-white dark:bg-card shadow-lg`}>
             <Suspense fallback={
               <div className="flex-1 flex items-center justify-center">
                 <Loader2 className="w-8 h-8 animate-spin text-primary" />
