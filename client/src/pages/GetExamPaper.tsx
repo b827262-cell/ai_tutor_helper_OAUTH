@@ -1,44 +1,60 @@
 /**
  * 高點考古題學習頁面
  * 1. 入口頁：讓學生開啟高點網站取得 PDF 網址，貼入後進入閱讀器
- * 2. 閱讀器頁：嵌入 PdfViewer，上方有「截圖問 AI」和「貼回 AI 筆記」按鈕
+ * 2. 閱讀器頁：嵌入 PdfViewer，上方有「截圖問 AI」（拖拉選取）和「貼回 AI 筆記」按鈕
  */
-import { useState, useRef, lazy, Suspense, useCallback } from "react";
+import { useState, useRef, lazy, Suspense, useCallback, useEffect } from "react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   ArrowLeft, ExternalLink, FileText, Camera, BookmarkPlus,
-  ChevronLeft, ChevronRight, X, Loader2, Save, Check,
+  X, Loader2, Save, Check,
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
-import { useAuth } from "@/_core/hooks/useAuth";
+import { EXTERNAL_AIS, getFavoriteAIs } from "@/lib/externalAIs";
 
 const PdfViewer = lazy(() => import("@/components/PdfViewer"));
-const ImageEditorModal = lazy(() => import("@/components/ImageEditorModal"));
+const OcrSelectionBox = lazy(() => import("@/components/OcrSelectionBox"));
 
 // ─── 貼回筆記卡片型別 ─────────────────────────────────────
 type PasteCard = { id: string; content: string; saving: boolean; saved: boolean };
 
+// ─── 解析 Prompt ─────────────────────────────────────────
+const ANALYZE_PROMPTS = {
+  brief: '請先辨識圖片中的文字內容，將辨識結果完整列出。再精簡給出解答或觀念重點，不需要長篇說明，直接條列關鍵步驟或結論。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（精簡條列解答）',
+  detail: '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）',
+  plain: '請辨識圖片中的文字內容，用白話文重新解釋每個概念，讓初學者也能理解，並舉一個生活中的實際例子說明。若圖片中有英文文字，請以中英對照方式呈現（英文原文 + 繁體中文翻譯）。所有文字必須使用繁體中文。',
+  keypoints: '請辨識圖片中的文字內容，分析這段內容在考試中最可能出現的考點，列出：1.高頻考點 2.常見題型 3.答題關鍵字 4.易混淆概念提醒。若圖片中有英文文字，請以中英對照方式呈現（英文原文 + 繁體中文翻譯）。所有文字必須使用繁體中文。',
+};
+
 // ─── 主元件 ──────────────────────────────────────────────
 export default function GetExamPaper() {
   const [, navigate] = useLocation();
-  const { user } = useAuth();
   const utils = trpc.useUtils();
 
   // ── 入口頁狀態 ──
   const [pdfUrl, setPdfUrl] = useState("");
-  const [readerUrl, setReaderUrl] = useState<string | null>(null); // 進入閱讀器後的 URL
+  const [readerUrl, setReaderUrl] = useState<string | null>(null);
 
   // ── 閱讀器狀態 ──
-  const [captureTs, setCaptureTs] = useState(0);
-  const [screenshotSrc, setScreenshotSrc] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
   const [showPastePanel, setShowPastePanel] = useState(false);
   const [pasteCards, setPasteCards] = useState<PasteCard[]>([]);
   const [newCardContent, setNewCardContent] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
+
+  // ── 截圖問 AI 狀態 ──
+  const [isOcrMode, setIsOcrMode] = useState(false);
+  const [ocrBoxSize, setOcrBoxSize] = useState({ width: 0, height: 0 });
+  const [screenshotDataUrl, setScreenshotDataUrl] = useState<string | null>(null);
+  const [showAiDialog, setShowAiDialog] = useState(false);
+  const [promptMode, setPromptMode] = useState<'brief' | 'detail' | 'plain' | 'keypoints'>('detail');
+
+  // ── Refs ──
+  const pdfAreaRef = useRef<HTMLDivElement>(null);
+  const pdfViewportCaptureFnRef = useRef<(() => string | null) | null>(null);
 
   // ── 儲存筆記 mutation ──
   const saveNoteMutation = trpc.savedNotes.save.useMutation({
@@ -48,29 +64,97 @@ export default function GetExamPaper() {
     },
   });
 
-  // ── 截圖處理 ──
-  const handleCapture = useCallback((dataUrl: string) => {
-    setScreenshotSrc(dataUrl);
-  }, []);
-
-  const handleScreenshotConfirm = useCallback((editedBase64: string, action?: "note" | "ask") => {
-    setScreenshotSrc(null);
-    if (action === "ask" || !action) {
-      // 截圖問 AI：開啟 AI 問答（跳轉到首頁 AI 助教，帶截圖）
-      // 暫存截圖到 sessionStorage，首頁讀取
-      try {
-        sessionStorage.setItem("ibrain_exam_screenshot", editedBase64);
-        toast.success("截圖已準備好，請選擇 AI 助教問答！");
-        navigate("/");
-      } catch {
-        toast.error("截圖暫存失敗");
+  // ── ResizeObserver 追蹤 pdfAreaRef 容器尺寸 ──
+  useEffect(() => {
+    const el = pdfAreaRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        setOcrBoxSize({ width: entry.contentRect.width, height: entry.contentRect.height });
       }
-    } else if (action === "note") {
-      // 貼回 AI 筆記：開啟貼回面板
-      setShowPastePanel(true);
-      toast.success("截圖已準備好，請貼入 AI 回答後儲存！");
-    }
-  }, [navigate]);
+    });
+    ro.observe(el);
+    setOcrBoxSize({ width: el.clientWidth, height: el.clientHeight });
+    return () => ro.disconnect();
+  }, [readerUrl]);
+
+  // ── 截圖後裁切邏輯 ──
+  const handleOcrConfirm = useCallback(async (selRect: { x: number; y: number; width: number; height: number }) => {
+    setIsOcrMode(false);
+    const fullDataUrl = pdfViewportCaptureFnRef.current?.();
+    if (!fullDataUrl) { toast.error('截圖失敗，請重試'); return; }
+    try {
+      const img = new Image();
+      img.src = fullDataUrl;
+      await new Promise(resolve => { img.onload = resolve; });
+
+      const container = pdfAreaRef.current;
+      const pdfCanvas = container?.querySelector('canvas:not([style*="position: absolute"])') as HTMLCanvasElement | null
+        ?? container?.querySelectorAll('canvas')[0] as HTMLCanvasElement | null;
+
+      let cropX: number, cropY: number, cropW: number, cropH: number;
+
+      if (pdfCanvas && container) {
+        const canvasRect = pdfCanvas.getBoundingClientRect();
+        const containerRect = container.getBoundingClientRect();
+        const selScreenX = containerRect.left + (selRect.x / 100) * containerRect.width;
+        const selScreenY = containerRect.top + (selRect.y / 100) * containerRect.height;
+        const selScreenW = (selRect.width / 100) * containerRect.width;
+        const selScreenH = (selRect.height / 100) * containerRect.height;
+        const relX = (selScreenX - canvasRect.left) / canvasRect.width;
+        const relY = (selScreenY - canvasRect.top) / canvasRect.height;
+        const relW = selScreenW / canvasRect.width;
+        const relH = selScreenH / canvasRect.height;
+        cropX = Math.round(relX * img.width);
+        cropY = Math.round(relY * img.height);
+        cropW = Math.round(relW * img.width);
+        cropH = Math.round(relH * img.height);
+      } else {
+        cropX = Math.round(img.width * selRect.x / 100);
+        cropY = Math.round(img.height * selRect.y / 100);
+        cropW = Math.round(img.width * selRect.width / 100);
+        cropH = Math.round(img.height * selRect.height / 100);
+      }
+
+      cropX = Math.max(0, Math.min(cropX, img.width - 1));
+      cropY = Math.max(0, Math.min(cropY, img.height - 1));
+      cropW = Math.max(1, Math.min(cropW, img.width - cropX));
+      cropH = Math.max(1, Math.min(cropH, img.height - cropY));
+
+      const cropCanvas = document.createElement('canvas');
+      cropCanvas.width = cropW;
+      cropCanvas.height = cropH;
+      const ctx = cropCanvas.getContext('2d')!;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, cropW, cropH);
+      ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+      const croppedDataUrl = cropCanvas.toDataURL('image/png');
+
+      // 嘗試複製圖片到剪貼簿
+      let clipboardCopied = false;
+      try {
+        await new Promise<void>((resolve) => {
+          cropCanvas.toBlob(async (blob) => {
+            if (blob && navigator.clipboard?.write) {
+              try {
+                await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                clipboardCopied = true;
+              } catch { /* 静默失敗 */ }
+            }
+            resolve();
+          }, 'image/png');
+        });
+      } catch { /* 静默失敗 */ }
+
+      setScreenshotDataUrl(croppedDataUrl);
+      setShowAiDialog(true);
+      if (clipboardCopied) {
+        toast.success('截圖已複製到剪貼簿 ✂️，選擇 AI 後直接貼上圖片提問！', { duration: 3000 });
+      } else {
+        toast.success('截圖完成！選擇 AI 後手動貼上圖片提問', { duration: 3000 });
+      }
+    } catch { toast.error('截圖處理失敗'); }
+  }, []);
 
   // ── 新增貼回筆記卡片 ──
   const handleAddCard = () => {
@@ -102,40 +186,39 @@ export default function GetExamPaper() {
   // ── 進入閱讀器 ──
   const handleOpenReader = () => {
     const url = pdfUrl.trim();
-    if (!url) {
-      toast.error("請先貼上考古題 PDF 網址");
-      return;
-    }
+    if (!url) { toast.error("請先貼上考古題 PDF 網址"); return; }
     if (!url.toLowerCase().includes(".pdf") && !url.toLowerCase().includes("download")) {
-      toast.error("請確認網址是 PDF 格式");
-      return;
+      toast.error("請確認網址是 PDF 格式"); return;
     }
     setReaderUrl(url);
     setCurrentPage(1);
     setShowPastePanel(false);
     setPasteCards([]);
+    setIsOcrMode(false);
+    setShowAiDialog(false);
+    setScreenshotDataUrl(null);
   };
 
   // ─────────────────────────────────────────────────────────
   // 閱讀器模式
   // ─────────────────────────────────────────────────────────
   if (readerUrl) {
+    const favoriteKeys = getFavoriteAIs();
+    const favoriteAIs = EXTERNAL_AIS.filter(ai => favoriteKeys.includes(ai.key) && !ai.hidden);
+    const promptText = ANALYZE_PROMPTS[promptMode];
+
     return (
       <div className="flex flex-col h-screen bg-gray-100 dark:bg-gray-900 overflow-hidden">
         {/* 頂部工具列 */}
         <div className="flex items-center gap-2 px-3 py-2 bg-card border-b border-border flex-shrink-0">
-          {/* 返回按鈕 */}
           <button
-            onClick={() => { setReaderUrl(null); setShowPastePanel(false); setPasteCards([]); }}
+            onClick={() => { setReaderUrl(null); setShowPastePanel(false); setPasteCards([]); setIsOcrMode(false); setShowAiDialog(false); }}
             className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors flex-shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
             <span className="hidden sm:inline">返回</span>
           </button>
-
           <div className="w-px h-5 bg-border mx-1 flex-shrink-0" />
-
-          {/* 標題 */}
           <div className="flex-1 min-w-0">
             <p className="text-xs font-medium text-foreground truncate">📄 高點考古題</p>
             <p className="text-[10px] text-muted-foreground truncate">{readerUrl}</p>
@@ -143,11 +226,15 @@ export default function GetExamPaper() {
 
           {/* 截圖問 AI 按鈕 */}
           <button
-            onClick={() => setCaptureTs(Date.now())}
-            className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-violet-600 text-white hover:bg-violet-700 transition-colors flex-shrink-0"
+            onClick={() => { setIsOcrMode(v => !v); setShowAiDialog(false); }}
+            className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg transition-colors flex-shrink-0 ${
+              isOcrMode
+                ? 'bg-violet-700 text-white'
+                : 'bg-violet-600 text-white hover:bg-violet-700'
+            }`}
           >
             <Camera className="w-3.5 h-3.5" />
-            <span>截圖問 AI</span>
+            <span>{isOcrMode ? '取消截圖' : '截圖問 AI'}</span>
           </button>
 
           {/* 貼回 AI 筆記按鈕 */}
@@ -156,7 +243,7 @@ export default function GetExamPaper() {
             className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
               showPastePanel
                 ? 'bg-amber-500 text-white border-amber-500'
-                : 'text-amber-700 border-amber-300 hover:bg-amber-50'
+                : 'text-amber-700 border-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950'
             }`}
           >
             <BookmarkPlus className="w-3.5 h-3.5" />
@@ -164,30 +251,48 @@ export default function GetExamPaper() {
           </button>
         </div>
 
+        {/* 截圖模式提示條 */}
+        {isOcrMode && (
+          <div className="bg-violet-600 text-white text-xs px-4 py-1.5 text-center flex-shrink-0">
+            📐 拖拉四角選取截圖範圍，點「OCR 辨識」確認截圖
+          </div>
+        )}
+
         {/* 主體：PDF 閱讀器 + 貼回筆記面板 */}
         <div className="flex flex-1 overflow-hidden justify-center">
           {/* PDF 閱讀器 */}
-          <div className={`flex flex-col ${showPastePanel ? 'w-1/2' : 'w-full max-w-4xl'} overflow-hidden transition-all bg-white dark:bg-card shadow-lg`}>
-            <Suspense fallback={
-              <div className="flex-1 flex items-center justify-center">
-                <Loader2 className="w-8 h-8 animate-spin text-primary" />
-              </div>
-            }>
-              <PdfViewer
-                url={readerUrl}
-                className="flex-1"
-                showToolbar={true}
-                captureTs={captureTs}
-                onCapture={handleCapture}
-                onPageChange={setCurrentPage}
-              />
-            </Suspense>
+          <div className={`flex flex-col ${showPastePanel ? 'w-1/2' : 'w-full max-w-4xl'} overflow-hidden transition-all bg-white dark:bg-card shadow-lg relative`}>
+            <div ref={pdfAreaRef} className="flex-1 overflow-hidden flex flex-col relative">
+              <Suspense fallback={
+                <div className="flex-1 flex items-center justify-center">
+                  <Loader2 className="w-8 h-8 animate-spin text-primary" />
+                </div>
+              }>
+                <PdfViewer
+                  url={readerUrl}
+                  className="flex-1"
+                  showToolbar={true}
+                  onPageChange={setCurrentPage}
+                  onViewportCaptureReady={(fn) => { pdfViewportCaptureFnRef.current = fn; }}
+                />
+              </Suspense>
+
+              {/* OcrSelectionBox 拖拉截圖選取框 */}
+              <Suspense fallback={null}>
+                <OcrSelectionBox
+                  visible={isOcrMode}
+                  containerWidth={ocrBoxSize.width}
+                  containerHeight={ocrBoxSize.height}
+                  onConfirm={handleOcrConfirm}
+                  onCancel={() => setIsOcrMode(false)}
+                />
+              </Suspense>
+            </div>
           </div>
 
           {/* 貼回 AI 筆記面板 */}
           {showPastePanel && (
             <div className="w-1/2 border-l border-border flex flex-col bg-card overflow-hidden">
-              {/* 面板標題 */}
               <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">
                 <div>
                   <p className="text-sm font-semibold text-foreground">📚 貼回 AI 筆記</p>
@@ -197,11 +302,9 @@ export default function GetExamPaper() {
                   <X className="w-4 h-4" />
                 </button>
               </div>
-
-              {/* 輸入區 */}
               <div className="p-4 border-b border-border flex-shrink-0">
                 <p className="text-xs text-muted-foreground mb-2">
-                  在左側 PDF 找到題目 → 截圖問外部 AI（ChatGPT、Gemini 等）→ 複製 AI 回答貼入下方：
+                  在左側 PDF 截圖問外部 AI（ChatGPT、Gemini 等）→ 複製 AI 回答貼入下方：
                 </p>
                 <Textarea
                   value={newCardContent}
@@ -219,8 +322,6 @@ export default function GetExamPaper() {
                   加入並儲存到筆記
                 </Button>
               </div>
-
-              {/* 已儲存的卡片列表 */}
               <div className="flex-1 overflow-y-auto p-4 space-y-3">
                 {pasteCards.length === 0 ? (
                   <div className="text-center py-8">
@@ -236,8 +337,7 @@ export default function GetExamPaper() {
                       <div className="flex items-center justify-between mt-2">
                         {card.saved ? (
                           <span className="flex items-center gap-1 text-xs text-green-600">
-                            <Check className="w-3.5 h-3.5" />
-                            已儲存到筆記
+                            <Check className="w-3.5 h-3.5" />已儲存到筆記
                           </span>
                         ) : (
                           <button
@@ -264,16 +364,134 @@ export default function GetExamPaper() {
           )}
         </div>
 
-        {/* 截圖編輯 Modal */}
-        {screenshotSrc && (
-          <Suspense fallback={null}>
-            <ImageEditorModal
-              src={screenshotSrc}
-              showActionChoice={true}
-              onConfirm={handleScreenshotConfirm}
-              onCancel={() => setScreenshotSrc(null)}
-            />
-          </Suspense>
+        {/* ── 截圖問 AI 對話框 ─────────────────────────────────── */}
+        {showAiDialog && screenshotDataUrl && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="bg-card rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+              {/* 標題列 */}
+              <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+                <p className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+                  <Camera className="w-4 h-4 text-violet-600" />
+                  截圖問 AI
+                </p>
+                <button onClick={() => setShowAiDialog(false)} className="text-muted-foreground hover:text-foreground">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-4 space-y-4">
+                {/* 截圖預覽 */}
+                <div className="rounded-xl overflow-hidden border border-border bg-gray-50 dark:bg-gray-900">
+                  <img src={screenshotDataUrl} alt="截圖" className="w-full object-contain max-h-48" />
+                </div>
+
+                {/* 解析 Prompt 區 */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-medium text-foreground">📋 解析 Prompt</p>
+                    <div className="flex rounded border border-border overflow-hidden text-xs font-medium">
+                      {([
+                        { key: 'brief' as const, label: '精簡' },
+                        { key: 'detail' as const, label: '詳細' },
+                        { key: 'plain' as const, label: '🔁 白話文' },
+                        { key: 'keypoints' as const, label: '🎯 考點' },
+                      ]).map(opt => (
+                        <button
+                          key={opt.key}
+                          onClick={() => setPromptMode(opt.key)}
+                          className={`px-2.5 py-1 transition-colors border-r border-border last:border-r-0 ${
+                            promptMode === opt.key ? 'bg-blue-500 text-white' : 'bg-muted text-muted-foreground hover:bg-muted/80'
+                          }`}
+                        >{opt.label}</button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Prompt 文字 + 複製按鈕 */}
+                  <div className="bg-muted rounded-lg p-2.5 text-[10px] leading-relaxed font-mono whitespace-pre-wrap break-all select-all max-h-20 overflow-y-auto">
+                    {promptText}
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      className="flex-1 flex items-center justify-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-600 text-white font-medium transition-colors"
+                      onClick={async () => {
+                        try {
+                          const res = await fetch(screenshotDataUrl);
+                          const blob = await res.blob();
+                          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                          toast.success('截圖已複製！直接貼到 AI 對話框即可 📋', { duration: 2500 });
+                        } catch {
+                          toast.error('複製失敗，請改用下方 AI 按鈕開新視窗');
+                        }
+                      }}
+                    >
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                      複製圖片
+                    </button>
+                    <button
+                      className="flex-1 flex items-center justify-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-white dark:bg-black/20 border border-border hover:bg-gray-50 dark:hover:bg-black/30 font-medium transition-colors"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(promptText);
+                          toast.success('Prompt 已複製！貼到 AI 輸入框後，再貼上圖片送出 ✅', { duration: 2500 });
+                        } catch {
+                          toast.error('複製失敗，請手動複製');
+                        }
+                      }}
+                    >
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" /></svg>
+                      複製 Prompt
+                    </button>
+                  </div>
+                </div>
+
+                {/* AI 按鈕列 */}
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-foreground">🤖 選擇 AI 開啟並提問</p>
+                  <div className="flex flex-wrap gap-2">
+                    {favoriteAIs.map(ai => (
+                      <button
+                        key={ai.key}
+                        className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg text-white font-medium transition-opacity hover:opacity-90 ${ai.color}`}
+                        onClick={async () => {
+                          const openUrl = ai.url(promptText);
+                          const newWin = window.open(openUrl, '_blank');
+                          try {
+                            const res = await fetch(screenshotDataUrl!);
+                            const blob = await res.blob();
+                            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                            toast.success(`截圖已複製！在 ${ai.label} 貼上圖片後送出！`, { duration: 3000 });
+                          } catch {
+                            toast.warning(`開啟 ${ai.label}，請手動貼上截圖圖片`, { duration: 2500 });
+                          }
+                          if (!newWin) { window.location.href = openUrl; }
+                        }}
+                      >
+                        <svg className="w-3.5 h-3.5 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                          <path d={ai.icon} />
+                        </svg>
+                        {ai.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-muted-foreground">
+                    📸 先「複製 Prompt」貼到 AI 輸入框，再「複製圖片」貼到 AI 對話框一起送出。
+                  </p>
+                </div>
+
+                {/* 貼回筆記快捷 */}
+                <div className="border-t border-border pt-3">
+                  <button
+                    onClick={() => { setShowAiDialog(false); setShowPastePanel(true); }}
+                    className="w-full flex items-center justify-center gap-1.5 text-xs px-3 py-2 rounded-lg border border-amber-300 text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950 transition-colors"
+                  >
+                    <BookmarkPlus className="w-3.5 h-3.5" />
+                    取得 AI 解答後，點這裡貼回 AI 筆記
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     );
@@ -286,7 +504,6 @@ export default function GetExamPaper() {
     <div className="min-h-screen bg-gradient-to-b from-amber-50 to-white">
       <div className="max-w-2xl mx-auto px-4 py-8">
 
-        {/* 返回按鈕 */}
         <button
           onClick={() => navigate("/")}
           className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground mb-6 transition-colors"
@@ -295,7 +512,6 @@ export default function GetExamPaper() {
           返回首頁
         </button>
 
-        {/* 標題 */}
         <div className="text-center mb-8">
           <div className="w-16 h-16 rounded-2xl bg-amber-100 flex items-center justify-center mx-auto mb-4">
             <FileText className="w-8 h-8 text-amber-600" />
@@ -306,7 +522,7 @@ export default function GetExamPaper() {
           </p>
         </div>
 
-        {/* 步驟一：開啟高點網站 */}
+        {/* 步驟一 */}
         <div className="bg-white rounded-2xl border border-amber-200 shadow-sm p-5 mb-4">
           <div className="flex items-start gap-3">
             <div className="w-7 h-7 rounded-full bg-amber-500 text-white flex items-center justify-center text-sm font-bold flex-shrink-0 mt-0.5">1</div>
@@ -329,7 +545,7 @@ export default function GetExamPaper() {
           </div>
         </div>
 
-        {/* 步驟二：複製 PDF 網址 */}
+        {/* 步驟二 */}
         <div className="bg-white rounded-2xl border border-amber-200 shadow-sm p-5 mb-4">
           <div className="flex items-start gap-3">
             <div className="w-7 h-7 rounded-full bg-amber-500 text-white flex items-center justify-center text-sm font-bold flex-shrink-0 mt-0.5">2</div>
@@ -346,7 +562,7 @@ export default function GetExamPaper() {
           </div>
         </div>
 
-        {/* 步驟三：貼上網址並開啟閱讀器 */}
+        {/* 步驟三 */}
         <div className="bg-white rounded-2xl border border-amber-200 shadow-sm p-5 mb-6">
           <div className="flex items-start gap-3">
             <div className="w-7 h-7 rounded-full bg-amber-500 text-white flex items-center justify-center text-sm font-bold flex-shrink-0 mt-0.5">3</div>
@@ -381,8 +597,8 @@ export default function GetExamPaper() {
             <div className="flex items-start gap-2">
               <Camera className="w-4 h-4 text-violet-600 flex-shrink-0 mt-0.5" />
               <div>
-                <p className="text-sm font-medium text-foreground">截圖問 AI</p>
-                <p className="text-xs text-muted-foreground">截取 PDF 畫面，選擇「貼到 AI 問答」讓 AI 助教解題，或「匯入手寫筆記」</p>
+                <p className="text-sm font-medium text-foreground">截圖問 AI（拖拉選取）</p>
+                <p className="text-xs text-muted-foreground">點擊後出現拖拉選取框，選取題目範圍後截圖，彈出解析 Prompt 和 AI 按鈕列（精簡/詳細/白話文/考點）</p>
               </div>
             </div>
             <div className="flex items-start gap-2">
