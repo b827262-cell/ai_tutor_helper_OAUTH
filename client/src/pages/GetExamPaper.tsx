@@ -1,7 +1,7 @@
 /**
  * 高點考古題學習頁面
- * 1. 入口頁：讓學生開啟高點網站取得 PDF 網址，貼入後進入閱讀器
- * 2. 閱讀器頁：嵌入 PdfViewer，上方有「截圖問 AI」（拖拉選取）和「貼回 AI 筆記」按鈕
+ * 1. 入口頁：右上角「我的最愛」「考古題筆記」並排按鈕（下拉面板），步驟說明，貼入 PDF 網址
+ * 2. 閱讀器頁：嵌入 PdfViewer，工具列有截圖問 AI、貼回 AI 筆記、我的最愛
  */
 import { useState, useRef, lazy, Suspense, useCallback, useEffect } from "react";
 import { useLocation } from "wouter";
@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   ArrowLeft, ExternalLink, FileText, Camera, BookmarkPlus,
-  X, Loader2, Save, Check,
+  X, Loader2, Save, Check, Star, BookOpen, Search, Trash2, Edit2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
@@ -52,6 +52,9 @@ export default function GetExamPaper() {
   const [favorites, setFavorites] = useState<ExamFavorite[]>(() => getExamFavorites());
   const [editingFavId, setEditingFavId] = useState<string | null>(null);
   const [editingLabel, setEditingLabel] = useState("");
+  const [favSearch, setFavSearch] = useState("");
+  const [showFavPanel, setShowFavPanel] = useState(false);
+  const [showNotesPanel, setShowNotesPanel] = useState(false);
 
   // ── 閱讀器狀態 ──
   const [currentPage, setCurrentPage] = useState(1);
@@ -69,6 +72,8 @@ export default function GetExamPaper() {
   // ── Refs ──
   const pdfAreaRef = useRef<HTMLDivElement>(null);
   const pdfViewportCaptureFnRef = useRef<(() => string | null) | null>(null);
+  const favPanelRef = useRef<HTMLDivElement>(null);
+  const notesPanelRef = useRef<HTMLDivElement>(null);
 
   // ── 儲存筆記 mutation ──
   const saveNoteMutation = trpc.savedNotes.save.useMutation({
@@ -78,7 +83,27 @@ export default function GetExamPaper() {
     },
   });
 
-  // ── 最愛 helper （共用） ──
+  // ── 考古題筆記查詢 ──
+  const { data: examNotes, isLoading: notesLoading } = trpc.savedNotes.list.useQuery(
+    { folderName: '高點考古題', page: 1, pageSize: 50 },
+    { enabled: showNotesPanel || !readerUrl }
+  );
+
+  const deleteNoteMutation = trpc.savedNotes.delete.useMutation({
+    onSuccess: () => { utils.savedNotes.list.invalidate(); utils.savedNotes.totalCount.invalidate(); },
+  });
+
+  // ── 點擊外部關閉下拉面板 ──
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (favPanelRef.current && !favPanelRef.current.contains(e.target as Node)) setShowFavPanel(false);
+      if (notesPanelRef.current && !notesPanelRef.current.contains(e.target as Node)) setShowNotesPanel(false);
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
+  // ── 最愛 helper ──
   const handleRemoveFavorite = useCallback((id: string) => {
     setFavorites(prev => {
       const updated = prev.filter(f => f.id !== id);
@@ -153,7 +178,6 @@ export default function GetExamPaper() {
       ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
       const croppedDataUrl = cropCanvas.toDataURL('image/png');
 
-      // 嘗試複製圖片到剪貼簿
       let clipboardCopied = false;
       try {
         await new Promise<void>((resolve) => {
@@ -180,40 +204,35 @@ export default function GetExamPaper() {
   }, []);
 
   // ── 新增貼回筆記卡片 ──
-  const handleAddCard = () => {
+  const handleAddCard = async () => {
     if (!newCardContent.trim()) return;
-    const id = Date.now().toString();
-    setPasteCards(prev => [...prev, { id, content: newCardContent.trim(), saving: false, saved: false }]);
+    const content = newCardContent.trim();
     setNewCardContent("");
-  };
-
-  // ── 儲存貼回筆記 ──
-  const handleSaveCard = async (card: PasteCard) => {
-    if (!card.content.trim()) return;
-    setPasteCards(prev => prev.map(c => c.id === card.id ? { ...c, saving: true } : c));
+    const id = Date.now().toString();
+    setPasteCards(prev => [...prev, { id, content, saving: true, saved: false }]);
     try {
       await saveNoteMutation.mutateAsync({
         title: `高點考古題 第${currentPage}頁 ${new Date().toLocaleDateString('zh-TW')}`,
-        content: card.content.trim(),
+        content,
         folderName: '高點考古題',
         pdfPage: currentPage,
       });
-      setPasteCards(prev => prev.map(c => c.id === card.id ? { ...c, saving: false, saved: true } : c));
+      setPasteCards(prev => prev.map(c => c.id === id ? { ...c, saving: false, saved: true } : c));
       toast.success("已儲存到「高點考古題」筆記！");
     } catch {
-      setPasteCards(prev => prev.map(c => c.id === card.id ? { ...c, saving: false } : c));
+      setPasteCards(prev => prev.map(c => c.id === id ? { ...c, saving: false } : c));
       toast.error("儲存失敗，請稍後再試");
     }
   };
 
   // ── 進入閱讀器 ──
-  const handleOpenReader = () => {
-    const url = pdfUrl.trim();
-    if (!url) { toast.error("請先貼上考古題 PDF 網址"); return; }
-    if (!url.toLowerCase().includes(".pdf") && !url.toLowerCase().includes("download")) {
+  const handleOpenReader = (url?: string) => {
+    const target = (url ?? pdfUrl).trim();
+    if (!target) { toast.error("請先貼上考古題 PDF 網址"); return; }
+    if (!target.toLowerCase().includes(".pdf") && !target.toLowerCase().includes("download")) {
       toast.error("請確認網址是 PDF 格式"); return;
     }
-    setReaderUrl(url);
+    setReaderUrl(target);
     setCurrentPage(1);
     setShowPastePanel(false);
     setPasteCards([]);
@@ -222,14 +241,179 @@ export default function GetExamPaper() {
     setScreenshotDataUrl(null);
   };
 
+  // ─── 右上角並排按鈕（入口頁用） ───────────────────────────
+  const TopRightButtons = () => (
+    <div className="absolute top-4 right-4 flex items-center gap-2 z-20">
+      {/* 我的最愛按鈕 */}
+      <div ref={favPanelRef} className="relative">
+        <button
+          onClick={() => { setShowFavPanel(v => !v); setShowNotesPanel(false); }}
+          className={`flex items-center gap-1.5 text-xs px-3 py-2 rounded-xl border font-medium transition-colors shadow-sm ${
+            showFavPanel
+              ? 'bg-yellow-500 text-white border-yellow-500'
+              : 'bg-white text-yellow-600 border-yellow-300 hover:bg-yellow-50'
+          }`}
+        >
+          <Star className="w-3.5 h-3.5" fill={showFavPanel ? 'currentColor' : 'none'} />
+          我的最愛
+          {favorites.length > 0 && (
+            <span className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${showFavPanel ? 'bg-white/30 text-white' : 'bg-yellow-100 text-yellow-700'}`}>
+              {favorites.length}
+            </span>
+          )}
+        </button>
+
+        {/* 我的最愛下拉面板 */}
+        {showFavPanel && (
+          <div className="absolute right-0 top-full mt-2 w-80 bg-white rounded-2xl border border-yellow-200 shadow-xl z-50 overflow-hidden">
+            <div className="px-4 py-3 border-b border-yellow-100 bg-yellow-50">
+              <p className="text-sm font-semibold text-yellow-800 mb-2">⭐ 我的最愛考古題</p>
+              <div className="relative">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+                <input
+                  value={favSearch}
+                  onChange={e => setFavSearch(e.target.value)}
+                  placeholder="搜尋名稱或網址..."
+                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-yellow-200 bg-white focus:outline-none focus:ring-1 focus:ring-yellow-400"
+                />
+              </div>
+            </div>
+            <div className="max-h-72 overflow-y-auto">
+              {favorites.length === 0 ? (
+                <div className="py-8 text-center">
+                  <Star className="w-8 h-8 text-yellow-200 mx-auto mb-2" />
+                  <p className="text-xs text-muted-foreground">還沒有最愛考古題</p>
+                  <p className="text-[10px] text-muted-foreground/60 mt-1">開啟 PDF 後點工具列星星加入</p>
+                </div>
+              ) : (() => {
+                const filtered = favorites.filter(f =>
+                  f.label.toLowerCase().includes(favSearch.toLowerCase()) ||
+                  f.url.toLowerCase().includes(favSearch.toLowerCase())
+                );
+                return filtered.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-muted-foreground">找不到符合的結果</div>
+                ) : (
+                  <div className="p-2 space-y-1">
+                    {filtered.map(fav => (
+                      <div key={fav.id} className="flex items-center gap-1.5 p-2 rounded-xl hover:bg-yellow-50 group">
+                        {editingFavId === fav.id ? (
+                          <>
+                            <input
+                              autoFocus
+                              value={editingLabel}
+                              onChange={e => setEditingLabel(e.target.value)}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter') {
+                                  const updated = favorites.map(f => f.id === fav.id ? { ...f, label: editingLabel.trim() || f.label } : f);
+                                  setFavorites(updated); saveExamFavorites(updated); setEditingFavId(null);
+                                } else if (e.key === 'Escape') setEditingFavId(null);
+                              }}
+                              className="flex-1 text-xs border border-yellow-300 rounded-lg px-2 py-1 bg-white"
+                            />
+                            <button onClick={() => { const updated = favorites.map(f => f.id === fav.id ? { ...f, label: editingLabel.trim() || f.label } : f); setFavorites(updated); saveExamFavorites(updated); setEditingFavId(null); }} className="text-green-600 p-1 rounded hover:bg-green-50">✓</button>
+                            <button onClick={() => setEditingFavId(null)} className="text-muted-foreground p-1 rounded hover:bg-gray-100">✕</button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              onClick={() => { setShowFavPanel(false); handleOpenReader(fav.url); }}
+                              className="flex-1 text-left min-w-0"
+                            >
+                              <p className="text-xs font-medium text-foreground truncate">{fav.label}</p>
+                              <p className="text-[10px] text-muted-foreground font-mono truncate">{fav.url}</p>
+                            </button>
+                            <button
+                              onClick={() => { setEditingFavId(fav.id); setEditingLabel(fav.label); }}
+                              className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-yellow-100 text-muted-foreground transition-opacity"
+                              title="重新命名"
+                            ><Edit2 className="w-3 h-3" /></button>
+                            <button
+                              onClick={() => handleRemoveFavorite(fav.id)}
+                              className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-red-50 text-red-400 transition-opacity"
+                              title="移除"
+                            ><Trash2 className="w-3 h-3" /></button>
+                          </>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 考古題筆記按鈕 */}
+      <div ref={notesPanelRef} className="relative">
+        <button
+          onClick={() => { setShowNotesPanel(v => !v); setShowFavPanel(false); }}
+          className={`flex items-center gap-1.5 text-xs px-3 py-2 rounded-xl border font-medium transition-colors shadow-sm ${
+            showNotesPanel
+              ? 'bg-amber-500 text-white border-amber-500'
+              : 'bg-white text-amber-600 border-amber-300 hover:bg-amber-50'
+          }`}
+        >
+          <BookOpen className="w-3.5 h-3.5" />
+          考古題筆記
+          {(examNotes as any)?.length > 0 && (
+            <span className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${showNotesPanel ? 'bg-white/30 text-white' : 'bg-amber-100 text-amber-700'}`}>
+              {(examNotes as any).length}
+            </span>
+          )}
+        </button>
+
+        {/* 考古題筆記下拉面板 */}
+        {showNotesPanel && (
+          <div className="absolute right-0 top-full mt-2 w-96 bg-white rounded-2xl border border-amber-200 shadow-xl z-50 overflow-hidden">
+            <div className="px-4 py-3 border-b border-amber-100 bg-amber-50">
+              <p className="text-sm font-semibold text-amber-800">📝 考古題筆記</p>
+              <p className="text-xs text-muted-foreground mt-0.5">從 PDF 截圖問 AI 後貼回儲存的筆記</p>
+            </div>
+            <div className="max-h-80 overflow-y-auto">
+              {notesLoading ? (
+                <div className="py-8 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-amber-400" /></div>
+              ) : !examNotes || (examNotes as any[]).length === 0 ? (
+                <div className="py-8 text-center">
+                  <BookOpen className="w-8 h-8 text-amber-200 mx-auto mb-2" />
+                  <p className="text-xs text-muted-foreground">還沒有考古題筆記</p>
+                  <p className="text-[10px] text-muted-foreground/60 mt-1">開啟 PDF 截圖問 AI，再貼回筆記儲存</p>
+                </div>
+              ) : (
+                <div className="p-2 space-y-2">
+                  {(examNotes as any[]).map((note: any) => (
+                    <div key={note.id} className="p-3 rounded-xl bg-amber-50 border border-amber-100 group">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-medium text-foreground truncate">{note.title}</p>
+                          <p className="text-[10px] text-muted-foreground mt-0.5">
+                            {new Date(note.createdAt).toLocaleDateString('zh-TW')}
+                          </p>
+                        </div>
+                        <button
+                          onClick={() => { if (confirm('確定刪除這則筆記？')) deleteNoteMutation.mutate({ id: note.id }); }}
+                          className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-red-50 text-red-400 transition-opacity flex-shrink-0"
+                        ><Trash2 className="w-3 h-3" /></button>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-1.5 line-clamp-3 whitespace-pre-wrap">{note.content}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
   // ─────────────────────────────────────────────────────────
   // 閱讀器模式
   // ─────────────────────────────────────────────────────────
   if (readerUrl) {
     const allAIs = EXTERNAL_AIS.filter(ai => !ai.hidden);
-
-    // ── 加入最愛 helper ──
     const isCurrentFav = favorites.some(f => f.url === readerUrl);
+
     const handleAddFavorite = () => {
       const label = prompt('請輸入這份考古題的名稱（例如：114年中級會計學）：', '');
       if (!label || !label.trim()) return;
@@ -239,7 +423,7 @@ export default function GetExamPaper() {
       saveExamFavorites(updated);
       toast.success(`已加入我的最愛：${label.trim()}`);
     };
-    // handleRemoveFavorite 已定義在元件共用層
+
     const promptText = ANALYZE_PROMPTS[promptMode];
 
     return (
@@ -269,7 +453,7 @@ export default function GetExamPaper() {
                 : 'text-yellow-600 border-yellow-300 hover:bg-yellow-50'
             }`}
           >
-            <svg className="w-3.5 h-3.5" fill={isCurrentFav ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" /></svg>
+            <Star className="w-3.5 h-3.5" fill={isCurrentFav ? 'currentColor' : 'none'} />
             <span className="hidden sm:inline">{isCurrentFav ? '已加入' : '加入最愛'}</span>
           </button>
 
@@ -296,7 +480,7 @@ export default function GetExamPaper() {
             }`}
           >
             <BookmarkPlus className="w-3.5 h-3.5" />
-            <span>{showPastePanel ? '關閉筆記' : '貼回AI筆記'}</span>
+            <span>{showPastePanel ? '關閉筆記' : '貼回 AI 筆記'}</span>
           </button>
         </div>
 
@@ -339,38 +523,44 @@ export default function GetExamPaper() {
             </div>
           </div>
 
-          {/* 貼回 AI 筆記面板 */}
+          {/* 貼回 AI 筆記面板 — 固定三段 flex-col，按鈕永遠可見 */}
           {showPastePanel && (
             <div className="w-1/2 border-l border-border flex flex-col bg-card overflow-hidden">
+              {/* 標題（固定） */}
               <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">
                 <div>
                   <p className="text-sm font-semibold text-foreground">📚 貼回 AI 筆記</p>
-                  <p className="text-xs text-muted-foreground">將外部 AI 的解答貼入儲存到「高點考古題」資料夾</p>
+                  <p className="text-xs text-muted-foreground">將外部 AI 的解答貼入儲存到「高點考古題」</p>
                 </div>
                 <button onClick={() => setShowPastePanel(false)} className="text-muted-foreground hover:text-foreground">
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="p-4 border-b border-border flex-shrink-0">
-                <p className="text-xs text-muted-foreground mb-2">
-                  在左側 PDF 截圖問外部 AI（ChatGPT、Gemini 等）→ 複製 AI 回答貼入下方：
+
+              {/* 輸入區（固定高度，不隨內容撐開） */}
+              <div className="px-4 pt-3 pb-3 border-b border-border flex-shrink-0 flex flex-col gap-2">
+                <p className="text-xs text-muted-foreground">
+                  在外部 AI（ChatGPT、Gemini 等）取得解答後，複製貼入下方：
                 </p>
                 <Textarea
                   value={newCardContent}
                   onChange={e => setNewCardContent(e.target.value)}
                   placeholder="貼入 AI 回答內容..."
-                  className="text-sm min-h-[100px] resize-none"
+                  className="text-sm resize-none"
+                  style={{ height: '120px', overflowY: 'auto' }}
                 />
                 <Button
                   onClick={handleAddCard}
                   disabled={!newCardContent.trim()}
                   size="sm"
-                  className="mt-2 w-full gap-1.5"
+                  className="w-full gap-1.5 flex-shrink-0"
                 >
                   <Save className="w-3.5 h-3.5" />
                   加入並儲存到筆記
                 </Button>
               </div>
+
+              {/* 已儲存卡片列表（可捲動） */}
               <div className="flex-1 overflow-y-auto p-4 space-y-3">
                 {pasteCards.length === 0 ? (
                   <div className="text-center py-8">
@@ -384,23 +574,18 @@ export default function GetExamPaper() {
                       <p className="text-xs text-muted-foreground mb-1">第 {currentPage} 頁 · 高點考古題</p>
                       <p className="text-sm whitespace-pre-wrap line-clamp-4">{card.content}</p>
                       <div className="flex items-center justify-between mt-2">
-                        {card.saved ? (
+                        {card.saving ? (
+                          <span className="flex items-center gap-1 text-xs text-amber-600">
+                            <Loader2 className="w-3 h-3 animate-spin" />儲存中...
+                          </span>
+                        ) : card.saved ? (
                           <span className="flex items-center gap-1 text-xs text-green-600">
                             <Check className="w-3.5 h-3.5" />已儲存到筆記
                           </span>
-                        ) : (
-                          <button
-                            onClick={() => handleSaveCard(card)}
-                            disabled={card.saving}
-                            className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-amber-500 text-white hover:bg-amber-600 disabled:opacity-50"
-                          >
-                            {card.saving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
-                            {card.saving ? '儲存中...' : '儲存到筆記'}
-                          </button>
-                        )}
+                        ) : null}
                         <button
                           onClick={() => setPasteCards(prev => prev.filter(c => c.id !== card.id))}
-                          className="text-muted-foreground hover:text-destructive"
+                          className="text-muted-foreground hover:text-destructive ml-auto"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -417,8 +602,7 @@ export default function GetExamPaper() {
         {showAiDialog && screenshotDataUrl && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
             <div className="bg-card rounded-2xl shadow-2xl w-full max-w-lg flex flex-col" style={{maxHeight:'90vh'}}>
-              {/* 標題列 */}
-              <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+              <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">
                 <p className="text-sm font-semibold text-foreground flex items-center gap-1.5">
                   <Camera className="w-4 h-4 text-violet-600" />
                   截圖問 AI
@@ -456,7 +640,6 @@ export default function GetExamPaper() {
                     </div>
                   </div>
 
-                  {/* Prompt 文字 + 複製按鈕 */}
                   <div className="bg-muted rounded-lg p-2.5 text-[10px] leading-relaxed font-mono whitespace-pre-wrap break-all select-all overflow-y-auto" style={{maxHeight:'60px'}}>
                     {promptText}
                   </div>
@@ -550,7 +733,10 @@ export default function GetExamPaper() {
   // 入口頁模式
   // ─────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-gradient-to-b from-amber-50 to-white">
+    <div className="min-h-screen bg-gradient-to-b from-amber-50 to-white relative">
+      {/* 右上角並排按鈕 */}
+      <TopRightButtons />
+
       <div className="max-w-2xl mx-auto px-4 py-8">
 
         <button
@@ -628,7 +814,7 @@ export default function GetExamPaper() {
                 className="text-sm font-mono mb-3"
               />
               <Button
-                onClick={handleOpenReader}
+                onClick={() => handleOpenReader()}
                 disabled={!pdfUrl.trim()}
                 className="w-full gap-2 bg-blue-600 hover:bg-blue-700 text-white"
               >
@@ -638,63 +824,6 @@ export default function GetExamPaper() {
             </div>
           </div>
         </div>
-
-        {/* 我的最愛列表 */}
-        {favorites.length > 0 && (
-          <div className="bg-white rounded-2xl border border-yellow-200 shadow-sm p-5 mb-4">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="font-semibold text-foreground flex items-center gap-2">
-                <svg className="w-4 h-4 text-yellow-500" fill="currentColor" viewBox="0 0 24 24"><path d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" /></svg>
-                我的最愛考古題
-              </h3>
-              <span className="text-xs text-muted-foreground">{favorites.length} 份</span>
-            </div>
-            <div className="space-y-2">
-              {favorites.map(fav => (
-                <div key={fav.id} className="flex items-center gap-2 p-2.5 rounded-xl bg-yellow-50 border border-yellow-100 group">
-                  {editingFavId === fav.id ? (
-                    <>
-                      <input
-                        autoFocus
-                        value={editingLabel}
-                        onChange={e => setEditingLabel(e.target.value)}
-                        onKeyDown={e => {
-                          if (e.key === 'Enter') {
-                            const updated = favorites.map(f => f.id === fav.id ? { ...f, label: editingLabel.trim() || f.label } : f);
-                            setFavorites(updated); saveExamFavorites(updated); setEditingFavId(null);
-                          } else if (e.key === 'Escape') setEditingFavId(null);
-                        }}
-                        className="flex-1 text-sm border border-yellow-300 rounded-lg px-2 py-1 bg-white"
-                      />
-                      <button onClick={() => { const updated = favorites.map(f => f.id === fav.id ? { ...f, label: editingLabel.trim() || f.label } : f); setFavorites(updated); saveExamFavorites(updated); setEditingFavId(null); }} className="text-xs text-green-600 px-2 py-1 rounded hover:bg-green-50">✓</button>
-                      <button onClick={() => setEditingFavId(null)} className="text-xs text-muted-foreground px-2 py-1 rounded hover:bg-gray-100">✕</button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        onClick={() => { setPdfUrl(fav.url); setReaderUrl(fav.url); }}
-                        className="flex-1 text-left"
-                      >
-                        <p className="text-sm font-medium text-foreground">{fav.label}</p>
-                        <p className="text-xs text-muted-foreground font-mono truncate">{fav.url}</p>
-                      </button>
-                      <button
-                        onClick={() => { setEditingFavId(fav.id); setEditingLabel(fav.label); }}
-                        className="text-xs text-muted-foreground opacity-0 group-hover:opacity-100 px-1.5 py-1 rounded hover:bg-yellow-100 transition-opacity"
-                        title="重新命名"
-                      >✏️</button>
-                      <button
-                        onClick={() => handleRemoveFavorite(fav.id)}
-                        className="text-xs text-red-400 opacity-0 group-hover:opacity-100 px-1.5 py-1 rounded hover:bg-red-50 transition-opacity"
-                        title="移除最愛"
-                      >✕</button>
-                    </>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
 
         {/* 功能說明 */}
         <div className="bg-gradient-to-r from-violet-50 to-amber-50 rounded-2xl border border-violet-100 p-5">
@@ -712,6 +841,13 @@ export default function GetExamPaper() {
               <div>
                 <p className="text-sm font-medium text-foreground">貼回 AI 筆記</p>
                 <p className="text-xs text-muted-foreground">在外部 AI（ChatGPT、Gemini 等）取得解答後，貼回儲存到「高點考古題」筆記資料夾</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2">
+              <Star className="w-4 h-4 text-yellow-500 flex-shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-medium text-foreground">我的最愛 + 考古題筆記</p>
+                <p className="text-xs text-muted-foreground">右上角可快速存取常用考古題，以及查看所有已儲存的 AI 解答筆記</p>
               </div>
             </div>
           </div>
