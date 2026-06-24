@@ -15326,6 +15326,53 @@ ${contentSummary}`;
           throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '更新題庫標題失敗' });
         }
       }),
+
+    /** 從截圖問 AI 直接存入題庫（不需要 importToken，帶入書籍+章節來源） */
+    appendFromScreenshot: protectedProcedure
+      .input(z.object({
+        bankId: z.number().optional(),        // 存入現有題庫（若不填則自動建立）
+        newBankTitle: z.string().optional(),  // 若 bankId 未填，自動建立新題庫的標題
+        bookId: z.number().optional(),        // 來源書籍 ID
+        chapterId: z.number().optional(),     // 來源章節 ID
+        chapterTitle: z.string().optional(),  // 來源章節標題（顯示用）
+        bookTitle: z.string().optional(),     // 來源書籍標題（顯示用）
+        questions: z.array(z.object({
+          questionText: z.string(),
+          optionsJson: z.array(z.string()).optional(),
+          answer: z.string().optional(),
+          explanation: z.string().optional(),
+        })),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          let targetBankId = input.bankId;
+          // 若未指定題庫，自動建立新題庫
+          if (!targetBankId) {
+            const title = input.newBankTitle || (input.bookTitle
+              ? `${input.bookTitle}${input.chapterTitle ? ` - ${input.chapterTitle}` : ''} AI 出題`
+              : 'AI 截圖出題');
+            const bank = await db.createQuestionBank({
+              userId: ctx.user.id,
+              bookId: input.bookId,
+              title,
+              questionType: 'choice',
+              description: input.chapterTitle ? `來源章節：${input.chapterTitle}` : undefined,
+            });
+            targetBankId = (bank as any).id;
+          }
+          if (!targetBankId) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '無法取得題庫 ID' });
+          const result = await db.appendQuestionsToBank({
+            bankId: targetBankId,
+            userId: ctx.user.id,
+            questions: input.questions,
+          });
+          return { success: true, bankId: targetBankId, ...result };
+        } catch (error) {
+          if (error instanceof TRPCError) throw error;
+          console.error('[questionBanks.appendFromScreenshot] 錯誤:', error);
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '存入題庫失敗' });
+        }
+      }),
   }),
 
 });

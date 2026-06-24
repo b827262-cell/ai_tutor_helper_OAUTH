@@ -213,6 +213,22 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
     onSuccess: (res) => { setImportToken(res.token); },
     onError: () => { setImportToken(null); },
   });
+  // 貼入我的題庫（generate 模式）
+  const [showPasteToBank, setShowPasteToBank] = useState(false); // 是否顯示「貼入我的題庫」對話框
+  const [pasteJsonText, setPasteJsonText] = useState(''); // 剪貼簿 JSON 文字
+  const [pasteToBankId, setPasteToBankId] = useState<number | null>(null); // 選擇的題庫 ID
+  const [pasteNewBankTitle, setPasteNewBankTitle] = useState(''); // 新建題庫標題
+  const [pasteMode, setPasteMode] = useState<'existing' | 'new'>('new'); // 選擇現有 or 新建
+  const { data: myBanksData } = trpc.questionBanks.list.useQuery(undefined, { enabled: showPasteToBank, staleTime: 0 });
+  const myBanks: Array<{ id: number; title: string; questionType: string; questionCount: number }> = (myBanksData?.data as any[]) || [];
+  const appendFromScreenshotMutation = trpc.questionBanks.appendFromScreenshot.useMutation({
+    onSuccess: (res) => {
+      toast.success(`✅ 已存入題庫！共 ${res.newTotal} 題`, { duration: 3000 });
+      setShowPasteToBank(false);
+      setPasteJsonText('');
+    },
+    onError: (e) => toast.error(`存入失敗：${e.message}`),
+  });
   const [lastOcrText, setLastOcrText] = useState<string>(''); // 上次截圖辨識的文字（跨對話框保留）
   // AI 工具箱
   const [showToolbox, setShowToolbox] = useState(false); // 是否展開 AI 工具箱
@@ -4639,6 +4655,28 @@ ${base}`;
                             </div>
                             <div className="font-mono text-[10px] leading-relaxed bg-white/50 dark:bg-black/20 rounded p-2 max-h-16 overflow-y-auto whitespace-pre-wrap break-all select-all text-gray-800 dark:text-gray-200">{generatePrompt2}</div>
                           </div>
+                          {/* 貼入我的題庫按鈕 */}
+                          <button
+                            className="w-full flex items-center justify-center gap-2 text-xs px-3 py-2 rounded-lg font-medium bg-amber-500 hover:bg-amber-600 text-white transition-colors mt-1"
+                            onClick={async () => {
+                              // 嘗試自動讀取剪貼簿
+                              let clipText = '';
+                              try {
+                                clipText = await navigator.clipboard.readText();
+                              } catch {}
+                              setPasteJsonText(clipText);
+                              setPasteMode(myBanks.length > 0 ? 'existing' : 'new');
+                              setPasteToBankId(myBanks.length > 0 ? myBanks[0].id : null);
+                              const defaultTitle = selectedBook?.title
+                                ? `${selectedBook.title}${selectedChapterTitle ? ` - ${selectedChapterTitle}` : ''} AI 出題`
+                                : 'AI 截圖出題';
+                              setPasteNewBankTitle(defaultTitle);
+                              setShowPasteToBank(true);
+                            }}
+                          >
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>
+                            📥 貼入我的題庫
+                          </button>
                         </div>
                       );
                     }
@@ -5149,6 +5187,125 @@ ${base}`;
                   </div>
                 )}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 貼入我的題庫對話框 */}
+      {showPasteToBank && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4" onClick={() => setShowPasteToBank(false)}>
+          <div className="bg-background border border-border rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] flex flex-col" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+              <div>
+                <h3 className="font-semibold text-foreground">📥 貼入我的題庫</h3>
+                {selectedBook?.title && (
+                  <p className="text-xs text-muted-foreground mt-0.5">來源：{selectedBook.title}{selectedChapterTitle ? ` - ${selectedChapterTitle}` : ''}</p>
+                )}
+              </div>
+              <button onClick={() => setShowPasteToBank(false)} className="text-muted-foreground hover:text-foreground text-xl leading-none">×</button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {/* 存入方式切換 */}
+              <div className="flex gap-2">
+                <button
+                  className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${
+                    pasteMode === 'new' ? 'bg-amber-500 text-white border-amber-500' : 'bg-card text-muted-foreground border-border hover:border-amber-400'
+                  }`}
+                  onClick={() => setPasteMode('new')}
+                >新建題庫</button>
+                <button
+                  className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${
+                    pasteMode === 'existing' ? 'bg-amber-500 text-white border-amber-500' : 'bg-card text-muted-foreground border-border hover:border-amber-400'
+                  }`}
+                  onClick={() => setPasteMode('existing')}
+                  disabled={myBanks.filter(b => b.questionType === 'choice').length === 0}
+                >存入現有{myBanks.filter(b => b.questionType === 'choice').length === 0 ? '（無）' : ''}</button>
+              </div>
+
+              {/* 新建題庫 */}
+              {pasteMode === 'new' && (
+                <div>
+                  <label className="text-sm font-medium text-foreground mb-1.5 block">題庫標題</label>
+                  <input
+                    className="w-full text-sm px-3 py-2 rounded-lg border border-border bg-muted focus:outline-none focus:ring-2 focus:ring-amber-400/40"
+                    value={pasteNewBankTitle}
+                    onChange={e => setPasteNewBankTitle(e.target.value)}
+                    placeholder="請輸入題庫標題"
+                  />
+                </div>
+              )}
+
+              {/* 選擇現有題庫 */}
+              {pasteMode === 'existing' && (
+                <div>
+                  <label className="text-sm font-medium text-foreground mb-1.5 block">選擇題庫</label>
+                  <select
+                    className="w-full text-sm px-3 py-2 rounded-lg border border-border bg-muted focus:outline-none focus:ring-2 focus:ring-amber-400/40"
+                    value={pasteToBankId ?? ''}
+                    onChange={e => setPasteToBankId(Number(e.target.value))}
+                  >
+                    {myBanks.filter(b => b.questionType === 'choice').map(b => (
+                      <option key={b.id} value={b.id}>{b.title}（{b.questionCount} 題）</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* JSON 輸入框 */}
+              <div>
+                <label className="text-sm font-medium text-foreground mb-1.5 block">貼入 AI 回傳的 JSON</label>
+                <textarea
+                  className="w-full h-40 bg-muted border border-border rounded-xl p-3 text-xs font-mono resize-none focus:outline-none focus:ring-2 focus:ring-amber-400/40"
+                  placeholder={'[{"q":"題目","opts":["選項A","選項B","選項C","選項D"],"ans":"A","explain":"解析"}]'}
+                  value={pasteJsonText}
+                  onChange={e => setPasteJsonText(e.target.value)}
+                />
+                <button
+                  className="mt-1 text-xs text-amber-600 hover:text-amber-700 underline"
+                  onClick={async () => {
+                    try {
+                      const text = await navigator.clipboard.readText();
+                      setPasteJsonText(text);
+                    } catch {
+                      toast.error('無法讀取剪貼簿，請手動貼入');
+                    }
+                  }}
+                >📋 從剪貼簿讀取</button>
+              </div>
+
+              {/* 確認按鈕 */}
+              <button
+                className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-medium text-sm disabled:opacity-50 transition-colors"
+                disabled={appendFromScreenshotMutation.isPending || !pasteJsonText.trim() || (pasteMode === 'new' && !pasteNewBankTitle.trim()) || (pasteMode === 'existing' && !pasteToBankId)}
+                onClick={() => {
+                  try {
+                    // 解析 JSON
+                    const rawParsed = JSON.parse(pasteJsonText.trim());
+                    if (!Array.isArray(rawParsed) || rawParsed.length === 0) throw new Error('JSON 必須是陣列');
+                    const stripOptPrefix = (s: string) => s.replace(/^\s*[A-Da-d][.)\uff09]\s*/, '').trim();
+                    const questions = rawParsed.map((item: any, i: number) => ({
+                      questionText: item.q || item.question || item.questionText || `第 ${i + 1} 題`,
+                      optionsJson: (item.opts || item.options || item.choices || []).map(stripOptPrefix),
+                      answer: item.ans || item.answer || '',
+                      explanation: item.explain || item.explanation || item.analysis || '',
+                    }));
+                    appendFromScreenshotMutation.mutate({
+                      bankId: pasteMode === 'existing' ? (pasteToBankId ?? undefined) : undefined,
+                      newBankTitle: pasteMode === 'new' ? pasteNewBankTitle.trim() : undefined,
+                      bookId: bookId || undefined,
+                      chapterId: selectedChapterId ?? undefined,
+                      chapterTitle: selectedChapterTitle ?? undefined,
+                      bookTitle: selectedBook?.title ?? undefined,
+                      questions,
+                    });
+                  } catch (e: any) {
+                    toast.error(`JSON 格式錯誤：${e.message}`);
+                  }
+                }}
+              >
+                {appendFromScreenshotMutation.isPending ? '存入中...' : `✅ 存入題庫`}
+              </button>
             </div>
           </div>
         </div>
