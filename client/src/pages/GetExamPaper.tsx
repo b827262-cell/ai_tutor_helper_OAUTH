@@ -15,7 +15,7 @@ import {
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { EXTERNAL_AIS } from "@/lib/externalAIs";
-import Streamdown from "streamdown";
+import { Streamdown } from "streamdown";
 
 // ─── 考古題我的最愛 (localStorage) ───────────────────────
 const EXAM_FAVORITES_KEY = 'ibrain_exam_favorites';
