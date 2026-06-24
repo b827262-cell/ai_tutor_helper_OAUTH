@@ -2158,12 +2158,18 @@ export const smartBookAdminRouter = router({
       pdfKey: input.tempKey || `smart-books/temp/${sanitizeFilenameForS3(input.fileName)}`,
       coverImageUrl,
       totalPages: input.totalPages ?? 0,
-      processingStatus: "ready",
-      processingStep: "已建立 PDF 書本，等待匯入本地 JSON（未執行 AI 偵測）",
+      processingStatus: "processing",
+      processingStep: "📄 PDF 已上傳，準備拆頁中...",
       createdBy: ctx.user.id,
     });
 
-    return { success: true, bookId: (result as any).insertId };
+    const bookId = (result as any).insertId;
+    // 背景自動拆頁（不等待，讓前端立即收到回應）
+    setImmediate(() => {
+      splitBookPagesAsync(bookId).catch(e => console.error('[createPdfBookWithoutAi] 自動拆頁失敗:', e));
+    });
+
+    return { success: true, bookId };
   }),
 
   /** 更新書本設定 */

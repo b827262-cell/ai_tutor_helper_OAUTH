@@ -1767,7 +1767,7 @@ export function UploadBookDialog({
   const createPdfBookWithoutAi = trpc.smartBookAdmin.createPdfBookWithoutAi.useMutation({
     onSuccess: () => {
       utils.smartBookAdmin.list.invalidate();
-      toast.success('已建立 PDF 書本，未執行 AI 偵測；請進入書本管理匯入本地 JSON。');
+      toast.success('PDF 已上傳！正在自動拆頁中，完成後即可使用。');
       handleClose();
     },
     onError: (err) => toast.error('建立書本失敗：' + err.message),
@@ -2909,7 +2909,7 @@ export function UploadBookDialog({
             <AlertDialogHeader>
               <AlertDialogTitle>只建立 PDF 書本？</AlertDialogTitle>
               <AlertDialogDescription>
-                這會立刻上傳 PDF 並建立書本，但不會執行 AI 偵測大綱。建立後請進入書本頁，使用「匯入 JSON」上傳本地產生的 smart_book_package.json。
+                這會立刻上傳 PDF 並建立書本，不執行 AI 偵測大綱。上傳後系統會自動拆頁，完成後學生即可用頁碼跳頁瀏覽。之後可隨時在書本管理補充章節結構。
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
