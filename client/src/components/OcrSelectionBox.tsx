@@ -19,6 +19,8 @@ interface OcrSelectionBoxProps {
   offsetTop?: number;
   /** 確認送出 OCR */
   onConfirm: (rect: SelectionRect) => void;
+  /** 整頁擷取（不裁切，直接送整頁） */
+  onFullPage?: () => void;
   /** 取消 */
   onCancel: () => void;
   /** 遮答案模式：改變提示文字和按鈕樣式 */
@@ -36,6 +38,7 @@ export default function OcrSelectionBox({
   offsetLeft = 0,
   offsetTop = 0,
   onConfirm,
+  onFullPage,
   onCancel,
   maskMode = false,
 }: OcrSelectionBoxProps) {
@@ -273,18 +276,44 @@ export default function OcrSelectionBox({
           </button>
         </div>
 
-        {/* 取消按鈕 - 固定在框右側中央 */}
+        {/* 整頁擷取按鈕 + 取消按鈕 - 固定在框右側 */}
         <div
           style={{
             position: 'absolute',
             top: '50%',
-            right: -80,
+            right: -90,
             transform: 'translateY(-50%)',
             zIndex: 53,
             pointerEvents: 'auto',
             whiteSpace: 'nowrap',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+            alignItems: 'flex-start',
           }}
         >
+          {!maskMode && onFullPage && (
+            <button
+              style={{
+                padding: '10px 16px',
+                background: '#2563eb',
+                color: 'white',
+                border: 'none',
+                borderRadius: 20,
+                fontSize: 14,
+                fontWeight: 600,
+                cursor: 'pointer',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
+                touchAction: 'manipulation',
+                display: 'block',
+              }}
+              onMouseDown={e => e.stopPropagation()}
+              onTouchStart={e => { e.stopPropagation(); e.preventDefault(); }}
+              onClick={onFullPage}
+            >
+              📄 整頁
+            </button>
+          )}
           <button
             style={{
               padding: '10px 16px',
