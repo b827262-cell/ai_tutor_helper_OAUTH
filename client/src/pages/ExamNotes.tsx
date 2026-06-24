@@ -64,6 +64,7 @@ function HighlightedContent({
   const [toolbar, setToolbar] = useState<{
     x: number; y: number; selectedText: string;
     startOffset: number; endOffset: number;
+    showBelow?: boolean;
   } | null>(null);
   const [annotationInput, setAnnotationInput] = useState("");
   const [showAnnotation, setShowAnnotation] = useState(false);
@@ -84,12 +85,17 @@ function HighlightedContent({
 
     const rect = range.getBoundingClientRect();
     const containerRect = containerRef.current.getBoundingClientRect();
+    const relativeTop = rect.top - containerRect.top;
+    const relativeBottom = rect.bottom - containerRect.top;
+    // 工具列高度約 90px，若上方空間不足則顯示在下方
+    const showBelow = relativeTop < 100;
     setToolbar({
       x: rect.left - containerRect.left + rect.width / 2,
-      y: rect.top - containerRect.top - 8,
+      y: showBelow ? relativeBottom + 8 : relativeTop - 8,
       selectedText: containerText.slice(start, end),
       startOffset: start,
       endOffset: end,
+      showBelow,
     });
     setAnnotationInput("");
     setShowAnnotation(false);
@@ -194,7 +200,7 @@ function HighlightedContent({
         <div style={{
           position: "absolute",
           left: Math.max(0, toolbar.x - 140),
-          top: toolbar.y - 80,
+          top: toolbar.showBelow ? toolbar.y : toolbar.y - 90,
           zIndex: 100,
           background: "#1e293b",
           borderRadius: 10,
