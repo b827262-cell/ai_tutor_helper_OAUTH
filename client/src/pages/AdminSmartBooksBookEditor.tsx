@@ -1213,22 +1213,17 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
         <Button variant="outline" size="sm" onClick={() => reprocess.mutate({ id: bookId })} disabled={reprocess.isPending || book.processingStatus === "processing"}>
           <RefreshCw className={`w-4 h-4 mr-1 ${reprocess.isPending ? "animate-spin" : ""}`} />重新處理
         </Button>
-        {/* 拆頁（隱藏） */}
+        {/* 拆頁（已移至隱藏區塊外） */}
+          </>
+        )}
+        {/* 📄 拆頁優化 */}
         {book.pdfUrl ? (
           <Button variant="outline" size="sm" className="text-blue-600 border-blue-200 hover:bg-blue-50"
-            onClick={() => splitBookPagesMutation.mutate({ bookId })} disabled={splitBookPagesMutation.isPending || !!splitJobId} title="將書本 PDF 拆成單頁儲存，提升安全性">
-            {splitJobId ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />拆頁中 {splitProgress?.currentPage ?? 0}/{splitProgress?.totalPages ?? 0}</> : <><FileText className="w-4 h-4 mr-1" />拆頁{bookPagesSummary?.splitPageCount ? `（已完成 ${bookPagesSummary.splitPageCount} 頁）` : ''}</>}
+            onClick={() => splitBookPagesMutation.mutate({ bookId })} disabled={splitBookPagesMutation.isPending || !!splitJobId} title="將書本 PDF 拆成單頁儲存，提升學生開啟速度">
+            {splitJobId ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />拆頁中 {splitProgress?.currentPage ?? 0}/{splitProgress?.totalPages ?? 0}</> : <><FileText className="w-4 h-4 mr-1" />📄 拆頁優化{bookPagesSummary?.splitPageCount ? `（已完成 ${bookPagesSummary.splitPageCount} 頁）` : ''}</>}
           </Button>
         ) : null}
-        {/* 刪除原始 PDF（隱藏） */}
-        {book.pdfUrl && (bookPagesSummary?.splitPageCount ?? 0) > 0 ? (
-          <Button variant="outline" size="sm" className="text-red-600 border-red-200 hover:bg-red-50" onClick={() => setShowDeletePdfConfirm(true)}
-            title="拆頁完成後可刪除原始完整 PDF，提升資料安全"
-          >
-            <Trash2 className="w-4 h-4 mr-1" />刪除原始 PDF
-          </Button>
-        ) : null}
-        {/* 拆頁進度浮窗（隱藏區塊內） */}
+        {/* 拆頁進度浮窗 */}
         {splitJobId && splitProgress?.status === 'running' && (
           <div className="fixed bottom-4 right-4 bg-blue-600 text-white px-4 py-3 rounded-lg shadow-lg z-50 flex items-center gap-3">
             <Loader2 className="w-5 h-5 animate-spin" />
@@ -1242,7 +1237,15 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
             </div>
           </div>
         )}
-        {/* 刪除原始 PDF 確認對話框（隱藏區塊內） */}
+        {/* 刪除原始 PDF */}
+        {book.pdfUrl && (bookPagesSummary?.splitPageCount ?? 0) > 0 ? (
+          <Button variant="outline" size="sm" className="text-red-600 border-red-200 hover:bg-red-50" onClick={() => setShowDeletePdfConfirm(true)}
+            title="拆頁完成後可刪除原始完整 PDF，提升資料安全"
+          >
+            <Trash2 className="w-4 h-4 mr-1" />刪除原始 PDF
+          </Button>
+        ) : null}
+        {/* 刪除原始 PDF 確認對話框 */}
         {showDeletePdfConfirm && (
           <Dialog open onOpenChange={() => setShowDeletePdfConfirm(false)}>
             <DialogContent className="max-w-sm">
@@ -1259,8 +1262,6 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
               </div>
             </DialogContent>
           </Dialog>
-        )}
-          </>
         )}
         {/* 📄 上傳 MD 全文 */}
         <Button
