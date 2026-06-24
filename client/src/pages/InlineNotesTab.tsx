@@ -979,7 +979,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
               {selectMode && <div className="mt-0.5 flex-shrink-0">{selectedIds.has(note.id) ? <CheckSquare className="w-4 h-4 text-primary" /> : <Square className="w-4 h-4 text-muted-foreground" />}</div>}
               <Bookmark className={`w-3.5 h-3.5 mt-0.5 flex-shrink-0 ${selectedId === note.id ? "text-primary fill-primary/20" : "text-amber-500"}`} />
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-medium truncate">{note.title || "（無標題）"}</p>
+                <p className="text-xs font-medium break-words leading-snug">{note.title || "（無標題）"}</p>
                 <div className="flex items-center gap-1 flex-wrap mt-0.5">
                   {note.subjectName && <span className="text-xs text-primary/70">{note.subjectName}</span>}
                   {(note as { folderName?: string | null }).folderName && <span className="flex items-center gap-0.5 text-xs text-amber-600 dark:text-amber-400"><Folder className="w-2.5 h-2.5" />{(note as { folderName?: string | null }).folderName}</span>}
