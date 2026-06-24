@@ -131,19 +131,7 @@ export default function GetExamPaper() {
     onError: () => toast.error("儲存失敗，請稍後再試"),
   });
 
-  // ── 點擊外部關閉下拉面板 ──
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      const target = e.target as Node;
-      // 檢查是否點擊到標記為面板內部的元素（包含 fixed 定位的面板）
-      const isInsideFav = (e.target as Element)?.closest?.('[data-panel="fav"]');
-      const isInsideNotes = (e.target as Element)?.closest?.('[data-panel="notes"]');
-      if (!isInsideFav) setShowFavPanel(false);
-      if (!isInsideNotes) setShowNotesPanel(false);
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
+  // ── 點擊外部關閉下拉面板 ── (已改為透明遷罩層方案，不再需要 useEffect)
 
   // ── 最愛 helper ──
   const handleRemoveFavorite = useCallback((id: string) => {
@@ -321,6 +309,9 @@ export default function GetExamPaper() {
 
         {/* 我的最愛下拉面板 — 固定在頁面頂部置中 */}
         {showFavPanel && (
+          <>
+          {/* 透明遷罩層：點擊面板外部才關閉 */}
+          <div className="fixed inset-0 z-40" onClick={() => setShowFavPanel(false)} />
           <div data-panel="fav" className="fixed top-16 left-1/2 -translate-x-1/2 w-full bg-white rounded-2xl border border-yellow-200 shadow-xl z-50 overflow-hidden" style={{maxWidth:'672px'}}>
             <div className="px-4 py-3 border-b border-yellow-100 bg-yellow-50">
               <p className="text-sm font-semibold text-yellow-800 mb-2">⭐ 我的最愛考古題</p>
@@ -397,6 +388,7 @@ export default function GetExamPaper() {
               })()}
             </div>
           </div>
+          </>
         )}
       </div>
 
@@ -421,6 +413,9 @@ export default function GetExamPaper() {
 
         {/* 考古題筆記下拉面板 — 固定在頁面頂部，與內容等寬置中，Tab 分頁 */}
         {showNotesPanel && (
+          <>
+          {/* 透明遷罩層：點擊面板外部才關閉 */}
+          <div className="fixed inset-0 z-40" onClick={() => setShowNotesPanel(false)} />
           <div data-panel="notes" className="fixed top-16 left-1/2 -translate-x-1/2 w-full max-w-2xl bg-white rounded-2xl border border-amber-200 shadow-xl z-50 overflow-hidden flex flex-col" style={{maxWidth:'672px', maxHeight:'82vh'}}>
             {/* 標題列 */}
             <div className="px-4 pt-3 pb-2 border-b border-amber-100 bg-amber-50 flex-shrink-0">
@@ -560,6 +555,7 @@ export default function GetExamPaper() {
               </Tabs>
             </div>
           </div>
+          </>
         )}
       </div>
     </div>
