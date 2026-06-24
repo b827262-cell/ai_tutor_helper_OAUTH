@@ -15328,11 +15328,12 @@ ${contentSummary}`;
       }),
 
     /** 從截圖問 AI 直接存入題庫（不需要 importToken，帶入書籍+章節來源） */
-    /** 綜合練習：取得所有選擇題題庫的題目 */
+    /** 綜合練習：取得指定書本的所有選擇題題庫的題目 */
     getAllChoiceQuestions: protectedProcedure
-      .query(async ({ ctx }) => {
+      .input(z.object({ bookId: z.number().optional() }).optional())
+      .query(async ({ ctx, input }) => {
         try {
-          const questions = await db.getAllChoiceQuestions(ctx.user.id);
+          const questions = await db.getAllChoiceQuestions(ctx.user.id, input?.bookId);
           return { success: true, data: questions };
         } catch (error) {
           console.error('[questionBanks.getAllChoiceQuestions] 錯誤:', error);

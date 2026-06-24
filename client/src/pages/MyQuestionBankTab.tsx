@@ -994,9 +994,9 @@ export function MyQuestionBankTab({ bookId }: { bookId?: number }) {
   const banks: QuestionBank[] = (data?.data as any[]) || [];
   const choiceBanks = banks.filter(b => b.questionType === 'choice');
 
-  // 綜合練習：取得所有選擇題題庫的題目
+  // 綜合練習：取得指定書本的所有選擇題題庫的題目（用 bookId 限制書本範圍）
   const { data: allQData, isLoading: allQLoading } = trpc.questionBanks.getAllChoiceQuestions.useQuery(
-    undefined,
+    bookId ? { bookId } : undefined,
     { enabled: showCombined }
   );
   const allChoiceQuestions: BankQuestion[] = (allQData?.data as any[]) || [];
