@@ -10,6 +10,8 @@ const ALLOWED_HOSTS = [
   "amazonaws.com",
   "s3.",
   "storage.",
+  "fd.get.com.tw",
+  "get.com.tw",
 ];
 
 function isAllowedHost(hostname: string): boolean {
@@ -58,8 +60,16 @@ router.get("/pdf-proxy", async (req, res) => {
       }
     }).join('/') + targetUrl.search;
 
-    // 從來源取得 PDF
-    const response = await fetch(encodedUrl);
+    // 從來源取得 PDF（加入 Referer 和 User-Agent 避免 403）
+    const fetchHeaders: Record<string, string> = {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+      "Accept": "application/pdf,*/*",
+    };
+    // 若是 get.com.tw 的 PDF，加上 Referer
+    if (targetUrl.hostname.includes("get.com.tw")) {
+      fetchHeaders["Referer"] = "https://www.get.com.tw/";
+    }
+    const response = await fetch(encodedUrl, { headers: fetchHeaders });
 
     if (!response.ok) {
       console.error(`[pdf-proxy] Fetch failed: ${response.status} ${response.statusText} for ${targetUrl.hostname}`);
