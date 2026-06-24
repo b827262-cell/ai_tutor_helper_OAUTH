@@ -13,7 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   ArrowLeft, Search, Trash2, Save, Loader2, BookOpen, PenLine, Tag,
   FolderOpen, Folder, ChevronRight, FileText, Plus, MessageSquare, X,
-  Pencil, Check,
+  Pencil, Check, CheckSquare, Square, FolderInput,
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
@@ -292,6 +292,22 @@ export default function ExamNotes() {
   const [noteInput, setNoteInput] = useState("");
   const [editingNote, setEditingNote] = useState(false);
 
+  // ── 多選模式 ──
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [showMoveInput, setShowMoveInput] = useState(false);
+  const [moveFolderName, setMoveFolderName] = useState("");
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+  const selectAll = () => setSelectedIds(new Set(((examNotes as any[]) ?? []).map((n: any) => n.id)));
+  const clearSelect = () => { setSelectedIds(new Set()); setSelectMode(false); setShowMoveInput(false); setMoveFolderName(""); };
+
   // ── 查詢標籤（資料夾）──
   const { data: examTags } = trpc.savedNotes.getExamTags.useQuery(undefined);
 
@@ -343,6 +359,25 @@ export default function ExamNotes() {
     },
     onError: () => toast.error("刪除失敗"),
   });
+
+  // ── 批次移動資料夾 ──
+  const batchMoveToFolderMutation = trpc.savedNotes.batchMoveToFolder.useMutation({
+    onSuccess: (data, variables) => {
+      utils.savedNotes.list.invalidate();
+      utils.savedNotes.getExamTags.invalidate();
+      utils.savedNotes.getFolders.invalidate();
+      clearSelect();
+      toast.success(`已將 ${data.count} 則筆記移入「${variables.folderName}」`);
+    },
+    onError: () => toast.error("移動失敗"),
+  });
+
+  const handleBatchMove = () => {
+    const name = moveFolderName.trim();
+    if (!name) { toast.error("請輸入資料夾名稱"); return; }
+    if (selectedIds.size === 0) { toast.error("請先勾選筆記"); return; }
+    batchMoveToFolderMutation.mutate({ ids: Array.from(selectedIds), folderName: name, createIfNotExists: true });
+  };
 
   // ── 儲存新筆記 ──
   const saveNoteMutation = trpc.savedNotes.save.useMutation({
@@ -515,11 +550,55 @@ export default function ExamNotes() {
           {/* ── 中間：筆記列表 ── */}
           <div className="w-64 flex-shrink-0 border-r border-amber-100 bg-amber-50/30 flex flex-col overflow-hidden">
             <div className="p-3 border-b border-amber-100 bg-white">
-              <p className="text-xs font-medium text-amber-700 flex items-center gap-1.5">
-                <FileText className="w-3.5 h-3.5" />
-                {globalSearch ? `搜尋「${globalSearch}」` : selectedTag ? selectedTag : "全部筆記"}
-                <span className="ml-auto text-muted-foreground font-normal">{notes.length} 則</span>
-              </p>
+              {!selectMode ? (
+                <p className="text-xs font-medium text-amber-700 flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5" />
+                  {globalSearch ? `搜尋「${globalSearch}」` : selectedTag ? selectedTag : "全部筆記"}
+                  <span className="ml-auto text-muted-foreground font-normal">{notes.length} 則</span>
+                  <button onClick={() => setSelectMode(true)} className="p-1 rounded hover:bg-amber-100 text-amber-600" title="多選模式">
+                    <CheckSquare className="w-3.5 h-3.5" />
+                  </button>
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-1.5">
+                    <CheckSquare className="w-3.5 h-3.5 text-amber-600" />
+                    <span className="text-xs font-medium text-amber-700 flex-1">已勾選 {selectedIds.size} 則</span>
+                    <button onClick={selectAll} className="text-[10px] text-amber-600 hover:underline">全選</button>
+                    <button onClick={clearSelect} className="p-0.5 rounded hover:bg-amber-100 text-muted-foreground">
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  {!showMoveInput ? (
+                    <button
+                      onClick={() => setShowMoveInput(true)}
+                      disabled={selectedIds.size === 0}
+                      className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded text-xs bg-amber-500 text-white hover:bg-amber-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                    >
+                      <FolderInput className="w-3.5 h-3.5" />
+                      移入資料夾
+                    </button>
+                  ) : (
+                    <div className="flex gap-1">
+                      <Input
+                        value={moveFolderName}
+                        onChange={e => setMoveFolderName(e.target.value)}
+                        onKeyDown={e => { if (e.key === 'Enter') handleBatchMove(); if (e.key === 'Escape') { setShowMoveInput(false); setMoveFolderName(''); } }}
+                        placeholder="資料夾名稱..."
+                        className="flex-1 h-7 text-xs border-amber-300"
+                        autoFocus
+                      />
+                      <button
+                        onClick={handleBatchMove}
+                        disabled={batchMoveToFolderMutation.isPending || !moveFolderName.trim()}
+                        className="px-2 rounded bg-amber-500 text-white hover:bg-amber-600 disabled:opacity-40 transition-colors"
+                      >
+                        {batchMoveToFolderMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
             <div className="flex-1 overflow-y-auto">
               {notesLoading ? (
@@ -536,19 +615,27 @@ export default function ExamNotes() {
               ) : (
                 <div className="py-1">
                   {notes.map((note: any) => (
-                    <button
+                    <div
                       key={note.id}
-                      onClick={() => setSelectedNoteId(note.id)}
-                      className={`w-full text-left px-3 py-2.5 border-b border-amber-100/50 transition-colors ${
-                        selectedNoteId === note.id
-                          ? "bg-amber-100 border-l-2 border-l-amber-500"
-                          : "hover:bg-amber-50"
+                      onClick={() => { if (selectMode) toggleSelect(note.id); else setSelectedNoteId(note.id); }}
+                      className={`w-full text-left px-3 py-2.5 border-b border-amber-100/50 transition-colors cursor-pointer ${
+                        selectMode
+                          ? selectedIds.has(note.id) ? "bg-amber-100 border-l-2 border-l-amber-500" : "hover:bg-amber-50"
+                          : selectedNoteId === note.id ? "bg-amber-100 border-l-2 border-l-amber-500" : "hover:bg-amber-50"
                       }`}
                     >
                       <div className="flex items-start gap-1.5">
-                        <ChevronRight className={`w-3.5 h-3.5 mt-0.5 flex-shrink-0 transition-colors ${
-                          selectedNoteId === note.id ? "text-amber-500" : "text-muted-foreground/40"
-                        }`} />
+                        {selectMode ? (
+                          <div className="mt-0.5 flex-shrink-0">
+                            {selectedIds.has(note.id)
+                              ? <CheckSquare className="w-3.5 h-3.5 text-amber-500" />
+                              : <Square className="w-3.5 h-3.5 text-muted-foreground/40" />}
+                          </div>
+                        ) : (
+                          <ChevronRight className={`w-3.5 h-3.5 mt-0.5 flex-shrink-0 transition-colors ${
+                            selectedNoteId === note.id ? "text-amber-500" : "text-muted-foreground/40"
+                          }`} />
+                        )}
                         <div className="flex-1 min-w-0">
                           <p className="text-xs font-medium text-foreground truncate">{note.title}</p>
                           <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
@@ -563,7 +650,7 @@ export default function ExamNotes() {
                           </div>
                         </div>
                       </div>
-                    </button>
+                    </div>
                   ))}
                 </div>
               )}
@@ -783,3 +870,4 @@ export default function ExamNotes() {
     </div>
   );
 }
+
