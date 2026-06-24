@@ -1223,7 +1223,7 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
           </>
         )}
         {/* 📄 拆頁優化 */}
-        {false && book.pdfUrl ? (
+        {book.pdfUrl ? (
           <Button variant="outline" size="sm" className="text-blue-600 border-blue-200 hover:bg-blue-50"
             onClick={() => splitBookPagesMutation.mutate({ bookId })} disabled={splitBookPagesMutation.isPending || !!splitJobId} title="將書本 PDF 拆成單頁儲存，提升學生開啟速度">
             {splitJobId ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />拆頁中 {splitProgress?.currentPage ?? 0}/{splitProgress?.totalPages ?? 0}</> : <><FileText className="w-4 h-4 mr-1" />📄 拆頁優化{bookPagesSummary?.splitPageCount ? `（已完成 ${bookPagesSummary.splitPageCount} 頁）` : ''}</>}
