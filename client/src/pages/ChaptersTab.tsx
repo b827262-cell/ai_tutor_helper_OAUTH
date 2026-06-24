@@ -205,7 +205,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [isOcrLoading, setIsOcrLoading] = useState(false); // OCR 辨識中
   const [isOcrScreenshot, setIsOcrScreenshot] = useState(false); // 截圖模式（圖片已複製到剪貼簿）
   const [ocrScreenshotDataUrl, setOcrScreenshotDataUrl] = useState<string>(''); // 截圖 dataUrl
-  const [isQuizPromptMode, setIsQuizPromptMode] = useState<false | 'choice' | 'essay' | 'draw' | 'mindmap'>(false); // false=解析模式, 'choice'=選擇題測驗, 'essay'=申論題文字辨識, 'draw'=畫圖模式
+  const [isQuizPromptMode, setIsQuizPromptMode] = useState<false | 'choice' | 'essay' | 'draw' | 'mindmap' | 'generate'>(false); // false=解析模式, 'choice'=選擇題測驗, 'essay'=申論題文字辨識, 'draw'=畫圖模式, 'generate'=出選擇題
   const [analyzePromptDetail, setAnalyzePromptDetail] = useState<'brief' | 'detail' | 'plain' | 'keypoints' | 'manga' | 'cute' | 'illustration' | 'realistic' | 'sketch' | 'mindmap_manga' | 'mindmap_cute' | 'mindmap_illustration' | 'mindmap_realistic' | 'mindmap_sketch'>('detail'); // 解析模式：精簡 or 詳細；畫圖模式：風格選擇
   const [showEssayPromptPanel, setShowEssayPromptPanel] = useState(false); // 申論題：顯示 Prompt 複製面板
   const [importToken, setImportToken] = useState<string | null>(null); // 一次性匯入驗證碼
@@ -4469,6 +4469,20 @@ ${base}`;
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
                       ☑️ 選擇題（自創題庫）
                     </button>
+                    <button
+                      className={`flex-1 flex items-center justify-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium transition-colors border ${
+                        isQuizPromptMode === 'generate'
+                          ? 'bg-amber-500 text-white border-amber-500'
+                          : 'bg-card text-muted-foreground border-border hover:border-amber-400 hover:text-amber-600'
+                      }`}
+                      onClick={() => {
+                        setIsQuizPromptMode('generate');
+                        toast.success('📝 出題模式！複製 Prompt 1 + 圖片貼到 AI，作答後複製 Prompt 2 轉 JSON', { duration: 3500 });
+                      }}
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                      📝 出題
+                    </button>
                     {/* 申論題按鈕暫時移除 */}
                     <button
                       className={`flex-1 flex items-center justify-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium transition-colors border ${
@@ -4545,8 +4559,89 @@ ${base}`;
                       ? 'bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
                       : isQuizPromptMode === 'mindmap'
                       ? 'bg-teal-50 dark:bg-teal-950/30 border-teal-200 dark:border-teal-800 text-teal-700 dark:text-teal-300'
+                      : isQuizPromptMode === 'generate'
+                      ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300'
                       : 'bg-violet-50 dark:bg-violet-950/30 border-violet-200 dark:border-violet-800 text-violet-700 dark:text-violet-300';
-                    const modeLabel = isQuizPromptMode === 'choice' ? '選擇題 Prompt' : isQuizPromptMode === 'essay' ? '申論題 Prompt' : isQuizPromptMode === 'draw' ? '畫圖 Prompt' : isQuizPromptMode === 'mindmap' ? '心智圖 Prompt' : '解析 Prompt';
+                    const modeLabel = isQuizPromptMode === 'choice' ? '選擇題 Prompt' : isQuizPromptMode === 'essay' ? '申論題 Prompt' : isQuizPromptMode === 'draw' ? '畫圖 Prompt' : isQuizPromptMode === 'mindmap' ? '心智圖 Prompt' : isQuizPromptMode === 'generate' ? '出題 Prompt' : '解析 Prompt';
+                    // generate 模式：特殊的兩段 Prompt UI
+                    if (isQuizPromptMode === 'generate') {
+                      const generatePrompt1 = '請辨識圖片中的文字內容，根據此內容出一道選擇題，附四個選項（A/B/C/D）、正確答案及詳細解析。所有文字使用繁體中文。';
+                      const generatePrompt2 = '請將上面的題目轉成以下 JSON 格式，只輸出 JSON 不要其他說明：\n[{"q":"題目","opts":["選項A","選項B","選項C","選項D"],"ans":"A","explain":"解析"}]';
+                      return (
+                        <div className="w-full rounded-lg border px-3 py-2 text-xs bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 space-y-2">
+                          <div className="font-semibold flex items-center gap-1.5">
+                            <span>📝 出題 Prompt</span>
+                            <span className="text-[10px] font-normal text-amber-500 dark:text-amber-400">（兩步驟流程）</span>
+                          </div>
+                          {/* 步驟說明 */}
+                          <div className="text-[10px] leading-relaxed bg-amber-100/60 dark:bg-amber-900/20 rounded p-2 space-y-0.5">
+                            <div>📌 <span className="font-medium">步驟 1：</span>複製 Prompt 1 + 複製圖片 → 貼到外部 AI（如 ChatGPT）→ AI 出題作答看解析</div>
+                            <div>📌 <span className="font-medium">步驟 2（選用）：</span>覺得是好題 → 複製 Prompt 2 → 貼到<span className="font-medium">同一 AI 對話</span> → 複製 JSON → 貼回題庫</div>
+                          </div>
+                          {/* Prompt 1 */}
+                          <div>
+                            <div className="flex items-center justify-between mb-1">
+                              <span className="font-medium text-[11px]">Prompt 1「出題」</span>
+                              <div className="flex gap-1">
+                                <button
+                                  className="flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-blue-500 hover:bg-blue-600 text-white font-medium transition-colors"
+                                  onClick={async () => {
+                                    if (!ocrScreenshotDataUrl) return;
+                                    try {
+                                      const res = await fetch(ocrScreenshotDataUrl);
+                                      const blob = await res.blob();
+                                      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                                      toast.success('截圖已複製！直接貼到 AI 對話框即可 📋', { duration: 2500 });
+                                    } catch {
+                                      toast.error('複製失敗，請改用下方 AI 按鈕開新視窗');
+                                    }
+                                  }}
+                                >
+                                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                                  複製圖片
+                                </button>
+                                <button
+                                  className="flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-white/70 dark:bg-black/20 border border-current/20 hover:bg-white dark:hover:bg-black/30 font-medium transition-colors"
+                                  onClick={async () => {
+                                    try {
+                                      await navigator.clipboard.writeText(generatePrompt1);
+                                      toast.success('Prompt 1 已複製！貼到 AI 輸入框後，再貼上圖片送出 ✅', { duration: 2500 });
+                                    } catch {
+                                      toast.error('複製失敗，請手動複製');
+                                    }
+                                  }}
+                                >
+                                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" /></svg>
+                                  複製 Prompt 1
+                                </button>
+                              </div>
+                            </div>
+                            <div className="font-mono text-[10px] leading-relaxed bg-white/50 dark:bg-black/20 rounded p-2 max-h-16 overflow-y-auto whitespace-pre-wrap break-all select-all">{generatePrompt1}</div>
+                          </div>
+                          {/* Prompt 2 */}
+                          <div>
+                            <div className="flex items-center justify-between mb-1">
+                              <span className="font-medium text-[11px]">Prompt 2「轉 JSON」</span>
+                              <button
+                                className="flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-white/70 dark:bg-black/20 border border-current/20 hover:bg-white dark:hover:bg-black/30 font-medium transition-colors"
+                                onClick={async () => {
+                                  try {
+                                    await navigator.clipboard.writeText(generatePrompt2);
+                                    toast.success('Prompt 2 已複製！貼到同一 AI 對話取得 JSON ✅', { duration: 2500 });
+                                  } catch {
+                                    toast.error('複製失敗，請手動複製');
+                                  }
+                                }}
+                              >
+                                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" /></svg>
+                                複製 Prompt 2
+                              </button>
+                            </div>
+                            <div className="font-mono text-[10px] leading-relaxed bg-white/50 dark:bg-black/20 rounded p-2 max-h-16 overflow-y-auto whitespace-pre-wrap break-all select-all">{generatePrompt2}</div>
+                          </div>
+                        </div>
+                      );
+                    }
                     return (
                       <div className={`w-full rounded-lg border px-3 py-2 text-xs ${modeColor}`}>
                         <div className="flex items-center justify-between mb-1.5">
