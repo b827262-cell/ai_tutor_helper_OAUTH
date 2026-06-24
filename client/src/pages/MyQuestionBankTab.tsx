@@ -1045,10 +1045,9 @@ export function MyQuestionBankTab({ bookId }: { bookId?: number }) {
           <div className="bg-muted/50 rounded-xl p-5 text-left max-w-md mx-auto">
             <p className="text-sm font-semibold text-foreground mb-3">📖 建庫步驟：</p>
             <ol className="text-sm text-muted-foreground space-y-2">
-              <li>1. 點「新增題庫」→ 選題型（選擇/申論）→ 輸入大標題</li>
-              <li>2. 在「智能書本」截圖，點「📝 測驗模式」→ 用外部 AI 轉 JSON</li>
-              <li>3. 回到題庫點「加入題目」→ 貼入 JSON 累積題目</li>
-              <li>4. 點「開始練習」互動測驗！</li>
+              <li>1. 在「智能書本」截圖，點「📝 測驗模式」→ 用外部 AI 轉 JSON</li>
+              <li>2. 點「加入題目」→ 貼入 JSON 累積題目</li>
+              <li>3. 點「開始練習」互動測驗！</li>
             </ol>
           </div>
         </div>
