@@ -4581,7 +4581,7 @@ ${base}`;
                     const modeLabel = isQuizPromptMode === 'choice' ? '選擇題 Prompt' : isQuizPromptMode === 'essay' ? '申論題 Prompt' : isQuizPromptMode === 'draw' ? '畫圖 Prompt' : isQuizPromptMode === 'mindmap' ? '心智圖 Prompt' : isQuizPromptMode === 'generate' ? '出題 Prompt' : '解析 Prompt';
                     // generate 模式：特殊的兩段 Prompt UI
                     if (isQuizPromptMode === 'generate') {
-                      const generatePrompt1 = '請辨識圖片中的文字內容，根據此內容出一道選擇題。只呈現「題目」和「四個選項（A/B/C/D）」，不要附上答案和解析（讓學生先作答）。所有文字使用繁體中文。';
+                      const generatePrompt1 = '請辨識圖片中的文字內容，根據此內容出一道選擇題。只呈現「題目」和「四個選項（A/B/C/D）」，不要附上答案和解析（讓學生先作答）。注意：題目文字中不要加入「根據圖片內容」、「根據上文」、「根據以上」等說明語句，直接寫題目本身即可。所有文字使用繁體中文。';
                       const generatePrompt2 = '請公布上面那道題的正確答案，並給出詳細解析。接著請將該題轉成以下 JSON 格式，只輸出 JSON 不要其他說明：\n[{"q":"題目","opts":["選項A","選項B","選項C","選項D"],"ans":"A","explain":"解析"}]';
                       return (
                         <div className="w-full rounded-lg border px-3 py-2 text-xs bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 space-y-2">
