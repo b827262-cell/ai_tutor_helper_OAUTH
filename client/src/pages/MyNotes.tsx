@@ -385,7 +385,7 @@ export default function MyNotes() {
   })();
 
   // Tab 切換
-  const [activeTab, setActiveTab] = useState<'notes' | 'drawing' | 'ai_notes'>('notes');
+  const [activeTab, setActiveTab] = useState<'notes' | 'drawing' | 'ai_notes' | 'exam_notes'>('notes');
 
   // 畫板筆記查詢
   const { data: drawingNotes = [], isLoading: drawingLoading } = trpc.pdfImageNotes.listAll.useQuery(
@@ -465,6 +465,17 @@ export default function MyNotes() {
   const { data: aiNotes = [], isLoading: aiNotesLoading } = trpc.savedNotes.list.useQuery(
     { folderName: 'AI 筆記', pageSize: 200 },
     { enabled: !!user && activeTab === 'ai_notes' }
+  );
+
+  // 高點考古題筆記
+  const { data: examNotes = [], isLoading: examNotesLoading } = trpc.savedNotes.list.useQuery(
+    { folderName: '高點考古題', pageSize: 200 },
+    { enabled: !!user && activeTab === 'exam_notes' }
+  );
+  const [selectedExamNoteId, setSelectedExamNoteId] = useState<number | null>(null);
+  const { data: selectedExamNote } = trpc.savedNotes.get.useQuery(
+    { id: selectedExamNoteId! },
+    { enabled: !!selectedExamNoteId }
   );
   // 選中的群組 ID
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
@@ -880,6 +891,18 @@ export default function MyNotes() {
           <Layers className="w-4 h-4" />
           AI 筆記
           <Badge variant="secondary" className="text-xs px-1.5 py-0">{aiNotes.length}</Badge>
+        </button>
+        <button
+          onClick={() => setActiveTab('exam_notes')}
+          className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === 'exam_notes'
+              ? 'border-amber-500 text-amber-600'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <FileText className="w-4 h-4" />
+          高點考古題
+          <Badge variant="secondary" className="text-xs px-1.5 py-0">{examNotes.length}</Badge>
         </button>
       </div>
 
@@ -1740,6 +1763,74 @@ export default function MyNotes() {
                     </div>
                   </div>
                 )}
+              </div>
+            ) : (
+              <div className="flex-1 flex items-center justify-center">
+                <div className="text-sm text-muted-foreground">載入中...</div>
+              </div>
+            )}
+          </div>
+        </React.Fragment>
+        )}
+
+        {/* ── 高點考古題 Tab 內容 ── */}
+        {activeTab === 'exam_notes' && (
+        <React.Fragment>
+          {/* 左側筆記列表 */}
+          <div className="w-full md:w-72 border-r border-border flex flex-col bg-card overflow-y-auto">
+            {examNotesLoading ? (
+              <div className="text-center text-muted-foreground text-sm py-12">載入中...</div>
+            ) : examNotes.length === 0 ? (
+              <div className="text-center py-16 px-4">
+                <FileText className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
+                <p className="text-muted-foreground text-sm">還沒有高點考古題筆記</p>
+                <p className="text-muted-foreground/60 text-xs mt-1">在高點考古題頁面使用「貼回 AI 筆記」功能即可儲存</p>
+              </div>
+            ) : (
+              <div className="flex-1 overflow-y-auto">
+                {examNotes.map(note => (
+                  <button
+                    key={note.id}
+                    className={`w-full flex items-center gap-2 px-3 py-3 text-left hover:bg-muted/50 transition-colors border-b border-border/30 last:border-0 ${
+                      selectedExamNoteId === note.id ? 'bg-amber-50 dark:bg-amber-950/20' : ''
+                    }`}
+                    onClick={() => setSelectedExamNoteId(note.id)}
+                  >
+                    <span className="text-amber-500 text-base flex-shrink-0">📄</span>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-medium truncate">{note.title}</p>
+                      <p className="text-xs text-muted-foreground">{new Date(note.createdAt).toLocaleDateString('zh-TW')}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 右側內容區 */}
+          <div className="flex-1 flex flex-col overflow-hidden">
+            {!selectedExamNoteId ? (
+              <div className="flex-1 flex items-center justify-center">
+                <div className="text-center">
+                  <FileText className="w-16 h-16 text-muted-foreground/20 mx-auto mb-4" />
+                  <p className="text-muted-foreground text-sm">點擊左側筆記查看內容</p>
+                </div>
+              </div>
+            ) : selectedExamNote ? (
+              <div className="flex-1 overflow-y-auto p-4">
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <span className="text-amber-500">📄</span>
+                    <h2 className="text-base font-semibold">{selectedExamNote.title}</h2>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{new Date(selectedExamNote.createdAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}</p>
+                  {selectedExamNote.pdfPage && (
+                    <span className="inline-block text-xs px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full">第 {selectedExamNote.pdfPage} 頁</span>
+                  )}
+                  <div className="border-t border-border pt-3">
+                    <MarkdownRenderer>{selectedExamNote.content}</MarkdownRenderer>
+                  </div>
+                </div>
               </div>
             ) : (
               <div className="flex-1 flex items-center justify-center">

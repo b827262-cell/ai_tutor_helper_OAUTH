@@ -4105,7 +4105,7 @@ export const savedNotesRouter = router({
   // 收藏一則 AI 回覆
   save: protectedProcedure
     .input(z.object({
-      bookId: z.number(),
+      bookId: z.number().optional(),
       chapterId: z.number().nullable().optional(),
       title: z.string().max(255).optional(),
       question: z.string().optional(),
@@ -4150,7 +4150,7 @@ export const savedNotesRouter = router({
       }
       const [insertResult] = await db.insert(smartBookSavedMessages).values({
         userId: ctx.user.id,
-        bookId: input.bookId,
+        bookId: input.bookId ?? null,
         chapterId: input.chapterId ?? null,
         title: autoTitle,
         question: input.question ?? null,

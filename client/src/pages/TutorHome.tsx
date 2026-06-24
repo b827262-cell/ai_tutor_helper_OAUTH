@@ -128,7 +128,7 @@ function SubjectList({
               onClick={() => navigate('/exam-paper')}
             >
               <FileText className="w-4 h-4" />
-              考古題
+              高點考古題
             </Button>
           </div>
         </div>
