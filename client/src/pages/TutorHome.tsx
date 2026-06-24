@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
   Search, GraduationCap, ChevronLeft,
-  Loader2, Layers, Info, X,
+  Loader2, Layers, Info, X, FileText,
 } from "lucide-react";
 
 // iBrain 書本圖示（使用用戶提供的圖案）
@@ -120,6 +120,16 @@ function SubjectList({
                 🤖 iBrain 助教群
               </Button>
             )}
+            {/* 考古題入口按鈕 */}
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5 shrink-0 border-amber-300 text-amber-700 hover:bg-amber-50"
+              onClick={() => navigate('/exam-paper')}
+            >
+              <FileText className="w-4 h-4" />
+              考古題
+            </Button>
           </div>
         </div>
       </div>
