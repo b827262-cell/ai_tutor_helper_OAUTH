@@ -41,7 +41,7 @@ const ANALYZE_PROMPTS = {
   detail: '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）',
   plain: '請辨識圖片中的文字內容，用白話文重新解釋每個概念，讓初學者也能理解，並舉一個生活中的實際例子說明。若圖片中有英文文字，請以中英對照方式呈現（英文原文 + 繁體中文翻譯）。所有文字必須使用繁體中文。',
   keypoints: '請辨識圖片中的文字內容，分析這段內容在考試中最可能出現的考點，列出：1.高頻考點 2.常見題型 3.答題關鍵字 4.易混淆概念提醒。若圖片中有英文文字，請以中英對照方式呈現（英文原文 + 繁體中文翻譯）。所有文字必須使用繁體中文。',
-  comic: `請先辨識圖片中的文字內容，提取核心概念（概念名稱、條文號碼或重點編號、邏輯關係）。
+  comic_japanese: `請先辨識圖片中的文字內容，提取核心概念（概念名稱、條文號碼或重點編號、邏輯關係）。
 
 接著，請生成一張日式教育連環漫畫的詳細圖像生成 Prompt（繁體中文），供使用者貼到 DALL-E 3 或 ChatGPT 圖像生成功能使用。
 
@@ -52,6 +52,20 @@ Prompt 規格如下：
 - 每格內容：置中大卡通圖示（抽象人物，禁止暴力或敏感畫面）＋粗體概念名稱（繁體中文）＋條文或重點編號＋一句話說明（12字以內）＋對話氣泡
 - 背景色：第1格淡藍(#E8F4FD)、第2格淡綠(#E8F8F0)、第3格淡橙(#FEF3E8)，超過3格依序重複
 - 風格：清晰漫畫線條、日式少年漫畫風、色彩明亮活潑、繁體中文標注
+- 若圖片有英文，以中英對照呈現
+
+請直接輸出可貼入 DALL-E 3 的完整 Prompt 文字，不需要其他說明。`,
+  comic_ancient: `請先辨識圖片中的文字內容，提取核心概念（概念名稱、條文號碼或重點編號、邏輯關係）。
+
+接著，請生成一張「以古喻今」風格教育連環漫畫的詳細圖像生成 Prompt（繁體中文），供使用者貼到 DALL-E 3 或 ChatGPT 圖像生成功能使用。
+
+Prompt 規格如下：
+- 輸出格式：16:9 橫式，1920×1080，禁止直式或正方形
+- 版面：3格連環漫畫（若核心概念超過3個則改為上下兩排共6格），每格有古巻風格外框
+- 故事情節：用古代故事或歷史典故來比喻現代法律概念，古今對照呈現，角色为古代人物（如皇帝、官員、平民），每格有對話氣泡同時標注古代術語與現代法律用語
+- 每格內容：古代場景插畫（宮廷、市井、山林等古代背景）＋古今對照標題（繁體中文）＋條文或重點編號＋一句古今對照說明＋對話氣泡
+- 背景色：第1格淡黃(#FDF6E3)、第2格淡棕(#F5ECD7)、第3格淡紅(#FDE8E8)，超過3格依序重複
+- 風格：水墨畫風漫畫線條、古典水墨畫風、水墨淡彩、繁體中文標注、古巻裝飾元素
 - 若圖片有英文，以中英對照呈現
 
 請直接輸出可貼入 DALL-E 3 的完整 Prompt 文字，不需要其他說明。`,
@@ -93,7 +107,8 @@ export default function GetExamPaper() {
   const [ocrBoxSize, setOcrBoxSize] = useState({ width: 0, height: 0 });
   const [screenshotDataUrl, setScreenshotDataUrl] = useState<string | null>(null);
   const [showAiDialog, setShowAiDialog] = useState(false);
-  const [promptMode, setPromptMode] = useState<'brief' | 'detail' | 'plain' | 'keypoints' | 'comic'>('detail');
+  const [promptMode, setPromptMode] = useState<'brief' | 'detail' | 'plain' | 'keypoints' | 'comic_japanese' | 'comic_ancient'>('detail');
+  const [comicStyle, setComicStyle] = useState<'comic_japanese' | 'comic_ancient'>('comic_japanese');
 
   // ── Refs ──
   const pdfAreaRef = useRef<HTMLDivElement>(null);
@@ -676,7 +691,7 @@ export default function GetExamPaper() {
                         { key: 'detail' as const, label: '詳細' },
                         { key: 'plain' as const, label: '🔁 白話文' },
                         { key: 'keypoints' as const, label: '🎯 考點' },
-                        { key: 'comic' as const, label: '🎨 漫畫' },
+                        { key: comicStyle, label: '🎨 漫畫' },
                       ]).map(opt => (
                         <button
                           key={opt.key}
@@ -689,7 +704,26 @@ export default function GetExamPaper() {
                     </div>
                   </div>
 
-                  <div className="bg-muted rounded-lg p-2.5 text-[10px] leading-relaxed font-mono whitespace-pre-wrap break-all select-all overflow-y-auto" style={{maxHeight: promptMode === 'comic' ? '120px' : '60px'}}>
+                  {/* 漫畫風格下拉選單 */}
+                  {(promptMode === 'comic_japanese' || promptMode === 'comic_ancient') && (
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] text-muted-foreground whitespace-nowrap">🎨 風格：</span>
+                      <select
+                        value={comicStyle}
+                        onChange={(e) => {
+                          const v = e.target.value as 'comic_japanese' | 'comic_ancient';
+                          setComicStyle(v);
+                          setPromptMode(v);
+                        }}
+                        className="flex-1 text-[10px] px-2 py-1 rounded border border-border bg-muted text-foreground cursor-pointer"
+                      >
+                        <option value="comic_japanese">🗾 日式漫畫</option>
+                        <option value="comic_ancient">📜 以古喻今</option>
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="bg-muted rounded-lg p-2.5 text-[10px] leading-relaxed font-mono whitespace-pre-wrap break-all select-all overflow-y-auto" style={{maxHeight: (promptMode === 'comic_japanese' || promptMode === 'comic_ancient') ? '120px' : '60px'}}>
                     {promptText}
                   </div>
                   <div className="flex gap-2">
