@@ -263,9 +263,9 @@ export default function GetExamPaper() {
           )}
         </button>
 
-        {/* 我的最愛下拉面板 */}
+        {/* 我的最愛下拉面板 — 固定在頁面頂部置中 */}
         {showFavPanel && (
-          <div className="absolute right-0 top-full mt-2 w-80 bg-white rounded-2xl border border-yellow-200 shadow-xl z-50 overflow-hidden">
+          <div className="fixed top-16 left-1/2 -translate-x-1/2 w-full bg-white rounded-2xl border border-yellow-200 shadow-xl z-50 overflow-hidden" style={{maxWidth:'672px'}}>
             <div className="px-4 py-3 border-b border-yellow-100 bg-yellow-50">
               <p className="text-sm font-semibold text-yellow-800 mb-2">⭐ 我的最愛考古題</p>
               <div className="relative">
@@ -345,7 +345,7 @@ export default function GetExamPaper() {
       </div>
 
       {/* 考古題筆記按鈕 */}
-      <div ref={notesPanelRef} className="relative">
+      <div ref={notesPanelRef} className="relative static">
         <button
           onClick={() => { setShowNotesPanel(v => !v); setShowFavPanel(false); }}
           className={`flex items-center gap-1.5 text-xs px-3 py-2 rounded-xl border font-medium transition-colors shadow-sm ${
@@ -363,9 +363,9 @@ export default function GetExamPaper() {
           )}
         </button>
 
-        {/* 考古題筆記下拉面板 */}
+        {/* 考古題筆記下拉面板 — 固定在頁面頂部，與內容等寬置中 */}
         {showNotesPanel && (
-          <div className="absolute right-0 top-full mt-2 w-96 bg-white rounded-2xl border border-amber-200 shadow-xl z-50 overflow-hidden">
+          <div className="fixed top-16 left-1/2 -translate-x-1/2 w-full max-w-2xl bg-white rounded-2xl border border-amber-200 shadow-xl z-50 overflow-hidden mx-4" style={{maxWidth:'672px'}}>
             <div className="px-4 py-3 border-b border-amber-100 bg-amber-50">
               <p className="text-sm font-semibold text-amber-800">📝 考古題筆記</p>
               <p className="text-xs text-muted-foreground mt-0.5">從 PDF 截圖問 AI 後貼回儲存的筆記</p>
