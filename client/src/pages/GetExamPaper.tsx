@@ -370,7 +370,7 @@ export default function GetExamPaper() {
               <p className="text-sm font-semibold text-amber-800">📝 考古題筆記</p>
               <p className="text-xs text-muted-foreground mt-0.5">從 PDF 截圖問 AI 後貼回儲存的筆記</p>
             </div>
-            <div className="max-h-80 overflow-y-auto">
+<div className="max-h-[70vh] overflow-y-auto">
               {notesLoading ? (
                 <div className="py-8 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-amber-400" /></div>
               ) : !examNotes || (examNotes as any[]).length === 0 ? (
@@ -395,7 +395,7 @@ export default function GetExamPaper() {
                           className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-red-50 text-red-400 transition-opacity flex-shrink-0"
                         ><Trash2 className="w-3 h-3" /></button>
                       </div>
-                      <p className="text-xs text-muted-foreground mt-1.5 line-clamp-3 whitespace-pre-wrap">{note.content}</p>
+                      <p className="text-xs text-muted-foreground mt-1.5 whitespace-pre-wrap">{note.content}</p>
                     </div>
                   ))}
                 </div>

@@ -2772,7 +2772,7 @@ export type InsertSmartBookChapterQuiz = typeof smartBookChapterQuizzes.$inferIn
 // 收藏訊息表（學生收藏 AI 回覆並加筆記）
 export const smartBookSavedMessages = mysqlTable("smart_book_saved_messages", {
   id: int("id").autoincrement().primaryKey(),
-  bookId: int("book_id").notNull(),
+  bookId: int("book_id"),                   // 可為 null（考古題筆記不屬於任何書本）
   chapterId: int("chapter_id"),              // 可為 null（不屬於特定章節）
   userId: int("user_id").notNull(),
   title: varchar("title", { length: 255 }),  // 筆記標題（可自訂，預設取問題前 30 字）
