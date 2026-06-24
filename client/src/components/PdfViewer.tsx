@@ -694,24 +694,54 @@ export default function PdfViewer({
   // 單頁 URL 狀態
   const [singlePageUrl, setSinglePageUrl] = useState<string | null>(null);
   const [singlePageLoading, setSinglePageLoading] = useState(false);
+  // 預載快取：pageNumber -> proxyUrl
+  const pageUrlCacheRef = useRef<Map<number, string>>(new Map());
+
+  // 取得單頁 URL 的輔助函式（帶快取）
+  const fetchPageUrl = useCallback(async (pNum: number): Promise<string | null> => {
+    if (!bookId) return null;
+    const cached = pageUrlCacheRef.current.get(pNum);
+    if (cached) return cached;
+    try {
+      const r = await fetch(`/api/trpc/smartBookAdmin.getBookPageUrl?input=${encodeURIComponent(JSON.stringify({ json: { bookId, pageNumber: pNum } }))}`)
+      const data = await r.json();
+      const pageUrl = data?.result?.data?.json?.url;
+      if (pageUrl) {
+        const proxyPageUrl = `/api/pdf-proxy?url=${encodeURIComponent(pageUrl)}`;
+        pageUrlCacheRef.current.set(pNum, proxyPageUrl);
+        return proxyPageUrl;
+      }
+    } catch {}
+    return null;
+  }, [bookId]);
+
   // 在 splitPageMode 下，當頁碼變化時載入對應單頁 PDF
   useEffect(() => {
     if (!splitPageMode || !bookId) return;
     setSinglePageLoading(true);
     setSinglePageUrl(null);
-    fetch(`/api/trpc/smartBookAdmin.getBookPageUrl?input=${encodeURIComponent(JSON.stringify({ json: { bookId, pageNumber: pageNumber } }))}`)
-      .then(r => r.json())
-      .then(data => {
-        const pageUrl = data?.result?.data?.json?.url;
-        if (pageUrl) {
-          setSinglePageUrl(`/api/pdf-proxy?url=${encodeURIComponent(pageUrl)}`);
-        } else {
-          setSinglePageUrl(null);
-        }
-      })
+    fetchPageUrl(pageNumber)
+      .then(url => setSinglePageUrl(url))
       .catch(() => setSinglePageUrl(null))
       .finally(() => setSinglePageLoading(false));
-  }, [splitPageMode, bookId, pageNumber]);
+
+    // 背景預載前後各 2 頁
+    const preloadPages = [pageNumber - 2, pageNumber - 1, pageNumber + 1, pageNumber + 2].filter(
+      p => p >= 1 && (!numPages || p <= numPages)
+    );
+    preloadPages.forEach(p => {
+      // 只預載尚未快取的頁面
+      if (!pageUrlCacheRef.current.has(p)) {
+        fetchPageUrl(p).then(url => {
+          if (url) {
+            // 預先建立 Image 物件讓瀏覽器快取圖片資源
+            const img = new window.Image();
+            img.src = url;
+          }
+        });
+      }
+    });
+  }, [splitPageMode, bookId, pageNumber, numPages, fetchPageUrl]);
 
   const onDocumentLoadSuccess = useCallback(
     ({ numPages }: { numPages: number }) => {
