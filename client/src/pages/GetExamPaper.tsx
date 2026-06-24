@@ -14,7 +14,18 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
-import { EXTERNAL_AIS, getFavoriteAIs } from "@/lib/externalAIs";
+import { EXTERNAL_AIS } from "@/lib/externalAIs";
+
+// ─── 考古題我的最愛 (localStorage) ───────────────────────
+const EXAM_FAVORITES_KEY = 'ibrain_exam_favorites';
+type ExamFavorite = { id: string; label: string; url: string; addedAt: number };
+function getExamFavorites(): ExamFavorite[] {
+  try { const s = localStorage.getItem(EXAM_FAVORITES_KEY); if (s) return JSON.parse(s); } catch {}
+  return [];
+}
+function saveExamFavorites(favs: ExamFavorite[]): void {
+  localStorage.setItem(EXAM_FAVORITES_KEY, JSON.stringify(favs));
+}
 
 const PdfViewer = lazy(() => import("@/components/PdfViewer"));
 const OcrSelectionBox = lazy(() => import("@/components/OcrSelectionBox"));
@@ -38,6 +49,9 @@ export default function GetExamPaper() {
   // ── 入口頁狀態 ──
   const [pdfUrl, setPdfUrl] = useState("");
   const [readerUrl, setReaderUrl] = useState<string | null>(null);
+  const [favorites, setFavorites] = useState<ExamFavorite[]>(() => getExamFavorites());
+  const [editingFavId, setEditingFavId] = useState<string | null>(null);
+  const [editingLabel, setEditingLabel] = useState("");
 
   // ── 閱讀器狀態 ──
   const [currentPage, setCurrentPage] = useState(1);
@@ -63,6 +77,15 @@ export default function GetExamPaper() {
       utils.savedNotes.totalCount.invalidate();
     },
   });
+
+  // ── 最愛 helper （共用） ──
+  const handleRemoveFavorite = useCallback((id: string) => {
+    setFavorites(prev => {
+      const updated = prev.filter(f => f.id !== id);
+      saveExamFavorites(updated);
+      return updated;
+    });
+  }, []);
 
   // ── ResizeObserver 追蹤 pdfAreaRef 容器尺寸 ──
   useEffect(() => {
@@ -203,8 +226,20 @@ export default function GetExamPaper() {
   // 閱讀器模式
   // ─────────────────────────────────────────────────────────
   if (readerUrl) {
-    const favoriteKeys = getFavoriteAIs();
-    const favoriteAIs = EXTERNAL_AIS.filter(ai => favoriteKeys.includes(ai.key) && !ai.hidden);
+    const allAIs = EXTERNAL_AIS.filter(ai => !ai.hidden);
+
+    // ── 加入最愛 helper ──
+    const isCurrentFav = favorites.some(f => f.url === readerUrl);
+    const handleAddFavorite = () => {
+      const label = prompt('請輸入這份考古題的名稱（例如：114年中級會計學）：', '');
+      if (!label || !label.trim()) return;
+      const newFav: ExamFavorite = { id: Date.now().toString(), label: label.trim(), url: readerUrl!, addedAt: Date.now() };
+      const updated = [newFav, ...favorites];
+      setFavorites(updated);
+      saveExamFavorites(updated);
+      toast.success(`已加入我的最愛：${label.trim()}`);
+    };
+    // handleRemoveFavorite 已定義在元件共用層
     const promptText = ANALYZE_PROMPTS[promptMode];
 
     return (
@@ -223,6 +258,20 @@ export default function GetExamPaper() {
             <p className="text-xs font-medium text-foreground truncate">📄 高點考古題</p>
             <p className="text-[10px] text-muted-foreground truncate">{readerUrl}</p>
           </div>
+
+          {/* 加入最愛按鈕 */}
+          <button
+            onClick={isCurrentFav ? undefined : handleAddFavorite}
+            title={isCurrentFav ? '已在我的最愛' : '加入我的最愛'}
+            className={`flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
+              isCurrentFav
+                ? 'bg-yellow-100 text-yellow-600 border-yellow-300 cursor-default'
+                : 'text-yellow-600 border-yellow-300 hover:bg-yellow-50'
+            }`}
+          >
+            <svg className="w-3.5 h-3.5" fill={isCurrentFav ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" /></svg>
+            <span className="hidden sm:inline">{isCurrentFav ? '已加入' : '加入最愛'}</span>
+          </button>
 
           {/* 截圖問 AI 按鈕 */}
           <button
@@ -449,7 +498,7 @@ export default function GetExamPaper() {
                 <div className="space-y-2">
                   <p className="text-xs font-medium text-foreground">🤖 選擇 AI 開啟並提問</p>
                   <div className="flex flex-wrap gap-2">
-                    {favoriteAIs.map(ai => (
+                    {allAIs.map(ai => (
                       <button
                         key={ai.key}
                         className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg text-white font-medium transition-opacity hover:opacity-90 ${ai.color}`}
@@ -589,6 +638,63 @@ export default function GetExamPaper() {
             </div>
           </div>
         </div>
+
+        {/* 我的最愛列表 */}
+        {favorites.length > 0 && (
+          <div className="bg-white rounded-2xl border border-yellow-200 shadow-sm p-5 mb-4">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="font-semibold text-foreground flex items-center gap-2">
+                <svg className="w-4 h-4 text-yellow-500" fill="currentColor" viewBox="0 0 24 24"><path d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" /></svg>
+                我的最愛考古題
+              </h3>
+              <span className="text-xs text-muted-foreground">{favorites.length} 份</span>
+            </div>
+            <div className="space-y-2">
+              {favorites.map(fav => (
+                <div key={fav.id} className="flex items-center gap-2 p-2.5 rounded-xl bg-yellow-50 border border-yellow-100 group">
+                  {editingFavId === fav.id ? (
+                    <>
+                      <input
+                        autoFocus
+                        value={editingLabel}
+                        onChange={e => setEditingLabel(e.target.value)}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') {
+                            const updated = favorites.map(f => f.id === fav.id ? { ...f, label: editingLabel.trim() || f.label } : f);
+                            setFavorites(updated); saveExamFavorites(updated); setEditingFavId(null);
+                          } else if (e.key === 'Escape') setEditingFavId(null);
+                        }}
+                        className="flex-1 text-sm border border-yellow-300 rounded-lg px-2 py-1 bg-white"
+                      />
+                      <button onClick={() => { const updated = favorites.map(f => f.id === fav.id ? { ...f, label: editingLabel.trim() || f.label } : f); setFavorites(updated); saveExamFavorites(updated); setEditingFavId(null); }} className="text-xs text-green-600 px-2 py-1 rounded hover:bg-green-50">✓</button>
+                      <button onClick={() => setEditingFavId(null)} className="text-xs text-muted-foreground px-2 py-1 rounded hover:bg-gray-100">✕</button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => { setPdfUrl(fav.url); setReaderUrl(fav.url); }}
+                        className="flex-1 text-left"
+                      >
+                        <p className="text-sm font-medium text-foreground">{fav.label}</p>
+                        <p className="text-xs text-muted-foreground font-mono truncate">{fav.url}</p>
+                      </button>
+                      <button
+                        onClick={() => { setEditingFavId(fav.id); setEditingLabel(fav.label); }}
+                        className="text-xs text-muted-foreground opacity-0 group-hover:opacity-100 px-1.5 py-1 rounded hover:bg-yellow-100 transition-opacity"
+                        title="重新命名"
+                      >✏️</button>
+                      <button
+                        onClick={() => handleRemoveFavorite(fav.id)}
+                        className="text-xs text-red-400 opacity-0 group-hover:opacity-100 px-1.5 py-1 rounded hover:bg-red-50 transition-opacity"
+                        title="移除最愛"
+                      >✕</button>
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* 功能說明 */}
         <div className="bg-gradient-to-r from-violet-50 to-amber-50 rounded-2xl border border-violet-100 p-5">
