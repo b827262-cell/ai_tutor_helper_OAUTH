@@ -2027,8 +2027,10 @@ ${base}`;
                   }`}
                   onClick={() => {
                     if (rightPanelMode === 'pasteNote' && pasteNoteSplitView !== 'pdf') {
-                      // 已在筆記模式且有顯示：這時按鈕表示關閉
+                      // 已在筆記模式且有顯示：這時按鈕表示關閉，回到只剩 PDF 的畫面
                       setRightPanelMode('knowledge');
+                      setShowChat(false);
+                      localStorage.setItem('ibrain_show_chat_panel', 'false');
                     } else {
                       // 不在 pasteNote，或目前是 pdf 模式（面板隱藏中）：展開筆記
                       setRightPanelMode('pasteNote');
@@ -3188,7 +3190,7 @@ ${base}`;
                     onClick={() => setRightPanelMode('chat')}
                   >🤖 AI 問答</button>
                 )}
-                <button
+                {false && <button
                   className={`text-xs px-2.5 py-1 rounded-lg font-medium transition-colors ${
                     rightPanelMode === 'pasteNote' ? 'bg-emerald-500 text-white' : 'text-muted-foreground hover:bg-muted'
                   }`}
@@ -3201,8 +3203,8 @@ ${base}`;
                       setPasteNoteCards([{ id: Date.now().toString(), title: '', aiKey: 'google_ai', content: '', saving: false, saved: false }]);
                     }
                   }}
-                >📝 貼回筆記</button>
-                {selectedChapterTitle && (
+                >📝 貼回筆記</button>}
+                {false && selectedChapterTitle && (
                   <span className="text-[10px] px-1.5 py-0.5 bg-primary/10 text-primary rounded-full truncate max-w-[80px] ml-1" title={selectedChapterTitle}>{selectedChapterTitle}</span>
                 )}
                 <div className="ml-auto flex items-center gap-1">
