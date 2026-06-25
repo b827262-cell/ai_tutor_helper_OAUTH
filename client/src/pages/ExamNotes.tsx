@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { Streamdown } from "streamdown";
+import { marked } from "marked";
 
 // ─── 型別 ───────────────────────────────────────────────
 type MarkType = "highlight" | "color" | "underline" | "bold";
@@ -119,78 +120,90 @@ function HighlightedContent({
     window.getSelection()?.removeAllRanges();
   };
 
+  // 把純文字偏移量轉換成 HTML 字串中的插入位置
+  // 遍歷 HTML 字串，跳過標籤字元，計算純文字字元數
+  const textOffsetToHtmlOffset = (html: string, textOffset: number): number => {
+    let textCount = 0;
+    let i = 0;
+    while (i < html.length && textCount < textOffset) {
+      if (html[i] === '<') {
+        // 跳過整個 HTML 標籤
+        while (i < html.length && html[i] !== '>') i++;
+        i++; // 跳過 '>'
+      } else if (html[i] === '&') {
+        // HTML 實體（如 &amp; &lt; &gt; &nbsp;）算作 1 個純文字字元
+        const semiIdx = html.indexOf(';', i);
+        if (semiIdx !== -1 && semiIdx - i <= 8) {
+          textCount++;
+          i = semiIdx + 1;
+        } else {
+          textCount++;
+          i++;
+        }
+      } else {
+        textCount++;
+        i++;
+      }
+    }
+    return i;
+  };
+
   const renderSegments = () => {
     if (!highlights.length) return <Streamdown>{content}</Streamdown>;
-    const sorted = [...highlights].sort((a, b) => a.start - b.start);
-    const segments: JSX.Element[] = [];
-    let cursor = 0;
 
+    // 用 marked 把 Markdown 轉成 HTML，保留格式
+    const rawHtml = marked.parse(content, { async: false }) as string;
+
+    // 依 start 排序，從後往前插入，避免偏移量錯位
+    const sorted = [...highlights]
+      .filter(h => h.start < h.end)
+      .sort((a, b) => b.start - a.start); // 從後往前
+
+    let htmlWithMarks = rawHtml;
     sorted.forEach((h) => {
-      const s = Math.max(h.start, cursor);
-      const e = h.end;
-      if (s >= e) return;
-      if (cursor < s) {
-        segments.push(<span key={`plain-${cursor}`}>{content.slice(cursor, s)}</span>);
-      }
       const markType = h.markType || "highlight";
       const colorObj = HIGHLIGHT_COLORS.find(c => c.value === h.color) || HIGHLIGHT_COLORS[0];
-      const markStyle: React.CSSProperties = {
-        borderRadius: "2px",
-        padding: "0 1px",
-        cursor: h.annotation ? "pointer" : "default",
-        fontWeight: h.bold ? "bold" : undefined,
-        ...(markType === "highlight" ? {
-          backgroundColor: h.color,
-          color: colorObj.text,
-        } : markType === "color" ? {
-          color: h.color,
-          backgroundColor: "transparent",
-        } : markType === "underline" ? {
-          textDecoration: "underline",
-          textDecorationColor: h.color,
-          backgroundColor: "transparent",
-          color: "inherit",
-        } : {
-          fontWeight: "bold",
-          backgroundColor: "transparent",
-          color: "inherit",
-        }),
-      };
-      segments.push(
-        <span key={h.id} style={{ position: "relative", display: "inline" }}>
-          <mark
-            style={markStyle}
-            onClick={(e) => {
-              if (!h.annotation) return;
-              setActiveAnnotation(activeAnnotation?.id === h.id ? null : h);
-            }}
-          >
-            {content.slice(s, e)}
-            {h.annotation && (
-              <MessageSquare style={{ display: "inline", width: 12, height: 12, marginLeft: 2, verticalAlign: "middle", opacity: 0.7 }} />
-            )}
-          </mark>
-          {activeAnnotation?.id === h.id && (
-            <span style={{
-              position: "absolute", left: 0, top: "100%", zIndex: 50,
-              background: "#1d4ed8", color: "#ffffff", borderRadius: 8,
-              padding: "7px 12px", fontSize: 12, fontWeight: 600,
-              maxWidth: 260, whiteSpace: "pre-wrap",
-              boxShadow: "0 4px 16px rgba(29,78,216,0.5)",
-              border: "2px solid #3b82f6", marginTop: 6,
-            }}>
-              💬 {h.annotation}
-            </span>
-          )}
-        </span>
-      );
-      cursor = e;
+      let styleStr = `border-radius:2px;padding:0 1px;`;
+      if (h.bold) styleStr += `font-weight:bold;`;
+      if (h.annotation) styleStr += `cursor:pointer;`;
+      if (markType === "highlight") {
+        styleStr += `background-color:${h.color};color:${colorObj.text};`;
+      } else if (markType === "color") {
+        styleStr += `color:${h.color};background-color:transparent;`;
+      } else if (markType === "underline") {
+        styleStr += `text-decoration:underline;text-decoration-color:${h.color};background-color:transparent;color:inherit;`;
+      } else {
+        styleStr += `font-weight:bold;background-color:transparent;color:inherit;`;
+      }
+      const annotationAttr = h.annotation ? ` data-annotation="${h.annotation.replace(/"/g, '&quot;')}" data-id="${h.id}"` : '';
+      const openTag = `<mark style="${styleStr}"${annotationAttr}>`;
+      const closeTag = h.annotation ? `<span style="display:inline;font-size:10px;opacity:0.7;margin-left:2px;">💬</span></mark>` : `</mark>`;
+
+      const startHtml = textOffsetToHtmlOffset(htmlWithMarks, h.start);
+      const endHtml = textOffsetToHtmlOffset(htmlWithMarks, h.end);
+      if (startHtml >= endHtml) return;
+      htmlWithMarks = htmlWithMarks.slice(0, startHtml) + openTag + htmlWithMarks.slice(startHtml, endHtml) + closeTag + htmlWithMarks.slice(endHtml);
     });
 
-    if (cursor < content.length) {
-      segments.push(<span key="plain-end">{content.slice(cursor)}</span>);
-    }
-    return <>{segments}</>;
+    return (
+      <div
+        className="prose prose-sm max-w-none prose-headings:text-foreground prose-headings:font-semibold prose-p:my-2 prose-li:my-0.5 prose-ul:my-2 prose-ol:my-2 text-sm leading-relaxed"
+        dangerouslySetInnerHTML={{ __html: htmlWithMarks }}
+        onClick={(e) => {
+          const target = e.target as HTMLElement;
+          if (target.tagName === 'MARK' || target.closest('mark')) {
+            const markEl = target.tagName === 'MARK' ? target : target.closest('mark') as HTMLElement;
+            const id = markEl?.getAttribute('data-id');
+            const annotation = markEl?.getAttribute('data-annotation');
+            if (id && annotation) {
+              setActiveAnnotation(activeAnnotation?.id === id ? null : { id, start: 0, end: 0, color: '', text: '', annotation });
+            }
+          } else {
+            setActiveAnnotation(null);
+          }
+        }}
+      />
+    );
   };
 
   return (
@@ -259,10 +272,25 @@ function HighlightedContent({
 
       {/* 內容區 */}
       <div ref={containerRef} onMouseUp={handleMouseUp}
-        onClick={(e) => { if ((e.target as HTMLElement).tagName !== "MARK") setActiveAnnotation(null); }}
         style={{ lineHeight: 1.8, userSelect: "text", cursor: "text" }}>
         {highlights.length > 0 ? renderSegments() : <Streamdown>{content}</Streamdown>}
       </div>
+      {/* 旁注浮層（用於 dangerouslySetInnerHTML 模式下顯示旁注） */}
+      {activeAnnotation?.annotation && (
+        <div style={{
+          position: "fixed", zIndex: 200,
+          background: "#1d4ed8", color: "#ffffff", borderRadius: 8,
+          padding: "7px 12px", fontSize: 12, fontWeight: 600,
+          maxWidth: 260, whiteSpace: "pre-wrap",
+          boxShadow: "0 4px 16px rgba(29,78,216,0.5)",
+          border: "2px solid #3b82f6",
+          top: "50%", left: "50%", transform: "translate(-50%, -50%)",
+        }}>
+          💬 {activeAnnotation.annotation}
+          <button onClick={() => setActiveAnnotation(null)}
+            style={{ marginLeft: 8, color: "#93c5fd", background: "none", border: "none", cursor: "pointer", fontSize: 12 }}>✕</button>
+        </div>
+      )}
     </div>
   );
 }
