@@ -711,6 +711,10 @@ export default function PdfViewer({
   // 單頁 URL 狀態
   const [singlePageUrl, setSinglePageUrl] = useState<string | null>(null);
   const [singlePageLoading, setSinglePageLoading] = useState(false);
+  // 翻頁時保留上一頁的快照，避免空白閃爍
+  const [prevPageSnapshot, setPrevPageSnapshot] = useState<string | null>(null);
+  const [pageLoadProgress, setPageLoadProgress] = useState(0);
+  const pageLoadTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // 預載快取：pageNumber -> proxyUrl
   const pageUrlCacheRef = useRef<Map<number, string>>(new Map());
 
@@ -735,6 +739,29 @@ export default function PdfViewer({
   // 在 splitPageMode 下，當頁碼變化時載入對應單頁 PDF
   useEffect(() => {
     if (!splitPageMode || !bookId) return;
+
+    // 翻頁前：先抓取當前頁面的 canvas 內容作為快照
+    const pdfCanvas = pdfPageRef.current?.querySelector('canvas') as HTMLCanvasElement | null;
+    if (pdfCanvas) {
+      try {
+        const snap = pdfCanvas.toDataURL('image/jpeg', 0.7);
+        setPrevPageSnapshot(snap);
+      } catch { setPrevPageSnapshot(null); }
+    }
+
+    // 啟動進度條動畫：0 → 85% 在 1.5 秒內（剩下 15% 等實際載入完成）
+    setPageLoadProgress(0);
+    if (pageLoadTimerRef.current) clearInterval(pageLoadTimerRef.current);
+    const startTime = Date.now();
+    pageLoadTimerRef.current = setInterval(() => {
+      const elapsed = Date.now() - startTime;
+      const progress = Math.min(85, (elapsed / 1500) * 85);
+      setPageLoadProgress(progress);
+      if (progress >= 85) {
+        if (pageLoadTimerRef.current) clearInterval(pageLoadTimerRef.current);
+      }
+    }, 50);
+
     setSinglePageLoading(true);
     setSinglePageUrl(null);
     fetchPageUrl(pageNumber)
@@ -1773,7 +1800,14 @@ export default function PdfViewer({
                     renderAnnotationLayer={false}
                     className="shadow-lg"
                     onRenderSuccess={() => {
-                      // PDF 渲染完成後立即更新 canvas 位置（確保縮放後遮罩對齊）
+                      // 翻頁載入完成：進度條到 100%，然後清除快照
+                      if (pageLoadTimerRef.current) clearInterval(pageLoadTimerRef.current);
+                      setPageLoadProgress(100);
+                      setTimeout(() => {
+                        setPrevPageSnapshot(null);
+                        setPageLoadProgress(0);
+                      }, 300);
+                      // PDF 渲染完成後立即更新 canvas 位置（確保縮放後遠罩對齊）
                       if (isScalingRef.current) {
                         // 縮放後渲染完成：更新 rect，再解除 isScaling
                         updatePdfCanvasRect(0);
@@ -1846,8 +1880,37 @@ export default function PdfViewer({
                 )}
               </div>
             ) : splitPageMode && singlePageLoading ? (
-              <div className="flex items-center justify-center h-full">
-                <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+              <div className="relative flex items-center justify-center" style={{ minHeight: 400 }}>
+                {/* 上一頁快照作為背景，避免空白閃爍 */}
+                {prevPageSnapshot ? (
+                  <img
+                    src={prevPageSnapshot}
+                    alt="載入中"
+                    className="shadow-lg"
+                    style={{ opacity: 0.45, filter: 'blur(1px)', maxWidth: '100%', display: 'block' }}
+                  />
+                ) : (
+                  <div style={{ height: 400 }} />
+                )}
+                {/* 半透明進度遠罩 */}
+                <div className="absolute inset-0 flex flex-col items-center justify-center" style={{ background: 'rgba(255,255,255,0.35)' }}>
+                  <div className="flex flex-col items-center gap-3 px-6 py-4 rounded-xl" style={{ background: 'rgba(255,255,255,0.85)', boxShadow: '0 2px 12px rgba(0,0,0,0.10)' }}>
+                    <Loader2 className="w-7 h-7 animate-spin" style={{ color: '#6366f1' }} />
+                    <span className="text-sm font-medium" style={{ color: '#4b5563' }}>第 {pageNumber} 頁載入中...</span>
+                    {/* 進度條 */}
+                    <div className="w-40 h-1.5 rounded-full overflow-hidden" style={{ background: '#e5e7eb' }}>
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${pageLoadProgress}%`,
+                          background: 'linear-gradient(90deg, #6366f1, #8b5cf6)',
+                          transition: 'width 0.1s linear',
+                        }}
+                      />
+                    </div>
+                    <span className="text-xs" style={{ color: '#9ca3af' }}>{Math.round(pageLoadProgress)}%</span>
+                  </div>
+                </div>
               </div>
             ) : (!splitPageMode || (splitPageMode && !singlePageUrl && !singlePageLoading)) ? (
               // 完整 PDF 模式
