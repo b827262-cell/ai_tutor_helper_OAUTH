@@ -723,6 +723,18 @@ export default function GetExamPaper() {
             <span>{isOcrMode ? '取消截圖' : '截圖問 AI'}</span>
           </button>
 
+          {/* 上次截圖快速重開按鈕（有上次截圖且對話框關閉時顯示） */}
+          {screenshotDataUrl && !showAiDialog && (
+            <button
+              onClick={() => setShowAiDialog(true)}
+              title="重開上次截圖問 AI"
+              className="flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg border border-violet-400 text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-900/30 transition-colors flex-shrink-0"
+            >
+              <Camera className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">上次截圖</span>
+            </button>
+          )}
+
           {/* 貼回 AI 筆記按鈕 */}
           <button
             onClick={() => setShowPastePanel(v => !v)}
