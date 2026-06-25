@@ -703,8 +703,8 @@ export default function StudyHelp() {
   // 入口頁模式
   // ─────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-gradient-to-b from-blue-50 to-white">
-      <div className="max-w-2xl mx-auto px-4 py-8">
+    <div className="min-h-screen bg-gradient-to-b from-blue-50 to-white" style={{overflowX:'hidden'}}>
+      <div className="w-full max-w-2xl mx-auto px-4 py-8" style={{boxSizing:'border-box'}}>
 
         <button
           onClick={() => navigate("/")}
@@ -725,7 +725,7 @@ export default function StudyHelp() {
         </div>
 
         {/* 貼網址開啟 PDF */}
-        <div className="bg-white rounded-2xl border border-blue-200 shadow-sm p-5 mb-4">
+        <div className="bg-white rounded-2xl border border-blue-200 shadow-sm p-4 mb-4">
           <div className="flex items-start gap-3">
             <div className="w-7 h-7 rounded-full bg-blue-500 text-white flex items-center justify-center text-sm font-bold flex-shrink-0 mt-0.5">1</div>
             <div className="flex-1">
@@ -737,8 +737,8 @@ export default function StudyHelp() {
                 value={pdfUrl}
                 onChange={(e) => setPdfUrl(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleOpenReader()}
-                placeholder="貼上 PDF 網址，例如：https://example.com/doc.pdf"
-                className="text-sm font-mono mb-3"
+                placeholder="貼上 PDF 網址..."
+                className="text-sm mb-3"
               />
               <Button
                 onClick={handleOpenReader}
@@ -753,7 +753,7 @@ export default function StudyHelp() {
         </div>
 
         {/* 開啟本機檔案 */}
-        <div className="bg-white rounded-2xl border border-blue-200 shadow-sm p-5 mb-4">
+        <div className="bg-white rounded-2xl border border-blue-200 shadow-sm p-4 mb-4">
           <div className="flex items-start gap-3">
             <div className="w-7 h-7 rounded-full bg-blue-500 text-white flex items-center justify-center text-sm font-bold flex-shrink-0 mt-0.5">2</div>
             <div className="flex-1">
@@ -761,41 +761,49 @@ export default function StudyHelp() {
               <p className="text-sm text-muted-foreground mb-3">
                 直接從電腦開啟 PDF、圖片或 Word 文件（各扣 1 點，關閉後失效）
               </p>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2">
                 <Button
                   onClick={() => localFileInputRef.current?.click()}
                   variant="outline"
-                  className="gap-1.5 border-violet-300 text-violet-700 hover:bg-violet-50 text-xs"
+                  className="flex flex-col items-center justify-center gap-1 border-violet-300 text-violet-700 hover:bg-violet-50 text-xs h-14 px-2"
                 >
-                  <FolderOpen className="w-3.5 h-3.5" />
-                  本機 PDF
+                  <div className="flex items-center gap-1">
+                    <FolderOpen className="w-3.5 h-3.5" />
+                    <span>本機 PDF</span>
+                  </div>
                   <span className="text-[10px] text-violet-400">-1點</span>
                 </Button>
                 <Button
                   onClick={() => localImageInputRef.current?.click()}
                   variant="outline"
-                  className="gap-1.5 border-emerald-300 text-emerald-700 hover:bg-emerald-50 text-xs"
+                  className="flex flex-col items-center justify-center gap-1 border-emerald-300 text-emerald-700 hover:bg-emerald-50 text-xs h-14 px-2"
                 >
-                  <ImageIcon className="w-3.5 h-3.5" />
-                  本機圖片
+                  <div className="flex items-center gap-1">
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    <span>本機圖片</span>
+                  </div>
                   <span className="text-[10px] text-emerald-400">-1點</span>
                 </Button>
                 <Button
                   onClick={() => localWordInputRef.current?.click()}
                   variant="outline"
-                  className="gap-1.5 border-blue-300 text-blue-700 hover:bg-blue-50 text-xs"
+                  className="flex flex-col items-center justify-center gap-1 border-blue-300 text-blue-700 hover:bg-blue-50 text-xs h-14 px-2"
                 >
-                  <FileType2 className="w-3.5 h-3.5" />
-                  本機 Word
+                  <div className="flex items-center gap-1">
+                    <FileType2 className="w-3.5 h-3.5" />
+                    <span>本機 Word</span>
+                  </div>
                   <span className="text-[10px] text-blue-400">-1點</span>
                 </Button>
                 <Button
                   onClick={handlePptHint}
                   variant="outline"
-                  className="gap-1.5 border-orange-300 text-orange-700 hover:bg-orange-50 text-xs"
+                  className="flex flex-col items-center justify-center gap-1 border-orange-300 text-orange-700 hover:bg-orange-50 text-xs h-14 px-2"
                 >
-                  <FileText className="w-3.5 h-3.5" />
-                  PPT 說明
+                  <div className="flex items-center gap-1">
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>PPT 說明</span>
+                  </div>
                   <span className="text-[10px] text-orange-400">提示</span>
                 </Button>
               </div>
@@ -808,7 +816,7 @@ export default function StudyHelp() {
         </div>
 
         {/* 功能說明 */}
-        <div className="bg-gradient-to-r from-blue-50 to-violet-50 rounded-2xl border border-blue-100 p-5">
+        <div className="bg-gradient-to-r from-blue-50 to-violet-50 rounded-2xl border border-blue-100 p-4">
           <h3 className="font-semibold text-foreground mb-3">📖 使用說明</h3>
           <div className="space-y-2">
             <div className="flex items-start gap-2">
