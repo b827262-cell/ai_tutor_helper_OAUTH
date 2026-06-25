@@ -4999,6 +4999,11 @@ ${base}`;
                   </button>
                 ))}
               </div>
+              {isOcrScreenshot && isQuizPromptMode !== 'draw' && (
+                <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-1">
+                  ⚠️ 若 ChatGPT 顯示「可能違反使用政策」，請改用 <strong>Claude</strong> 或 <strong>Gemini</strong>，對考試題目截圖不會攔截。
+                </p>
+              )}
               <p className="text-[10px] text-muted-foreground mt-2">{isOcrScreenshot ? isQuizPromptMode === 'draw' ? <>🎨 <b>Gemini</b>：輸入框點「🖐 生成」tag 再貼 Prompt｜<b>ChatGPT</b>：貼 Prompt 後再貼圖片一起送出</> : <>📸 先「複製 Prompt」貼到 AI 輸入框，再「複製圖片」貼到 AI 對話框一起送出。選擇題回傳 JSON 後複製，到「我的題庫」貼入儲存！</> : <>ℹ️ 文字已複製到剪貼簿，在 AI 話框直接貼上（Ctrl+V / 長按貼上）即可。</>}</p>
 
               {/* ── AI 工具箱 ─────────────────────────────────────── */}

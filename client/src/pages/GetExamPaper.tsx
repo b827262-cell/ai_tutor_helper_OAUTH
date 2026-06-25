@@ -1185,6 +1185,9 @@ export default function GetExamPaper() {
                   <p className="text-[10px] text-muted-foreground">
                     📸 先「複製 Prompt」貼到 AI 輸入框，再「複製圖片」貼到 AI 對話框一起送出。
                   </p>
+                  <p className="text-[10px] text-amber-600 dark:text-amber-400">
+                    ⚠️ 若 ChatGPT 顯示「可能違反使用政策」，請改用 <strong>Claude</strong> 或 <strong>Gemini</strong>，對考試題目截圖不會攔截。
+                  </p>
                 </div>
 
                 {/* 貼回筆記快捷 */}
