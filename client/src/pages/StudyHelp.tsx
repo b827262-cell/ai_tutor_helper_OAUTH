@@ -254,20 +254,9 @@ export default function StudyHelp() {
             } catch { /* getComputedStyle 失敗則跳過 */ }
           });
         };
-        // selRect 是相對於 pdfAreaRef（OcrSelectionBox 的父容器）的百分比
-        // pdfAreaRef 的可見區域 = wordContainerRef 的可見區域（兩者重疊）
-        const pdfArea = pdfAreaRef.current;
-        const pdfAreaRect = pdfArea?.getBoundingClientRect() ?? containerRect;
-        // html2canvas scale 參數
+        // 策略：用 html2canvas 截整個可見區域（不用 y 偏移），再用 selRect 百分比直接裁切
+        // 這樣可以避免 html2canvas y 參數的行為不確定問題
         const H2C_SCALE = 2;
-        // selRect 相對於 pdfAreaRef 的螢幕像素位置
-        const selScreenX = pdfAreaRect.left + (selRect.x / 100) * pdfAreaRect.width;
-        const selScreenY = pdfAreaRect.top + (selRect.y / 100) * pdfAreaRect.height;
-        const selScreenW = (selRect.width / 100) * pdfAreaRect.width;   // 螢幕像素
-        const selScreenH = (selRect.height / 100) * pdfAreaRect.height; // 螢幕像素
-        // 換算成相對於 wordContainerRef 內容的像素位置（含捲動偏移）
-        const selInContainerX = selScreenX - containerRect.left;                    // 內容像素
-        const selInContainerY = selScreenY - containerRect.top + container.scrollTop; // 內容像素
         const fullCanvas = await html2canvas(container, {
           backgroundColor: '#ffffff',
           scale: H2C_SCALE,
@@ -279,14 +268,33 @@ export default function StudyHelp() {
           x: 0,
           y: 0,
           width: container.clientWidth,
-          height: container.scrollHeight,
+          height: visibleH,
           windowWidth: container.clientWidth,
-          windowHeight: container.scrollHeight,
-          onclone: cleanHtml2canvasColors,
+          windowHeight: visibleH,
+          onclone: (clonedDoc: Document) => {
+            // 先清理顏色
+            cleanHtml2canvasColors(clonedDoc);
+            // 將 clone 的容器捲動到和原容器相同的位置
+            const clonedContainer = clonedDoc.querySelector('[data-word-container]') as HTMLElement | null;
+            if (clonedContainer) {
+              clonedContainer.scrollTop = container.scrollTop;
+            }
+          },
         });
-        // canvas 像素 = 內容像素 × H2C_SCALE（內容像素 = 螢幕像素，因為容器沒有縮放）
-        const cropX = selInContainerX * H2C_SCALE;
-        const cropY = selInContainerY * H2C_SCALE;
+        // selRect 是相對於 pdfAreaRef（OcrSelectionBox 的父容器）的百分比
+        // pdfAreaRef 的可見區域就是 wordContainerRef 的可見區域
+        // fullCanvas 是 wordContainerRef 可見區域的截圖，寬高 = clientWidth × visibleH
+        // canvas 像素 = 螢幕像素 × H2C_SCALE
+        const pdfArea = pdfAreaRef.current;
+        const pdfAreaRect = pdfArea?.getBoundingClientRect() ?? containerRect;
+        // selRect 相對於 pdfAreaRef 的螢幕像素位置
+        const selScreenX = pdfAreaRect.left + (selRect.x / 100) * pdfAreaRect.width;
+        const selScreenY = pdfAreaRect.top + (selRect.y / 100) * pdfAreaRect.height;
+        const selScreenW = (selRect.width / 100) * pdfAreaRect.width;
+        const selScreenH = (selRect.height / 100) * pdfAreaRect.height;
+        // 相對於 wordContainerRef 可見區域頂部左上角的像素位置
+        const cropX = (selScreenX - containerRect.left) * H2C_SCALE;
+        const cropY = (selScreenY - containerRect.top) * H2C_SCALE;
         const cropW = selScreenW * H2C_SCALE;
         const cropH = selScreenH * H2C_SCALE;
         const cropped = document.createElement('canvas');
@@ -775,7 +783,7 @@ export default function StudyHelp() {
                 </div>
               ) : viewMode === 'word' ? (
                 /* Word 模式 */
-                <div ref={wordContainerRef} className="flex-1 overflow-auto bg-white dark:bg-card p-6">
+                <div ref={wordContainerRef} data-word-container className="flex-1 overflow-auto bg-white dark:bg-card p-6">
                   <div className="text-xs text-muted-foreground mb-3 flex items-center gap-1.5">
                     <BookOpen className="w-3.5 h-3.5" />
                     {wordName}
