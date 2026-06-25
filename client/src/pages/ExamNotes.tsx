@@ -17,6 +17,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { marked } from "marked";
+import { trpc } from "@/lib/trpc";
+import katex from "katex";
+import "katex/dist/katex.min.css";
 
 // ─── 型別 ───────────────────────────────────────────────
 type MarkType = "highlight" | "color" | "underline" | "bold";
@@ -94,7 +97,28 @@ function HighlightedContent({
   const [boldToggle, setBoldToggle] = useState(false);
 
   // 永遠用 marked 渲染，確保 innerText 偏移量和 HTML 偏移量計算一致
-  const rawHtml = marked.parse(content, { async: false }) as string;
+  // 將 LaTeX 公式轉換為 KaTeX HTML
+  const renderLatex = (text: string): string => {
+    let result = text;
+    result = result.replace(/\$\$([\s\S]+?)\$\$/g, (_, math) => {
+      try { return katex.renderToString(math.trim(), { displayMode: true, throwOnError: false }); }
+      catch { return `<span class="text-red-500">[LaTeX Error]</span>`; }
+    });
+    result = result.replace(/\\\[([\s\S]+?)\\\]/g, (_, math) => {
+      try { return katex.renderToString(math.trim(), { displayMode: true, throwOnError: false }); }
+      catch { return `<span class="text-red-500">[LaTeX Error]</span>`; }
+    });
+    result = result.replace(/\\\(([\s\S]+?)\\\)/g, (_, math) => {
+      try { return katex.renderToString(math.trim(), { displayMode: false, throwOnError: false }); }
+      catch { return `<span class="text-red-500">[LaTeX Error]</span>`; }
+    });
+    result = result.replace(/\$([^$\n]+?)\$/g, (_, math) => {
+      try { return katex.renderToString(math.trim(), { displayMode: false, throwOnError: false }); }
+      catch { return `$${math}$`; }
+    });
+    return result;
+  };
+  const rawHtml = marked.parse(renderLatex(content), { async: false }) as string;
 
   const handleMouseUp = useCallback(() => {
     const sel = window.getSelection();
@@ -174,7 +198,7 @@ function HighlightedContent({
 
   const renderSegments = () => (
     <div
-      className="prose prose-sm max-w-none prose-headings:text-foreground prose-headings:font-semibold prose-p:my-2 prose-li:my-0.5 prose-ul:my-2 prose-ol:my-2 text-sm leading-relaxed"
+      className="prose prose-sm max-w-none prose-headings:text-foreground prose-headings:font-semibold prose-headings:mt-4 prose-headings:mb-2 prose-p:my-2 prose-p:leading-relaxed prose-li:my-1 prose-ul:my-2 prose-ol:my-2 prose-strong:text-foreground prose-strong:font-semibold prose-blockquote:border-l-4 prose-blockquote:border-blue-400 prose-blockquote:bg-blue-50 prose-blockquote:py-1 prose-blockquote:px-3 prose-blockquote:rounded-r prose-code:bg-muted prose-code:px-1 prose-code:rounded prose-code:text-xs text-sm leading-relaxed [&_.katex-display]:my-3 [&_.katex-display]:overflow-x-auto [&_.katex]:text-base"
       dangerouslySetInnerHTML={{ __html: buildHtmlWithMarks() }}
       onClick={(e) => {
         const target = e.target as HTMLElement;
@@ -781,7 +805,7 @@ export default function ExamNotes() {
 
                 {/* AI 回覆內容（螢光筆區）*/}
                 <div className="flex-1 overflow-y-auto px-6 py-4">
-                  <div className="prose prose-sm max-w-none prose-headings:text-foreground prose-headings:font-semibold prose-p:my-2 prose-li:my-0.5 prose-ul:my-2 prose-ol:my-2 prose-a:text-amber-600 text-sm leading-relaxed">
+                  <div className="prose prose-sm max-w-none prose-headings:text-foreground prose-headings:font-semibold prose-headings:mt-4 prose-headings:mb-2 prose-p:my-2 prose-p:leading-relaxed prose-li:my-1 prose-ul:my-2 prose-ol:my-2 prose-strong:text-foreground prose-strong:font-semibold prose-blockquote:border-l-4 prose-blockquote:border-blue-400 prose-blockquote:bg-blue-50 prose-blockquote:py-1 prose-blockquote:px-3 prose-code:bg-muted prose-code:px-1 prose-code:rounded prose-code:text-xs prose-a:text-amber-600 text-sm leading-relaxed [&_.katex-display]:my-3 [&_.katex-display]:overflow-x-auto [&_.katex]:text-base">
                     <HighlightedContent
                       content={selectedNote.content || ""}
                       highlights={highlights}
