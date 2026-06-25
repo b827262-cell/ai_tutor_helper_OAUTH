@@ -754,6 +754,67 @@ export default function GetExamPaper() {
                   offsetLeft={ocrContentOffset.offsetLeft}
                   onConfirm={handleOcrConfirm}
                   onCancel={() => setIsOcrMode(false)}
+                  onFullPage={async () => {
+                    setIsOcrMode(false);
+                    // 圖片模式：直接用整張圖片
+                    if (readerUrl?.endsWith('#image') && localImageRef.current) {
+                      try {
+                        const imgEl = localImageRef.current;
+                        const imgObj = new Image();
+                        imgObj.crossOrigin = 'anonymous';
+                        imgObj.src = imgEl.src;
+                        await new Promise(resolve => { imgObj.onload = resolve; imgObj.onerror = resolve; });
+                        const c = document.createElement('canvas');
+                        c.width = imgObj.naturalWidth; c.height = imgObj.naturalHeight;
+                        const ctx = c.getContext('2d')!;
+                        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+                        ctx.drawImage(imgObj, 0, 0);
+                        const fullDataUrl = c.toDataURL('image/png');
+                        let clipboardCopied = false;
+                        await new Promise<void>((resolve) => {
+                          c.toBlob(async (blob) => {
+                            if (blob && navigator.clipboard?.write) {
+                              try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); clipboardCopied = true; } catch { /* 静默失敗 */ }
+                            }
+                            resolve();
+                          }, 'image/png');
+                        });
+                        setScreenshotDataUrl(fullDataUrl);
+                        setShowAiDialog(true);
+                        if (clipboardCopied) toast.success('整頁已複製到剪貼簿 ✂️，選擇 AI 後直接貼上圖片提問！', { duration: 3000 });
+                        else toast.success('整頁截圖完成！選擇 AI 後手動貼上圖片提問', { duration: 3000 });
+                      } catch { toast.error('整頁截圖失敗'); }
+                      return;
+                    }
+                    // PDF 模式：使用 viewport capture
+                    const fullDataUrl = pdfViewportCaptureFnRef.current?.();
+                    if (!fullDataUrl) { toast.error('截圖失敗，請重試'); return; }
+                    try {
+                      let clipboardCopied = false;
+                      try {
+                        const img2 = new Image();
+                        img2.src = fullDataUrl;
+                        await new Promise(resolve => { img2.onload = resolve; });
+                        const c2 = document.createElement('canvas');
+                        c2.width = img2.width; c2.height = img2.height;
+                        const ctx2 = c2.getContext('2d')!;
+                        ctx2.fillStyle = '#ffffff'; ctx2.fillRect(0, 0, c2.width, c2.height);
+                        ctx2.drawImage(img2, 0, 0);
+                        await new Promise<void>((resolve) => {
+                          c2.toBlob(async (blob) => {
+                            if (blob && navigator.clipboard?.write) {
+                              try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); clipboardCopied = true; } catch { /* 静默失敗 */ }
+                            }
+                            resolve();
+                          }, 'image/png');
+                        });
+                      } catch { /* 静默失敗 */ }
+                      setScreenshotDataUrl(fullDataUrl);
+                      setShowAiDialog(true);
+                      if (clipboardCopied) toast.success('整頁已複製到剪貼簿 ✂️，選擇 AI 後直接貼上圖片提問！', { duration: 3000 });
+                      else toast.success('整頁截圖完成！選擇 AI 後手動貼上圖片提問', { duration: 3000 });
+                    } catch { toast.error('整頁截圖失敗'); }
+                  }}
                 />
               </Suspense>
             </div>
