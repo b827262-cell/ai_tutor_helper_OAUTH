@@ -528,12 +528,22 @@ export default function StudyHelp() {
         // 移除 script/style/meta/link
         doc.querySelectorAll('script, style, meta, link').forEach(el => el.remove());
         // 移除 Word 特有的 mso-* inline style，保留基本文字樣式
+        // 同時移除 html2canvas 不支援的顏色值（windowtext, currentColor, inherit 等）
+        const UNSUPPORTED_COLORS = /\b(windowtext|currentcolor|inherit|initial|unset|transparent|activeborder|activecaption|appworkspace|background|buttonface|buttonhighlight|buttonshadow|buttontext|captiontext|graytext|highlight|highlighttext|inactiveborder|inactivecaption|inactivecaptiontext|infobackground|infotext|menu|menutext|scrollbar|threeddarkshadow|threedface|threedhighlight|threedlightshadow|threedshadow|window|windowframe)\b/gi;
         doc.querySelectorAll('[style]').forEach(el => {
           const style = el.getAttribute('style') || '';
           // 只保留基本樣式，移除 mso-* 和 font-family 等 Word 特有屬性
           const cleaned = style
             .split(';')
-            .filter(s => !s.trim().startsWith('mso-') && !s.trim().startsWith('font-family') && s.trim())
+            .filter(s => {
+              const trimmed = s.trim();
+              if (!trimmed) return false;
+              if (trimmed.startsWith('mso-')) return false;
+              if (trimmed.startsWith('font-family')) return false;
+              // 移除含有不支援顏色值的樣式
+              if (UNSUPPORTED_COLORS.test(trimmed)) return false;
+              return true;
+            })
             .join(';');
           if (cleaned) el.setAttribute('style', cleaned);
           else el.removeAttribute('style');
