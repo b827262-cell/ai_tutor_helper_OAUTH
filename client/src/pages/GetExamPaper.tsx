@@ -880,7 +880,7 @@ export default function GetExamPaper() {
                 </button>
               </div>
               {/* PasteNoteTabPanel：多 AI 彙整比較（與智能書本一致） */}
-              <div className="flex-1 overflow-hidden">
+              <div className="flex-1 overflow-hidden flex flex-col min-h-0">
                 <PasteNoteTabPanel
                   currentPage={currentPage}
                   pasteNoteCards={pasteNoteCards}

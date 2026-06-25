@@ -912,7 +912,7 @@ export default function StudyHelp() {
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="flex-1 overflow-hidden">
+              <div className="flex-1 overflow-hidden flex flex-col min-h-0">
                 <PasteNoteTabPanel
                   currentPage={currentPage}
                   pasteNoteCards={pasteNoteCards}
