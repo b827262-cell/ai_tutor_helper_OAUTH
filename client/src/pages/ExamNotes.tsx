@@ -279,7 +279,7 @@ function HighlightedContent({
         onClick={(e) => {
           if ((e.target as HTMLElement).tagName !== "MARK") setActiveAnnotation(null);
         }}
-        style={{ lineHeight: 1.8, userSelect: "text", cursor: "text" }}
+        style={{ lineHeight: 1.9, userSelect: "text", cursor: "text", whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: "15px" }}
       >
         {renderSegments()}
       </div>
