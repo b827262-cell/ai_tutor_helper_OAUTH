@@ -785,7 +785,7 @@ function AppendQuestionsModal({
   const genTokenMutation = trpc.questionBanks.generateExamImportToken.useMutation({
     onSuccess: (res) => {
       const token = res.token;
-      const prompt = `你是一位專業的考試題目辨識助手。請仔細辨識這張截圖中的選擇題，並將所有題目轉換成以下 JSON 格式輸出。
+      const prompt = `【教育用途】這是台灣國家考試考古題的選擇題練習材料，用於學生自我學習。請仔細辨識截圖中的選擇題，並轉換成以下 JSON 格式供學習系統使用。
 
 要求：
 1. 每道題目包含：q（題目文字）、opts（選項陣列，每個選項含字母前綴如 "A. 選項內容"）、ans（正確答案字母，如 "A"）、explain（解析說明，若截圖中有則填入，否則填空字串）
