@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
-import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 
 // ─── 型別 ───────────────────────────────────────────────
 type MarkType = "highlight" | "color" | "underline" | "bold";
@@ -50,7 +49,42 @@ const TEXT_COLORS = [
   { label: "紫色", value: "#9333ea" },
 ];
 
-// ─── 帶螢光筆標記的文字渲染元件（完全比照 MyNotes）─────────────────────────
+// ─── Markdown 純文字解析（用於螢光筆 offset 計算）─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+function parseMarkdownToLines(raw: string): { plainText: string; lines: { text: string; style: string; startOffset: number; inlineBolds: { start: number; end: number }[] }[] } {
+  const normalized = raw.replace(/\r\n/g, '\n');
+  const rawLines = normalized.split('\n');
+  const lines: { text: string; style: string; startOffset: number; inlineBolds: { start: number; end: number }[] }[] = [];
+  let offset = 0;
+  for (const rawLine of rawLines) {
+    let text = rawLine;
+    let style = 'normal';
+    if (/^###\s+/.test(text)) { text = text.replace(/^###\s+/, ''); style = 'h3'; }
+    else if (/^##\s+/.test(text)) { text = text.replace(/^##\s+/, ''); style = 'h2'; }
+    else if (/^#\s+/.test(text)) { text = text.replace(/^#\s+/, ''); style = 'h1'; }
+    else if (/^[\*\-]\s+/.test(text)) { text = text.replace(/^[\*\-]\s+/, '\u2022 '); style = 'list'; }
+    else if (/^\d+\.\s+/.test(text)) { style = 'list'; }
+    const inlineBolds: { start: number; end: number }[] = [];
+    let searchText = text;
+    let searchOffset = 0;
+    while (true) {
+      const startIdx = searchText.indexOf('**', searchOffset);
+      if (startIdx === -1) break;
+      const endIdx = searchText.indexOf('**', startIdx + 2);
+      if (endIdx === -1) break;
+      const boldText = searchText.slice(startIdx + 2, endIdx);
+      const removedBefore = (searchText.slice(0, startIdx).match(/\*\*/g) || []).length;
+      const plainStart = startIdx - removedBefore * 2;
+      inlineBolds.push({ start: plainStart, end: plainStart + boldText.length });
+      searchOffset = endIdx + 2;
+    }
+    const plainText = text.replace(/\*\*(.*?)\*\*/g, '$1').replace(/\*(.*?)\*/g, '$1').replace(/`([^`]+)`/g, '$1');
+    lines.push({ text: plainText, style, startOffset: offset, inlineBolds });
+    offset += plainText.length + 1;
+  }
+  return { plainText: lines.map(l => l.text).join('\n'), lines };
+}
+
+// ─── 帶螢光筆標記的文字渲染元件（純文字 + fixed 工具列）─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 function HighlightedContent({
   content,
   highlights,
@@ -61,6 +95,7 @@ function HighlightedContent({
   onAddHighlight: (h: Highlight) => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
   const [toolbar, setToolbar] = useState<{
     x: number; y: number; selectedText: string;
     startOffset: number; endOffset: number;
@@ -68,220 +103,111 @@ function HighlightedContent({
   const [annotationInput, setAnnotationInput] = useState("");
   const [showAnnotation, setShowAnnotation] = useState(false);
   const [activeAnnotation, setActiveAnnotation] = useState<Highlight | null>(null);
-  const [annotationPos, setAnnotationPos] = useState({ x: 0, y: 0 });
   const [boldToggle, setBoldToggle] = useState(false);
+
+  const parsed = parseMarkdownToLines(content);
+  const plainText = parsed.plainText;
 
   const handleMouseUp = useCallback(() => {
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || !containerRef.current) return;
     const range = sel.getRangeAt(0);
-    const containerText = containerRef.current.innerText;
+    const selText = range.toString();
+    if (!selText.trim()) return;
     const preRange = range.cloneRange();
     preRange.selectNodeContents(containerRef.current);
     preRange.setEnd(range.startContainer, range.startOffset);
     const start = preRange.toString().length;
-    const end = start + range.toString().length;
+    const end = start + selText.length;
     if (end <= start) return;
-
     const rect = range.getBoundingClientRect();
-    const containerRect = containerRef.current.getBoundingClientRect();
-    setToolbar({
-      x: rect.left - containerRect.left + rect.width / 2,
-      y: rect.top - containerRect.top - 8,
-      selectedText: containerText.slice(start, end),
-      startOffset: start,
-      endOffset: end,
-    });
-    setAnnotationInput("");
-    setShowAnnotation(false);
+    const toolbarX = Math.min(Math.max(rect.left + rect.width / 2 - 120, 8), window.innerWidth - 260);
+    const toolbarY = Math.min(rect.bottom + 8, window.innerHeight - 120);
+    setToolbar({ x: toolbarX, y: toolbarY, selectedText: selText, startOffset: start, endOffset: end });
+    setAnnotationInput(""); setShowAnnotation(false);
   }, []);
 
   const applyMark = (markType: MarkType, color: string) => {
     if (!toolbar) return;
-    const h: Highlight = {
-      id: Date.now().toString(),
-      start: toolbar.startOffset,
-      end: toolbar.endOffset,
-      color,
-      markType,
-      bold: boldToggle || undefined,
-      text: toolbar.selectedText,
-      annotation: annotationInput.trim() || undefined,
-    };
-    onAddHighlight(h);
-    setToolbar(null);
-    setBoldToggle(false);
-    window.getSelection()?.removeAllRanges();
+    const h: Highlight = { id: Date.now().toString(), start: toolbar.startOffset, end: toolbar.endOffset, color, markType, bold: boldToggle || undefined, text: toolbar.selectedText, annotation: annotationInput.trim() || undefined };
+    onAddHighlight(h); setToolbar(null); setBoldToggle(false); window.getSelection()?.removeAllRanges();
   };
 
-  // 把 content 依 highlights 分段渲染（完全比照 MyNotes）
-  const renderSegments = () => {
-    if (!highlights.length) return <MarkdownRenderer>{content}</MarkdownRenderer>;
-
+  const renderTextSegment = (text: string, globalStart: number, keyPrefix: string): React.JSX.Element[] => {
+    if (!highlights.length) return [<span key={keyPrefix}>{text}</span>];
     const sorted = [...highlights].sort((a, b) => a.start - b.start);
-    const segments: JSX.Element[] = [];
-    let cursor = 0;
-
+    const segs: React.JSX.Element[] = [];
+    let cursor = globalStart;
+    const globalEnd = globalStart + text.length;
     sorted.forEach((h) => {
       const s = Math.max(h.start, cursor);
-      const e = h.end;
-      if (s >= e) return;
-      if (cursor < s) {
-        segments.push(<span key={`plain-${cursor}`}>{content.slice(cursor, s)}</span>);
-      }
-      const markType = h.markType || "highlight";
-      const colorObj = HIGHLIGHT_COLORS.find(c => c.value === h.color) || HIGHLIGHT_COLORS[0];
-      const markStyle: React.CSSProperties = {
-        borderRadius: "2px",
-        padding: "0 1px",
-        cursor: h.annotation ? "pointer" : "default",
-        fontWeight: h.bold ? "bold" : undefined,
-        ...(markType === "highlight" ? {
-          backgroundColor: h.color,
-          color: colorObj.text,
-        } : markType === "color" ? {
-          color: h.color,
-          backgroundColor: "transparent",
-        } : markType === "underline" ? {
-          textDecoration: "underline",
-          textDecorationColor: h.color,
-          backgroundColor: "transparent",
-          color: "inherit",
-        } : markType === "bold" ? {
-          fontWeight: "bold",
-          backgroundColor: "transparent",
-          color: "inherit",
-        } : {}),
-      };
-      segments.push(
-        <span key={h.id} style={{ position: "relative", display: "inline" }}>
-          <mark
-            style={markStyle}
-            onClick={(e) => {
-              if (!h.annotation) return;
-              const rect = (e.target as HTMLElement).getBoundingClientRect();
-              const containerRect = containerRef.current!.getBoundingClientRect();
-              setAnnotationPos({ x: rect.left - containerRect.left, y: rect.bottom - containerRect.top + 4 });
-              setActiveAnnotation(activeAnnotation?.id === h.id ? null : h);
-            }}
-          >
-            {content.slice(s, e)}
-            {h.annotation && (
-              <MessageSquare
-                style={{ display: "inline", width: 12, height: 12, marginLeft: 2, verticalAlign: "middle", opacity: 0.7 }}
-              />
-            )}
-          </mark>
-          {activeAnnotation?.id === h.id && (
-            <span
-              style={{
-                position: "absolute",
-                left: 0,
-                top: "100%",
-                zIndex: 50,
-                background: "#1d4ed8",
-                color: "#ffffff",
-                borderRadius: 8,
-                padding: "7px 12px",
-                fontSize: 12,
-                fontWeight: 600,
-                maxWidth: 260,
-                whiteSpace: "pre-wrap",
-                boxShadow: "0 4px 16px rgba(29,78,216,0.5)",
-                border: "2px solid #3b82f6",
-                marginTop: 6,
-              }}
-            >
-              💬 {h.annotation}
-            </span>
-          )}
-        </span>
-      );
+      const e = Math.min(h.end, globalEnd);
+      if (s >= e || s >= globalEnd || e <= globalStart) return;
+      if (cursor < s) segs.push(<span key={`${keyPrefix}-plain-${cursor}`}>{plainText.slice(cursor, s)}</span>);
+      const mt = h.markType || "highlight";
+      const co = HIGHLIGHT_COLORS.find(c => c.value === h.color) || HIGHLIGHT_COLORS[0];
+      const ms: React.CSSProperties = { borderRadius: "2px", padding: "0 1px", cursor: h.annotation ? "pointer" : "default", fontWeight: h.bold ? "bold" : undefined, backgroundColor: "transparent", ...(mt === "highlight" ? { backgroundColor: h.color, color: co.text } : mt === "color" ? { color: h.color } : mt === "underline" ? { textDecoration: "underline", textDecorationColor: h.color, color: "inherit" } : mt === "bold" ? { fontWeight: "bold", color: "inherit" } : {}) };
+      segs.push(<span key={`${keyPrefix}-h-${h.id}`} style={{ position: "relative", display: "inline" }}><mark style={ms} onClick={() => { if (!h.annotation) return; setActiveAnnotation(activeAnnotation?.id === h.id ? null : h); }}>{plainText.slice(s, e)}{h.annotation && <MessageSquare style={{ display: "inline", width: 12, height: 12, marginLeft: 2, verticalAlign: "middle", opacity: 0.7 }} />}</mark>{activeAnnotation?.id === h.id && <span style={{ position: "absolute", left: 0, top: "100%", zIndex: 50, background: "#1d4ed8", color: "#ffffff", borderRadius: 8, padding: "7px 12px", fontSize: 12, fontWeight: 600, maxWidth: 260, whiteSpace: "pre-wrap", boxShadow: "0 4px 16px rgba(29,78,216,0.5)", border: "2px solid #3b82f6", marginTop: 6 }}>💬 {h.annotation}</span>}</span>);
       cursor = e;
     });
-
-    if (cursor < content.length) {
-      segments.push(<span key="plain-end">{content.slice(cursor)}</span>);
-    }
-    return <>{segments}</>;
+    if (cursor < globalEnd) segs.push(<span key={`${keyPrefix}-tail`}>{plainText.slice(cursor, globalEnd)}</span>);
+    return segs;
   };
+
+  const renderLines = () => (
+    <div style={{ lineHeight: 1.9 }}>
+      {parsed.lines.map((line, li) => {
+        const { text, style, startOffset, inlineBolds } = line;
+        const applyBolds = (t: string, gs: number, kp: string): React.JSX.Element[] => {
+          if (!inlineBolds.length) return renderTextSegment(t, gs, kp);
+          const result: React.JSX.Element[] = [];
+          let pos = 0;
+          inlineBolds.forEach((b, bi) => {
+            if (pos < b.start) result.push(...renderTextSegment(t.slice(pos, b.start), gs + pos, `${kp}-pre${bi}`));
+            result.push(<strong key={`${kp}-bw${bi}`} style={{ fontWeight: 700 }}>{renderTextSegment(t.slice(b.start, b.end), gs + b.start, `${kp}-bold${bi}`)}</strong>);
+            pos = b.end;
+          });
+          if (pos < t.length) result.push(...renderTextSegment(t.slice(pos), gs + pos, `${kp}-post`));
+          return result;
+        };
+        const children = applyBolds(text, startOffset, `l${li}`);
+        if (style === 'h1') return <h2 key={li} style={{ fontSize: 16, fontWeight: 700, marginTop: 14, marginBottom: 4, color: 'var(--foreground)', borderBottom: '2px solid var(--border)', paddingBottom: 4 }}>{children}</h2>;
+        if (style === 'h2') return <h3 key={li} style={{ fontSize: 15, fontWeight: 700, marginTop: 12, marginBottom: 3, color: 'var(--foreground)' }}>{children}</h3>;
+        if (style === 'h3') return <h4 key={li} style={{ fontSize: 14, fontWeight: 600, marginTop: 10, marginBottom: 2, color: 'var(--foreground)' }}>{children}</h4>;
+        if (style === 'list') return <div key={li} style={{ paddingLeft: 4, marginBottom: 2, display: 'flex', alignItems: 'flex-start', gap: 4 }}><span style={{ flex: 1, minWidth: 0 }}>{children}</span></div>;
+        if (!text.trim()) return <div key={li} style={{ height: 8 }} />;
+        return <p key={li} style={{ marginBottom: 4 }}>{children}</p>;
+      })}
+    </div>
+  );
 
   return (
     <div style={{ position: "relative" }}>
-      {/* 工具列 */}
       {toolbar && (
-        <div
-          style={{
-            position: "absolute",
-            left: toolbar.x - 120,
-            top: toolbar.y - 80,
-            zIndex: 100,
-            background: "#1e293b",
-            borderRadius: 10,
-            padding: "8px 10px",
-            boxShadow: "0 4px 20px rgba(0,0,0,0.4)",
-            minWidth: 240,
-          }}
-        >
+        <div ref={toolbarRef} style={{ position: "fixed", left: toolbar.x, top: toolbar.y, zIndex: 9999, background: "#1e293b", borderRadius: 10, padding: "8px 10px", boxShadow: "0 4px 20px rgba(0,0,0,0.4)", minWidth: 240 }}>
           <div style={{ display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap", marginBottom: showAnnotation ? 8 : 0 }}>
             <span style={{ color: "#94a3b8", fontSize: 10, minWidth: 28 }}>螢光筆</span>
-            {HIGHLIGHT_COLORS.map((c) => (
-              <button key={c.value} onClick={() => applyMark("highlight", c.value)}
-                style={{ width: 18, height: 18, borderRadius: "50%", background: c.value, border: "2px solid rgba(255,255,255,0.3)", cursor: "pointer", flexShrink: 0 }}
-                title={`螢光筆—${c.label}`} />
-            ))}
+            {HIGHLIGHT_COLORS.map((c) => (<button key={c.value} onClick={() => applyMark("highlight", c.value)} style={{ width: 18, height: 18, borderRadius: "50%", background: c.value, border: "2px solid rgba(255,255,255,0.3)", cursor: "pointer", flexShrink: 0 }} title={`螢光筆—${c.label}`} />))}
             <span style={{ width: 1, height: 16, background: "#475569", margin: "0 2px" }} />
             <span style={{ color: "#94a3b8", fontSize: 10, minWidth: 28 }}>變色</span>
-            {TEXT_COLORS.map((c) => (
-              <button key={c.value} onClick={() => applyMark("color", c.value)}
-                style={{ width: 18, height: 18, borderRadius: "50%", background: c.value, border: "2px solid rgba(255,255,255,0.3)", cursor: "pointer", flexShrink: 0 }}
-                title={`文字變色—${c.label}`} />
-            ))}
+            {TEXT_COLORS.map((c) => (<button key={c.value} onClick={() => applyMark("color", c.value)} style={{ width: 18, height: 18, borderRadius: "50%", background: c.value, border: "2px solid rgba(255,255,255,0.3)", cursor: "pointer", flexShrink: 0 }} title={`文字變色—${c.label}`} />))}
             <span style={{ width: 1, height: 16, background: "#475569", margin: "0 2px" }} />
-            <button onClick={() => applyMark("underline", "#60a5fa")}
-              style={{ color: "#94a3b8", background: "none", border: "1px solid #475569", borderRadius: 4, cursor: "pointer", fontSize: 12, padding: "1px 6px", textDecoration: "underline", fontWeight: 600 }}
-              title="底線">U</button>
-            <button onClick={() => setBoldToggle(b => !b)}
-              style={{ color: boldToggle ? "#f8fafc" : "#94a3b8", background: boldToggle ? "#3b82f6" : "none", border: "1px solid " + (boldToggle ? "#3b82f6" : "#475569"), borderRadius: 4, cursor: "pointer", fontSize: 12, padding: "1px 6px", fontWeight: 700 }}
-              title="加粗">B</button>
+            <button onClick={() => applyMark("underline", "#60a5fa")} style={{ color: "#94a3b8", background: "none", border: "1px solid #475569", borderRadius: 4, cursor: "pointer", fontSize: 12, padding: "1px 6px", textDecoration: "underline", fontWeight: 600 }} title="底線">U</button>
+            <button onClick={() => setBoldToggle(b => !b)} style={{ color: boldToggle ? "#f8fafc" : "#94a3b8", background: boldToggle ? "#3b82f6" : "none", border: "1px solid " + (boldToggle ? "#3b82f6" : "#475569"), borderRadius: 4, cursor: "pointer", fontSize: 12, padding: "1px 6px", fontWeight: 700 }} title="加粗">B</button>
             <span style={{ width: 1, height: 16, background: "#475569", margin: "0 2px" }} />
-            <button onClick={() => setShowAnnotation(!showAnnotation)}
-              style={{ color: showAnnotation ? "#60a5fa" : "#94a3b8", background: "none", border: "none", cursor: "pointer", display: "flex", alignItems: "center", gap: 2 }}
-              title="加旁注">
-              <MessageSquare size={13} />
-              <span style={{ fontSize: 10 }}>旁注</span>
-            </button>
-            <button onClick={() => setToolbar(null)}
-              style={{ marginLeft: "auto", color: "#94a3b8", background: "none", border: "none", cursor: "pointer" }}>
-              <X size={14} />
-            </button>
+            <button onClick={() => setShowAnnotation(!showAnnotation)} style={{ color: showAnnotation ? "#60a5fa" : "#94a3b8", background: "none", border: "none", cursor: "pointer", display: "flex", alignItems: "center", gap: 2 }} title="加旁注"><MessageSquare size={13} /><span style={{ fontSize: 10 }}>旁注</span></button>
+            <button onClick={() => setToolbar(null)} style={{ marginLeft: "auto", color: "#94a3b8", background: "none", border: "none", cursor: "pointer" }}><X size={14} /></button>
           </div>
           {showAnnotation && (
             <div style={{ display: "flex", gap: 6 }}>
-              <input autoFocus value={annotationInput} onChange={(e) => setAnnotationInput(e.target.value)}
-                placeholder="輸入補充說明..."
-                style={{ flex: 1, background: "#334155", border: "1px solid #475569", borderRadius: 6, padding: "4px 8px", color: "#f1f5f9", fontSize: 12 }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") applyMark("highlight", HIGHLIGHT_COLORS[0].value);
-                  if (e.key === "Escape") setToolbar(null);
-                }} />
-              <button onClick={() => applyMark("highlight", HIGHLIGHT_COLORS[0].value)}
-                style={{ background: "#3b82f6", color: "white", border: "none", borderRadius: 6, padding: "4px 10px", cursor: "pointer", fontSize: 12 }}>確認</button>
+              <input autoFocus value={annotationInput} onChange={(e) => setAnnotationInput(e.target.value)} placeholder="輸入補充說明..." style={{ flex: 1, background: "#334155", border: "1px solid #475569", borderRadius: 6, padding: "4px 8px", color: "#f1f5f9", fontSize: 12 }} onKeyDown={(e) => { if (e.key === "Enter") applyMark("highlight", HIGHLIGHT_COLORS[0].value); if (e.key === "Escape") setToolbar(null); }} />
+              <button onClick={() => applyMark("highlight", HIGHLIGHT_COLORS[0].value)} style={{ background: "#3b82f6", color: "white", border: "none", borderRadius: 6, padding: "4px 10px", cursor: "pointer", fontSize: 12 }}>確認</button>
             </div>
           )}
         </div>
       )}
-
-      {/* 點擊空白處關閉氣泡 */}
-      <div
-        ref={containerRef}
-        onMouseUp={handleMouseUp}
-        onClick={(e) => {
-          if ((e.target as HTMLElement).tagName !== "MARK") setActiveAnnotation(null);
-        }}
-        style={{ lineHeight: 1.9, userSelect: "text", cursor: "text", whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: "15px" }}
-      >
-        {renderSegments()}
+      <div ref={containerRef} onMouseUp={handleMouseUp} onClick={(e) => { if ((e.target as HTMLElement).tagName !== "MARK") setActiveAnnotation(null); }} style={{ userSelect: "text", cursor: "text", wordBreak: "break-word", fontSize: "15px" }}>
+        {renderLines()}
       </div>
     </div>
   );
