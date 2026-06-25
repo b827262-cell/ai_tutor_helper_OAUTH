@@ -1150,7 +1150,7 @@ export default function StudyHelp() {
             <div className="flex-1">
               <h3 className="font-semibold text-foreground mb-1">開啟本機檔案</h3>
               <p className="text-sm text-muted-foreground mb-3">
-                直接從電腦開啟 PDF、圖片或 Word 文件（各扣 1 點，關閉後失效）
+                直接從電腦開啟 PDF 或圖片（各扣 1 點，關閉後失效）
               </p>
               <div className="grid grid-cols-2 gap-2">
                 <Button
@@ -1176,15 +1176,15 @@ export default function StudyHelp() {
                   <span className="text-[10px] text-emerald-400">-1點</span>
                 </Button>
                 <Button
-                  onClick={() => localWordInputRef.current?.click()}
+                  onClick={() => toast.info('Word 請先在 Word 中「另存為 PDF」，再使用「開啟本機 PDF」開啟', { duration: 6000 })}
                   variant="outline"
                   className="flex flex-col items-center justify-center gap-1 border-blue-300 text-blue-700 hover:bg-blue-50 text-xs h-14 px-2"
                 >
                   <div className="flex items-center gap-1">
                     <FileType2 className="w-3.5 h-3.5" />
-                    <span>本機 Word</span>
+                    <span>Word 說明</span>
                   </div>
-                  <span className="text-[10px] text-blue-400">-1點</span>
+                  <span className="text-[10px] text-blue-400">提示</span>
                 </Button>
                 <Button
                   onClick={handlePptHint}
@@ -1201,7 +1201,7 @@ export default function StudyHelp() {
               {/* hidden file inputs */}
               <input ref={localFileInputRef} type="file" accept=".pdf" className="hidden" onChange={handleLocalFileSelect} />
               <input ref={localImageInputRef} type="file" accept="image/*" className="hidden" onChange={handleLocalImageSelect} />
-              <input ref={localWordInputRef} type="file" accept=".docx,.doc" className="hidden" onChange={handleLocalWordSelect} />
+              {/* Word 上傳已停用，請同學先轉 PDF */}
             </div>
           </div>
         </div>
