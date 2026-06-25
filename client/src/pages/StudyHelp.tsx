@@ -760,13 +760,22 @@ export default function StudyHelp() {
     <div className="min-h-screen bg-gradient-to-b from-blue-50 to-white" style={{overflowX:'hidden'}}>
       <div className="w-full max-w-2xl mx-auto px-4 py-8" style={{boxSizing:'border-box'}}>
 
-        <button
-          onClick={() => navigate("/")}
-          className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground mb-6 transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          返回首頁
-        </button>
+        <div className="flex items-center justify-between mb-6">
+          <button
+            onClick={() => navigate("/")}
+            className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            返回首頁
+          </button>
+          <button
+            onClick={() => navigate("/study-help-notes")}
+            className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-xl border font-medium transition-colors shadow-sm bg-white text-blue-600 border-blue-300 hover:bg-blue-50"
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            課業答疑筆記
+          </button>
+        </div>
 
         <div className="text-center mb-8">
           <div className="w-16 h-16 rounded-2xl bg-blue-100 flex items-center justify-center mx-auto mb-4">
