@@ -17,6 +17,8 @@ import {
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { marked } from "marked";
+import katex from "katex";
+import "katex/dist/katex.min.css";
 
 // ─── 型別 ───────────────────────────────────────────────
 type MarkType = "highlight" | "color" | "underline" | "bold";
@@ -131,8 +133,33 @@ function HighlightedContent({
     return i;
   };
 
+  // 將 LaTeX 公式轉換為 KaTeX HTML（在 marked 渲染前處理）
+  const renderLatex = (text: string): string => {
+    let result = text;
+    // 處理 display math: \[...\] 和 $$...$$
+    result = result.replace(/\$\$([\s\S]+?)\$\$/g, (_, math) => {
+      try { return katex.renderToString(math.trim(), { displayMode: true, throwOnError: false }); }
+      catch { return `<span class="text-red-500">[LaTeX Error]</span>`; }
+    });
+    result = result.replace(/\\\[([\s\S]+?)\\\]/g, (_, math) => {
+      try { return katex.renderToString(math.trim(), { displayMode: true, throwOnError: false }); }
+      catch { return `<span class="text-red-500">[LaTeX Error]</span>`; }
+    });
+    // 處理 inline math: \(...\) 和 $...$（避免誤觸美元符號）
+    result = result.replace(/\\\(([\s\S]+?)\\\)/g, (_, math) => {
+      try { return katex.renderToString(math.trim(), { displayMode: false, throwOnError: false }); }
+      catch { return `<span class="text-red-500">[LaTeX Error]</span>`; }
+    });
+    // 單個 $...$ inline（謹慎：只匹配非空且不含換行的）
+    result = result.replace(/\$([^$\n]+?)\$/g, (_, math) => {
+      try { return katex.renderToString(math.trim(), { displayMode: false, throwOnError: false }); }
+      catch { return `$${math}$`; }
+    });
+    return result;
+  };
+
   // 永遠用 marked 渲染，確保 innerText 偏移量和 HTML 偏移量計算一致
-  const rawHtml = marked.parse(content, { async: false }) as string;
+  const rawHtml = marked.parse(renderLatex(content), { async: false }) as string;
 
   const buildHtmlWithMarks = () => {
     if (!highlights.length) return rawHtml;
@@ -161,7 +188,7 @@ function HighlightedContent({
 
   const renderSegments = () => (
     <div
-      className="prose prose-sm max-w-none prose-headings:text-foreground prose-headings:font-semibold prose-p:my-2 prose-li:my-0.5 prose-ul:my-2 prose-ol:my-2 text-sm leading-relaxed"
+      className="prose prose-sm max-w-none prose-headings:text-foreground prose-headings:font-semibold prose-headings:mt-4 prose-headings:mb-2 prose-p:my-2 prose-p:leading-relaxed prose-li:my-1 prose-ul:my-2 prose-ol:my-2 prose-strong:text-foreground prose-strong:font-semibold prose-blockquote:border-l-4 prose-blockquote:border-blue-400 prose-blockquote:bg-blue-50 prose-blockquote:py-1 prose-blockquote:px-3 prose-blockquote:rounded-r prose-code:bg-muted prose-code:px-1 prose-code:rounded prose-code:text-xs text-sm leading-relaxed [&_.katex-display]:my-3 [&_.katex-display]:overflow-x-auto [&_.katex]:text-base"
       dangerouslySetInnerHTML={{ __html: buildHtmlWithMarks() }}
       onClick={(e) => {
         const target = e.target as HTMLElement;
