@@ -1178,7 +1178,7 @@ export function ChapterEditor({
         {/* 全書一鍵批次出題 */}
         {chapters.length > 0 && (
           <>
-          <div className="bg-green-50 border border-green-200 rounded-lg px-3 py-2 mb-2 space-y-2">
+          <div className="hidden bg-green-50 border border-green-200 rounded-lg px-3 py-2 mb-2 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs text-green-700 font-medium">AI 自動出題</span>
               <div className="flex items-center gap-1.5">
@@ -1278,7 +1278,7 @@ export function ChapterEditor({
           </div>
 
           {/* 批次預生成頁面快取 */}
-          <div className="bg-orange-50 border border-orange-200 rounded-lg px-3 py-2 mb-2 space-y-2">
+          <div className="hidden bg-orange-50 border border-orange-200 rounded-lg px-3 py-2 mb-2 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs text-orange-700 font-medium">頁面快取（整理重點 / 考點 / 用例子解釋）</span>
               <div className="flex items-center gap-1">
