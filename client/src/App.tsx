@@ -156,6 +156,7 @@ const AdminQuestionBankCenter = lazy(() => import("./pages/AdminQuestionBankCent
 const AdminQuestionBankImport = lazy(() => import("./pages/AdminQuestionBankImport"));
 const GetExamPaper = lazy(() => import("./pages/GetExamPaper"));
 const ExamNotes = lazy(() => import("./pages/ExamNotes"));
+const ExamQuestionBank = lazy(() => import("./pages/ExamQuestionBank"));
 const StudyHelp = lazy(() => import("./pages/StudyHelp"));
 const StudyHelpNotes = lazy(() => import("./pages/StudyHelpNotes"));
 
@@ -309,6 +310,7 @@ function Router() {
       <Route path="/admin/question-bank-center/:setId" component={AdminQuestionBankCenter} />
       <Route path="/exam-paper" component={GetExamPaper} />
       <Route path="/exam-notes" component={ExamNotes} />
+      <Route path="/exam-question-bank" component={ExamQuestionBank} />
       <Route path="/study-help" component={StudyHelp} />
       <Route path="/study-help-notes" component={StudyHelpNotes} />
       <Route path={"/404"} component={NotFound} />

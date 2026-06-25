@@ -117,6 +117,15 @@ export default function GetExamPaper() {
   const [showAiDialog, setShowAiDialog] = useState(false);
   const [promptMode, setPromptMode] = useState<'brief' | 'detail' | 'plain' | 'keypoints' | 'comic_japanese' | 'comic_ancient'>('detail');
   const [comicStyle, setComicStyle] = useState<'comic_japanese' | 'comic_ancient'>('comic_japanese');
+  // ── 選擇題/出題模式 ──
+  const [isQuizPromptMode, setIsQuizPromptMode] = useState<false | 'choice' | 'generate'>(false);
+  const [importToken, setImportToken] = useState<string | null>(null);
+  // 貼入考古題庫（generate 模式）
+  const [showPasteToExamBank, setShowPasteToExamBank] = useState(false);
+  const [pasteJsonText, setPasteJsonText] = useState('');
+  const [pasteToBankId, setPasteToBankId] = useState<number | null>(null);
+  const [pasteNewBankTitle, setPasteNewBankTitle] = useState('');
+  const [pasteMode, setPasteMode] = useState<'existing' | 'new'>('new');
 
   // ── 本機 PDF 讀取 ──
   const [localBlobUrl, setLocalBlobUrl] = useState<string | null>(null);
@@ -129,6 +138,22 @@ export default function GetExamPaper() {
   const localImageRef = useRef<HTMLImageElement>(null);
   // ── 扣點 mutation ──
   const deductCreditsMutation = trpc.credits.deductCredits.useMutation();
+  // ── 考古題庫 token ──
+  const generateExamImportTokenMutation = trpc.questionBanks.generateExamImportToken.useMutation({
+    onSuccess: (res) => { setImportToken(res.token); },
+    onError: () => { setImportToken(null); },
+  });
+  const { data: examBanksData } = trpc.questionBanks.list.useQuery(undefined, { enabled: showPasteToExamBank, staleTime: 0 });
+  const examBanks: Array<{ id: number; title: string; questionType: string; questionCount: number }> = (examBanksData?.data as any[]) || [];
+  const appendFromScreenshotMutation = trpc.questionBanks.appendFromScreenshot.useMutation({
+    onSuccess: (res) => {
+      toast.success(`✅ 已存入考古題庫！共 ${res.newTotal} 題`, { duration: 3000 });
+      setShowPasteToExamBank(false);
+      setPasteJsonText('');
+      utils.questionBanks.list.invalidate();
+    },
+    onError: (e) => toast.error(`存入失敗：${e.message}`),
+  });
   // ── Refs ──
   const pdfAreaRef = useRef<HTMLDivElement>(null);
   const pdfViewportCaptureFnRef = useRef<(() => string | null) | null>(null);
@@ -620,8 +645,17 @@ export default function GetExamPaper() {
             </span>
           )}
         </button>
+      </div>
 
-
+      {/* 我的考古題庫按鈕 */}
+      <div className="relative static">
+        <button
+          onClick={() => navigate('/exam-question-bank')}
+          className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-xl border font-medium transition-colors shadow-sm bg-white text-violet-600 border-violet-300 hover:bg-violet-50"
+        >
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
+          我的考古題庫
+        </button>
       </div>
     </div>
   );
@@ -870,11 +904,143 @@ export default function GetExamPaper() {
                   <img src={screenshotDataUrl} alt="截圖" className="w-full object-contain" style={{maxHeight:'120px'}} />
                 </div>
 
-                {/* 解析 Prompt 區 */}
-                <div className="space-y-2">
+                {/* 模式切換按鈕 */}
+                <div className="flex gap-1.5">
+                  <button
+                    className={`flex-1 flex items-center justify-center gap-1.5 text-xs px-2 py-1.5 rounded-lg font-medium transition-colors border ${
+                      isQuizPromptMode === false
+                        ? 'bg-violet-500 text-white border-violet-500'
+                        : 'bg-card text-muted-foreground border-border hover:border-violet-400 hover:text-violet-600'
+                    }`}
+                    onClick={() => { setIsQuizPromptMode(false); setImportToken(null); }}
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>
+                    解析模式
+                  </button>
+                  <button
+                    className={`flex-1 flex items-center justify-center gap-1.5 text-xs px-2 py-1.5 rounded-lg font-medium transition-colors border ${
+                      isQuizPromptMode === 'choice'
+                        ? 'bg-green-500 text-white border-green-500'
+                        : 'bg-card text-muted-foreground border-border hover:border-green-400 hover:text-green-600'
+                    }`}
+                    onClick={() => {
+                      setIsQuizPromptMode('choice');
+                      setImportToken(null);
+                      generateExamImportTokenMutation.mutate();
+                      toast.success('選擇題測驗模式！AI 會回傳 JSON 存入考古題庫 ☑️', { duration: 3000 });
+                    }}
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
+                    ☑️ 選擇題（自創題庫）
+                  </button>
+                  <button
+                    className={`flex-1 flex items-center justify-center gap-1.5 text-xs px-2 py-1.5 rounded-lg font-medium transition-colors border ${
+                      isQuizPromptMode === 'generate'
+                        ? 'bg-amber-500 text-white border-amber-500'
+                        : 'bg-card text-muted-foreground border-border hover:border-amber-400 hover:text-amber-600'
+                    }`}
+                    onClick={() => {
+                      setIsQuizPromptMode('generate');
+                      toast.success('📝 出題模式！複製 Prompt 1 + 圖片貼到 AI，作答後複製 Prompt 2 轉 JSON', { duration: 3500 });
+                    }}
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                    📝 出題
+                  </button>
+                </div>
+
+                {/* 出題模式（generate）：兩段 Prompt UI */}
+                {isQuizPromptMode === 'generate' && (() => {
+                  const generatePrompt1 = '請辨識圖片中的文字內容，根據此內容出一道選擇題。只呈現「題目」和「四個選項（A/B/C/D）」，不要附上答案和解析（讓學生先作答）。注意：題目文字中不要加入「根據圖片內容」、「根據上文」等說明語句，直接寫題目本身即可。所有文字使用繁體中文。';
+                  const generatePrompt2 = '請公布上面那道題的正確答案，並給出詳細解析。接著請將該題轉成以下 JSON 格式，只輸出 JSON 不要其他說明：\n[{"q":"題目","opts":["選項A","選項B","選項C","選項D"],"ans":"A","explain":"解析"}]';
+                  return (
+                    <div className="w-full rounded-lg border px-3 py-2 text-xs bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 space-y-2">
+                      <div className="font-semibold flex items-center gap-1.5">
+                        <span>📝 出題 Prompt</span>
+                        <span className="text-[10px] font-normal text-amber-500 dark:text-amber-400">（兩步驟流程）</span>
+                      </div>
+                      <div className="text-[10px] leading-relaxed bg-amber-100/60 dark:bg-amber-900/20 rounded p-2 space-y-0.5">
+                        <div>📌 <span className="font-medium">步驟 1：</span>複製 Prompt 1 + 複製圖片 → 貼到 AI → AI 只出題目和選項（不含答案）→ 先作答！</div>
+                        <div>📌 <span className="font-medium">步驟 2（選用）：</span>作答完後 → 複製 Prompt 2 → 貼到<span className="font-medium">同一 AI 對話</span> → AI 公布答案+解析+JSON → 複製 JSON 貼回題庫</div>
+                      </div>
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="font-medium text-[11px]">Prompt 1「出題」</span>
+                          <div className="flex gap-1">
+                            <button
+                              className="flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-blue-500 hover:bg-blue-600 text-white font-medium transition-colors"
+                              onClick={async () => {
+                                if (!screenshotDataUrl) return;
+                                try {
+                                  const res = await fetch(screenshotDataUrl);
+                                  const blob = await res.blob();
+                                  await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                                  toast.success('截圖已複製！直接貼到 AI 對話框即可 📋', { duration: 2500 });
+                                } catch { toast.error('複製失敗'); }
+                              }}
+                            >
+                              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                              複製圖片
+                            </button>
+                            <button
+                              className="flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-white/70 dark:bg-black/20 border border-current/20 hover:bg-white dark:hover:bg-black/30 font-medium transition-colors"
+                              onClick={async () => {
+                                try { await navigator.clipboard.writeText(generatePrompt1); toast.success('Prompt 1 已複製！', { duration: 2500 }); }
+                                catch { toast.error('複製失敗，請手動複製'); }
+                              }}
+                            >
+                              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" /></svg>
+                              複製 Prompt 1
+                            </button>
+                          </div>
+                        </div>
+                        <div className="font-mono text-[10px] leading-relaxed bg-white/50 dark:bg-black/20 rounded p-2 max-h-16 overflow-y-auto whitespace-pre-wrap break-all select-all text-gray-800 dark:text-gray-200">{generatePrompt1}</div>
+                      </div>
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="font-medium text-[11px]">Prompt 2「轉 JSON」</span>
+                          <button
+                            className="flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-white/70 dark:bg-black/20 border border-current/20 hover:bg-white dark:hover:bg-black/30 font-medium transition-colors"
+                            onClick={async () => {
+                              try { await navigator.clipboard.writeText(generatePrompt2); toast.success('Prompt 2 已複製！', { duration: 2500 }); }
+                              catch { toast.error('複製失敗，請手動複製'); }
+                            }}
+                          >
+                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" /></svg>
+                            複製 Prompt 2
+                          </button>
+                        </div>
+                        <div className="font-mono text-[10px] leading-relaxed bg-white/50 dark:bg-black/20 rounded p-2 max-h-16 overflow-y-auto whitespace-pre-wrap break-all select-all text-gray-800 dark:text-gray-200">{generatePrompt2}</div>
+                      </div>
+                      <button
+                        className="w-full flex items-center justify-center gap-2 text-xs px-3 py-2 rounded-lg font-medium bg-amber-500 hover:bg-amber-600 text-white transition-colors mt-1"
+                        onClick={async () => {
+                          let clipText = '';
+                          try { clipText = await navigator.clipboard.readText(); } catch {}
+                          setPasteJsonText(clipText);
+                          setPasteMode(examBanks.filter(b => b.questionType === 'choice').length > 0 ? 'existing' : 'new');
+                          setPasteToBankId(examBanks.filter(b => b.questionType === 'choice').length > 0 ? examBanks.filter(b => b.questionType === 'choice')[0].id : null);
+                          setPasteNewBankTitle('考古題 AI 出題');
+                          setShowPasteToExamBank(true);
+                        }}
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>
+                        📥 貼入我的考古題庫
+                      </button>
+                    </div>
+                  );
+                })()}
+
+                {/* 解析 Prompt 區（解析模式 or 選擇題模式） */}
+                {isQuizPromptMode !== 'generate' ? <div className="space-y-2">
+                  {isQuizPromptMode === 'choice' && (
+                    <div className="text-[10px] leading-relaxed bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 rounded p-2 text-green-700 dark:text-green-300">
+                      ☑️ AI 會回傳 JSON 格式選擇題，複製後點「📥 貼入我的考古題庫」存入題庫
+                    </div>
+                  )}
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-medium text-foreground shrink-0">📋 解析 Prompt</p>
-                    <div className="flex items-center gap-1.5">
+                    <p className="text-xs font-medium text-foreground shrink-0">{isQuizPromptMode === 'choice' ? '☑️ 選擇題 Prompt' : '📋 解析 Prompt'}</p>
+                    {isQuizPromptMode === false && <div className="flex items-center gap-1.5">
                       {/* 漫畫風格下拉選單（緊接在 tab 旁） */}
                       {(promptMode === 'comic_japanese' || promptMode === 'comic_ancient') && (
                         <select
@@ -906,11 +1072,13 @@ export default function GetExamPaper() {
                           >{opt.label}</button>
                         ))}
                       </div>
-                    </div>
+                    </div>}
                   </div>
 
                   <div className="bg-muted rounded-lg p-2.5 text-[10px] leading-relaxed font-mono whitespace-pre-wrap break-all select-all overflow-y-auto" style={{maxHeight: (promptMode === 'comic_japanese' || promptMode === 'comic_ancient') ? '120px' : '60px'}}>
-                    {promptText}
+                    {isQuizPromptMode === 'choice'
+                      ? `請辨識圖片中的選擇題，只處理題目和四個選項都完整的題目，忽略不完整的題目。請回傳 JSON 陣列格式（不要有其他說明文字）：\n[{"q":"題目文字（不含選項），如有表格用 HTML <table> 輸出","opts":["選項一的內容","選項二的內容","選項三的內容","選項四的內容"],"ans":"A","explain":"解析說明","_token":"${importToken ?? ''}"}]\n注意：1) opts 陣列中每個選項只寫選項內容，不要包含 A. B. C. D. 前綴。 2) ans 只填選項字母（A/B/C/D），explain 請給出詳細解析。3) 每一題都必須包含 _token 欄位，內容不變。4) 題目中如有表格，必須用 HTML <table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px;"> 格式輸出。`
+                      : promptText}
                   </div>
                   <div className="flex gap-2">
                     <button
@@ -933,7 +1101,9 @@ export default function GetExamPaper() {
                       className="flex-1 flex items-center justify-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-white dark:bg-black/20 border border-border hover:bg-gray-50 dark:hover:bg-black/30 font-medium transition-colors"
                       onClick={async () => {
                         try {
-                          await navigator.clipboard.writeText(promptText);
+                          await navigator.clipboard.writeText(isQuizPromptMode === 'choice'
+                            ? `請辨識圖片中的選擇題，只處理題目和四個選項都完整的題目，忽略不完整的題目。請回傳 JSON 陣列格式（不要有其他說明文字）：\n[{"q":"題目文字（不含選項），如有表格用 HTML <table> 輸出","opts":["選項一的內容","選項二的內容","選項三的內容","選項四的內容"],"ans":"A","explain":"解析說明","_token":"${importToken ?? ''}"}]\n注意：1) opts 陣列中每個選項只寫選項內容，不要包含 A. B. C. D. 前綴。 2) ans 只填選項字母（A/B/C/D），explain 請給出詳細解析。3) 每一題都必須包含 _token 欄位，內容不變。4) 題目中如有表格，必須用 HTML <table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px;"> 格式輸出。`
+                            : promptText);
                           toast.success('Prompt 已複製！貼到 AI 輸入框後，再貼上圖片送出 ✅', { duration: 2500 });
                         } catch {
                           toast.error('複製失敗，請手動複製');
@@ -944,7 +1114,26 @@ export default function GetExamPaper() {
                       複製 Prompt
                     </button>
                   </div>
-                </div>
+
+                  {/* 選擇題模式：貼入考古題庫按鈕 */}
+                  {isQuizPromptMode === 'choice' && (
+                    <button
+                      className="w-full flex items-center justify-center gap-2 text-xs px-3 py-2 rounded-lg font-medium bg-green-500 hover:bg-green-600 text-white transition-colors"
+                      onClick={async () => {
+                        let clipText = '';
+                        try { clipText = await navigator.clipboard.readText(); } catch {}
+                        setPasteJsonText(clipText);
+                        setPasteMode(examBanks.filter(b => b.questionType === 'choice').length > 0 ? 'existing' : 'new');
+                        setPasteToBankId(examBanks.filter(b => b.questionType === 'choice').length > 0 ? examBanks.filter(b => b.questionType === 'choice')[0].id : null);
+                        setPasteNewBankTitle('考古題 AI 選擇題');
+                        setShowPasteToExamBank(true);
+                      }}
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>
+                      📥 貼入我的考古題庫
+                    </button>
+                  )}
+                </div> : null}
 
                 {/* AI 按鈕列 */}
                 <div className="space-y-2">
@@ -1002,6 +1191,98 @@ export default function GetExamPaper() {
                   </button>
                 </div>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* 貼入考古題庫對話框 */}
+        {showPasteToExamBank && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4">
+            <div className="bg-card rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+                  <svg className="w-4 h-4 text-violet-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>
+                  貼入我的考古題庫
+                </p>
+                <button onClick={() => setShowPasteToExamBank(false)} className="text-muted-foreground hover:text-foreground">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                </button>
+              </div>
+
+              {/* 選擇存入方式 */}
+              <div className="flex gap-2">
+                <button
+                  className={`flex-1 text-xs py-1.5 rounded-lg border font-medium transition-colors ${
+                    pasteMode === 'new' ? 'bg-violet-500 text-white border-violet-500' : 'bg-card text-muted-foreground border-border hover:border-violet-400'
+                  }`}
+                  onClick={() => setPasteMode('new')}
+                >建立新題庫</button>
+                <button
+                  className={`flex-1 text-xs py-1.5 rounded-lg border font-medium transition-colors ${
+                    pasteMode === 'existing' ? 'bg-violet-500 text-white border-violet-500' : 'bg-card text-muted-foreground border-border hover:border-violet-400'
+                  }`}
+                  onClick={() => setPasteMode('existing')}
+                  disabled={examBanks.filter(b => b.questionType === 'choice').length === 0}
+                >存入現有題庫</button>
+              </div>
+
+              {pasteMode === 'new' ? (
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-foreground">新題庫名稱</label>
+                  <input
+                    className="w-full text-sm px-3 py-2 rounded-lg border border-border bg-muted focus:outline-none focus:ring-2 focus:ring-violet-400"
+                    value={pasteNewBankTitle}
+                    onChange={e => setPasteNewBankTitle(e.target.value)}
+                    placeholder="例：114年中級會計學考古題"
+                  />
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-foreground">選擇題庫</label>
+                  <select
+                    className="w-full text-sm px-3 py-2 rounded-lg border border-border bg-muted focus:outline-none focus:ring-2 focus:ring-violet-400"
+                    value={pasteToBankId ?? ''}
+                    onChange={e => setPasteToBankId(Number(e.target.value))}
+                  >
+                    {examBanks.filter(b => b.questionType === 'choice').map(b => (
+                      <option key={b.id} value={b.id}>{b.title} ({b.questionCount}題)</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-foreground">貼入 AI 回傳的 JSON</label>
+                <textarea
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-border bg-muted focus:outline-none focus:ring-2 focus:ring-violet-400 font-mono"
+                  rows={5}
+                  value={pasteJsonText}
+                  onChange={e => setPasteJsonText(e.target.value)}
+                  placeholder='[{"q":"題目","opts":["選A","選B","選C","選D"],"ans":"A","explain":"解析","_token":"..."}]'
+                />
+              </div>
+
+              <button
+                className="w-full flex items-center justify-center gap-2 text-sm px-4 py-2.5 rounded-xl font-semibold bg-violet-500 hover:bg-violet-600 text-white transition-colors disabled:opacity-50"
+                disabled={appendFromScreenshotMutation.isPending || !pasteJsonText.trim()}
+                onClick={() => {
+                  let questions: any[] = [];
+                  try { questions = JSON.parse(pasteJsonText.trim()); } catch { toast.error('JSON 格式錯誤，請確認 AI 回傳的是正確 JSON'); return; }
+                  if (!Array.isArray(questions) || questions.length === 0) { toast.error('沒有有效的題目資料'); return; }
+                  appendFromScreenshotMutation.mutate({
+                    ...(pasteMode === 'new' ? { newBankTitle: pasteNewBankTitle || '考古題 AI 選擇題' } : { bankId: pasteToBankId! }),
+                    questions: questions.map((q: any) => ({
+                      questionText: q.q || q.questionText || '',
+                      optionsJson: q.opts || q.optionsJson,
+                      answer: q.ans || q.answer,
+                      explanation: q.explain || q.explanation,
+                      importToken: q._token || importToken || undefined,
+                    })),
+                  });
+                }}
+              >
+                {appendFromScreenshotMutation.isPending ? '存入中...' : '✅ 存入考古題庫'}
+              </button>
             </div>
           </div>
         )}

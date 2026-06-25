@@ -15129,6 +15129,19 @@ ${contentSummary}`;
         }
       }),
 
+
+    /** 產生考古題庫專用一次性匯入驗證碼（不需要 bookId，30分鐘有效） */
+    generateExamImportToken: protectedProcedure
+      .mutation(async ({ ctx }) => {
+        try {
+          const token = await db.generateImportToken(ctx.user.id, null);
+          return { success: true, token };
+        } catch (error) {
+          console.error('[questionBanks.generateExamImportToken] 錯誤:', error);
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '產生驗證碼失敗' });
+        }
+      }),
+
     /** 追加題目（選擇題：JSON、申論題：單題），選擇題需帶 importToken 驗證 */ 
     appendQuestions: protectedProcedure
       .input(z.object({

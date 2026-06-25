@@ -10024,13 +10024,13 @@ export async function deleteBankQuestions(questionIds: number[], userId: number,
 import { randomBytes } from "crypto";
 
 /** 產生一次性驗證碼（30分鐘有效，綁定 userId + bookId） */
-export async function generateImportToken(userId: number, bookId: number): Promise<string> {
+export async function generateImportToken(userId: number, bookId: number | null): Promise<string> {
   const db = await getDb();
   if (!db) throw new Error("DB not available");
   const token = randomBytes(24).toString("hex"); // 48 hex chars
   const expiresAt = new Date(Date.now() + 30 * 60 * 1000); // 30 分鐘後
   const expiresAtStr = expiresAt.toISOString().slice(0, 19).replace("T", " ");
-  await db.insert(importTokens).values({ token, userId, bookId, expiresAt: expiresAtStr });
+  await db.insert(importTokens).values({ token, userId, bookId: bookId ?? undefined, expiresAt: expiresAtStr });
   return token;
 }
 
@@ -10038,7 +10038,7 @@ export async function generateImportToken(userId: number, bookId: number): Promi
 export async function consumeImportToken(
   token: string,
   userId: number,
-  bookId: number
+  bookId: number | null
 ): Promise<{ valid: boolean; reason?: string }> {
   const db = await getDb();
   if (!db) return { valid: false, reason: "DB not available" };
@@ -10046,7 +10046,8 @@ export async function consumeImportToken(
     .where(eq(importTokens.token, token));
   if (!row) return { valid: false, reason: "驗證碼無效" };
   if (row.userId !== userId) return { valid: false, reason: "驗證碼不屬於此用戶" };
-  if (row.bookId !== bookId) return { valid: false, reason: "驗證碼與書本不符" };
+  // 只有在有 bookId 的情況下才驗證 bookId（考古題庫不需要 bookId）
+  if (bookId !== null && row.bookId !== null && row.bookId !== bookId) return { valid: false, reason: "驗證碼與書本不符" };
   if (row.usedAt) return { valid: false, reason: "驗證碼已使用過" };
   const now = new Date();
   const expires = new Date(row.expiresAt);
