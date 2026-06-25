@@ -182,21 +182,53 @@ export default function StudyHelp() {
       return;
     }
 
-    // Word 模式：截取 word 容器的可見區域
+    // Word 模式：用 html2canvas 截取選取範圍
     if (viewMode === 'word' && wordContainerRef.current) {
       try {
+        const html2canvas = (await import('html2canvas')).default;
         const container = wordContainerRef.current;
-        const containerRect = container.getBoundingClientRect();
+        // 先截取整個 Word 容器
+        const fullCanvas = await html2canvas(container, {
+          backgroundColor: '#ffffff',
+          scale: 2,
+          useCORS: true,
+          logging: false,
+          scrollY: 0,
+          height: container.scrollHeight,
+          width: container.scrollWidth,
+        });
+        // 再根據框選比例裁切
         const pdfArea = pdfAreaRef.current;
-        const areaRect = pdfArea?.getBoundingClientRect() ?? containerRect;
-        const selScreenX = areaRect.left + (selRect.x / 100) * areaRect.width;
-        const selScreenY = areaRect.top + (selRect.y / 100) * areaRect.height;
-        const selScreenW = (selRect.width / 100) * areaRect.width;
-        const selScreenH = (selRect.height / 100) * areaRect.height;
-        // 用 html2canvas 截取（如果有的話），否則提示
-        toast.info('Word 模式請使用「整頁截圖」或框選後手動截圖');
-        void selScreenX; void selScreenY; void selScreenW; void selScreenH;
-      } catch { toast.error('截圖失敗'); }
+        const areaRect = pdfArea?.getBoundingClientRect() ?? container.getBoundingClientRect();
+        const scaleX = fullCanvas.width / container.scrollWidth;
+        const scaleY = fullCanvas.height / container.scrollHeight;
+        const cropX = (selRect.x / 100) * container.scrollWidth * scaleX;
+        const cropY = (selRect.y / 100) * container.scrollHeight * scaleY;
+        const cropW = (selRect.width / 100) * container.scrollWidth * scaleX;
+        const cropH = (selRect.height / 100) * container.scrollHeight * scaleY;
+        void areaRect;
+        const cropped = document.createElement('canvas');
+        cropped.width = Math.max(1, cropW);
+        cropped.height = Math.max(1, cropH);
+        const ctx = cropped.getContext('2d')!;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, cropped.width, cropped.height);
+        ctx.drawImage(fullCanvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+        const fullDataUrl = cropped.toDataURL('image/png');
+        let clipboardCopied = false;
+        await new Promise<void>((resolve) => {
+          cropped.toBlob(async (blob) => {
+            if (blob && navigator.clipboard?.write) {
+              try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); clipboardCopied = true; } catch { /* 静默失敗 */ }
+            }
+            resolve();
+          }, 'image/png');
+        });
+        setScreenshotDataUrl(fullDataUrl);
+        setShowAiDialog(true);
+        if (clipboardCopied) toast.success('截圖已複製到剪貼簿 ✂️，選擇 AI 後直接貼上圖片提問！', { duration: 3000 });
+        else toast.success('截圖完成！選擇 AI 後手動貼上圖片提問', { duration: 3000 });
+      } catch { toast.error('截圖失敗，請重試'); }
       return;
     }
 
@@ -299,6 +331,39 @@ export default function StudyHelp() {
         if (clipboardCopied) toast.success('整頁已複製到剪貼簿 ✂️，選擇 AI 後直接貼上圖片提問！', { duration: 3000 });
         else toast.success('整頁截圖完成！選擇 AI 後手動貼上圖片提問', { duration: 3000 });
       } catch { toast.error('整頁截圖失敗'); }
+      return;
+    }
+
+    // Word 模式：用 html2canvas 截取 Word 容器
+    if (viewMode === 'word' && wordContainerRef.current) {
+      try {
+        const html2canvas = (await import('html2canvas')).default;
+        const canvas = await html2canvas(wordContainerRef.current, {
+          backgroundColor: '#ffffff',
+          scale: 2,
+          useCORS: true,
+          logging: false,
+          scrollY: 0,
+          windowWidth: wordContainerRef.current.scrollWidth,
+          windowHeight: wordContainerRef.current.scrollHeight,
+          height: wordContainerRef.current.scrollHeight,
+          width: wordContainerRef.current.scrollWidth,
+        });
+        const fullDataUrl = canvas.toDataURL('image/png');
+        let clipboardCopied = false;
+        await new Promise<void>((resolve) => {
+          canvas.toBlob(async (blob) => {
+            if (blob && navigator.clipboard?.write) {
+              try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); clipboardCopied = true; } catch { /* 静默失敗 */ }
+            }
+            resolve();
+          }, 'image/png');
+        });
+        setScreenshotDataUrl(fullDataUrl);
+        setShowAiDialog(true);
+        if (clipboardCopied) toast.success('整頁已複製到剪貼簿 ✂️，選擇 AI 後直接貼上圖片提問！', { duration: 3000 });
+        else toast.success('整頁截圖完成！選擇 AI 後手動貼上圖片提問', { duration: 3000 });
+      } catch { toast.error('整頁截圖失敗，請重試'); }
       return;
     }
 
