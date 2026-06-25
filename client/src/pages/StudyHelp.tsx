@@ -1175,28 +1175,7 @@ export default function StudyHelp() {
                   </div>
                   <span className="text-[10px] text-emerald-400">-1點</span>
                 </Button>
-                <Button
-                  onClick={() => toast.info('Word 請先在 Word 中「另存為 PDF」，再使用「開啟本機 PDF」開啟', { duration: 6000 })}
-                  variant="outline"
-                  className="flex flex-col items-center justify-center gap-1 border-blue-300 text-blue-700 hover:bg-blue-50 text-xs h-14 px-2"
-                >
-                  <div className="flex items-center gap-1">
-                    <FileType2 className="w-3.5 h-3.5" />
-                    <span>Word 說明</span>
-                  </div>
-                  <span className="text-[10px] text-blue-400">提示</span>
-                </Button>
-                <Button
-                  onClick={handlePptHint}
-                  variant="outline"
-                  className="flex flex-col items-center justify-center gap-1 border-orange-300 text-orange-700 hover:bg-orange-50 text-xs h-14 px-2"
-                >
-                  <div className="flex items-center gap-1">
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>PPT 說明</span>
-                  </div>
-                  <span className="text-[10px] text-orange-400">提示</span>
-                </Button>
+
               </div>
               {/* hidden file inputs */}
               <input ref={localFileInputRef} type="file" accept=".pdf" className="hidden" onChange={handleLocalFileSelect} />
