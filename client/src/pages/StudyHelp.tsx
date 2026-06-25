@@ -435,9 +435,43 @@ export default function StudyHelp() {
     }
     try {
       const arrayBuffer = await file.arrayBuffer();
-      const mammoth = await import('mammoth');
-      const result = await mammoth.convertToHtml({ arrayBuffer });
-      setWordHtml(result.value);
+      // 先讀取檔案文字，偵測是否為 HTML 格式的偽 .doc
+      const textDecoder = new TextDecoder('utf-8', { fatal: false });
+      const textContent = textDecoder.decode(arrayBuffer.slice(0, 1024));
+      const isHtmlDoc = /^\s*(<html|<!DOCTYPE|<HTML)/i.test(textContent.trim()) ||
+                        textContent.includes('<html') || textContent.includes('<HTML');
+      let htmlResult = '';
+      if (isHtmlDoc) {
+        // HTML 格式的 .doc（從 Word 另存網頁格式）
+        const fullText = textDecoder.decode(arrayBuffer);
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(fullText, 'text/html');
+        // 移除 script/style/meta/link
+        doc.querySelectorAll('script, style, meta, link').forEach(el => el.remove());
+        // 移除 Word 特有的 mso-* inline style，保留基本文字樣式
+        doc.querySelectorAll('[style]').forEach(el => {
+          const style = el.getAttribute('style') || '';
+          // 只保留基本樣式，移除 mso-* 和 font-family 等 Word 特有屬性
+          const cleaned = style
+            .split(';')
+            .filter(s => !s.trim().startsWith('mso-') && !s.trim().startsWith('font-family') && s.trim())
+            .join(';');
+          if (cleaned) el.setAttribute('style', cleaned);
+          else el.removeAttribute('style');
+        });
+        // 移除 Word 特有的 class 屬性（如 MsoNormal 等）
+        doc.querySelectorAll('[class]').forEach(el => {
+          const cls = el.getAttribute('class') || '';
+          if (/^Mso/i.test(cls)) el.removeAttribute('class');
+        });
+        htmlResult = doc.body?.innerHTML || fullText;
+      } else {
+        // 標準 .docx 格式，用 mammoth.js 轉換
+        const mammoth = await import('mammoth');
+        const result = await mammoth.convertToHtml({ arrayBuffer });
+        htmlResult = result.value;
+      }
+      setWordHtml(htmlResult);
       setWordName(file.name);
       setViewMode('word');
       setReaderUrl(file.name + '#word');
@@ -448,7 +482,7 @@ export default function StudyHelp() {
       setScreenshotDataUrl(null);
       toast.success(`已開啟：${file.name}（扣 1 點）`);
     } catch {
-      toast.error('Word 檔案轉換失敗，請確認檔案格式正確');
+      toast.error('Word 檔案轉換失敗，請確認檔案格式正確（支援 .docx 或 .doc）');
     }
   };
 
