@@ -254,32 +254,42 @@ export default function StudyHelp() {
             } catch { /* getComputedStyle 失敗則跳過 */ }
           });
         };
+        // selRect 是相對於 pdfAreaRef（OcrSelectionBox 的父容器）的百分比
+        // pdfAreaRef 的可見區域 = wordContainerRef 的可見區域（兩者重疊）
+        // 需要換算成相對於 wordContainerRef 捲動內容的絕對像素位置
+        const pdfArea = pdfAreaRef.current;
+        const pdfAreaRect = pdfArea?.getBoundingClientRect() ?? containerRect;
+        // selRect 相對於 pdfAreaRef 的像素位置（螢幕座標）
+        const selScreenX = pdfAreaRect.left + (selRect.x / 100) * pdfAreaRect.width;
+        const selScreenY = pdfAreaRect.top + (selRect.y / 100) * pdfAreaRect.height;
+        const selScreenW = (selRect.width / 100) * pdfAreaRect.width;
+        const selScreenH = (selRect.height / 100) * pdfAreaRect.height;
+        // 換算成相對於 wordContainerRef 的像素位置（含捲動偏移）
+        const selInContainerX = selScreenX - containerRect.left;
+        const selInContainerY = selScreenY - containerRect.top + container.scrollTop;
         const fullCanvas = await html2canvas(container, {
           backgroundColor: '#ffffff',
           scale: 2,
           useCORS: true,
           allowTaint: true,
           logging: false,
-          scrollX: -window.scrollX,
-          scrollY: -window.scrollY,
+          scrollX: 0,
+          scrollY: 0,
           x: 0,
-          y: container.scrollTop,
+          y: 0,
           width: container.clientWidth,
-          height: visibleH,
+          height: container.scrollHeight,
           windowWidth: container.clientWidth,
-          windowHeight: visibleH,
+          windowHeight: container.scrollHeight,
           onclone: cleanHtml2canvasColors,
         });
-        // 再根據框選比例裁切
-        const pdfArea = pdfAreaRef.current;
-        const areaRect = pdfArea?.getBoundingClientRect() ?? containerRect;
-        void areaRect;
+        // 根據換算後的座標裁切
         const scaleX = fullCanvas.width / container.clientWidth;
-        const scaleY = fullCanvas.height / visibleH;
-        const cropX = (selRect.x / 100) * container.clientWidth * scaleX;
-        const cropY = (selRect.y / 100) * visibleH * scaleY;
-        const cropW = (selRect.width / 100) * container.clientWidth * scaleX;
-        const cropH = (selRect.height / 100) * visibleH * scaleY;
+        const scaleY = fullCanvas.height / container.scrollHeight;
+        const cropX = selInContainerX * scaleX;
+        const cropY = selInContainerY * scaleY;
+        const cropW = selScreenW * scaleX;
+        const cropH = selScreenH * scaleY;
         const cropped = document.createElement('canvas');
         cropped.width = Math.max(1, cropW);
         cropped.height = Math.max(1, cropH);
