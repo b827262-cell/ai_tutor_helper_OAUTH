@@ -1209,6 +1209,14 @@ export default function GetExamPaper() {
                 </button>
               </div>
 
+              {/* 使用說明 */}
+              <div className="text-[10px] leading-relaxed bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-lg p-2.5 text-amber-800 dark:text-amber-300 space-y-1">
+                <p className="font-semibold">📌 使用說明</p>
+                <p>1. 複製 Prompt → 複製圖片 → 貼到 AI 送出，取得 JSON 回傳</p>
+                <p>2. 將 AI 回傳的 JSON 貼入下方文字框</p>
+                <p>3. 系統自動過濾：<span className="font-semibold text-red-600 dark:text-red-400">非標準選擇題（選項不足4個、缺少答案）無法創建</span></p>
+              </div>
+
               {/* 選擇存入方式 */}
               <div className="flex gap-2">
                 <button
@@ -1260,18 +1268,49 @@ export default function GetExamPaper() {
                   onChange={e => setPasteJsonText(e.target.value)}
                   placeholder='[{"q":"題目","opts":["選A","選B","選C","選D"],"ans":"A","explain":"解析","_token":"..."}]'
                 />
+                {/* 即時預覽：有效 / 無效題數 */}
+                {(() => {
+                  if (!pasteJsonText.trim()) return null;
+                  try {
+                    const parsed = JSON.parse(pasteJsonText.trim());
+                    if (!Array.isArray(parsed)) return <p className="text-[10px] text-red-500 mt-1">✖ JSON 必須是陣列格式</p>;
+                    const valid = parsed.filter((q: any) => {
+                      const opts = q.opts || q.optionsJson || [];
+                      const ans = q.ans || q.answer || '';
+                      return Array.isArray(opts) && opts.length >= 4 && ans.trim();
+                    });
+                    const invalid = parsed.length - valid.length;
+                    return (
+                      <div className="mt-1 flex items-center gap-3 text-[10px]">
+                        <span className="text-green-600 dark:text-green-400 font-medium">✔ 標準題目：{valid.length} 題（可存入）</span>
+                        {invalid > 0 && <span className="text-red-500 font-medium">✖ 非標準：{invalid} 題（將被過濾）</span>}
+                      </div>
+                    );
+                  } catch {
+                    return <p className="text-[10px] text-red-500 mt-1">✖ JSON 格式錯誤，請確認 AI 回傳內容</p>;
+                  }
+                })()}
               </div>
 
               <button
                 className="w-full flex items-center justify-center gap-2 text-sm px-4 py-2.5 rounded-xl font-semibold bg-violet-500 hover:bg-violet-600 text-white transition-colors disabled:opacity-50"
                 disabled={appendFromScreenshotMutation.isPending || !pasteJsonText.trim()}
                 onClick={() => {
-                  let questions: any[] = [];
-                  try { questions = JSON.parse(pasteJsonText.trim()); } catch { toast.error('JSON 格式錯誤，請確認 AI 回傳的是正確 JSON'); return; }
-                  if (!Array.isArray(questions) || questions.length === 0) { toast.error('沒有有效的題目資料'); return; }
+                  let allQuestions: any[] = [];
+                  try { allQuestions = JSON.parse(pasteJsonText.trim()); } catch { toast.error('JSON 格式錯誤，請確認 AI 回傳的是正確 JSON'); return; }
+                  if (!Array.isArray(allQuestions) || allQuestions.length === 0) { toast.error('沒有有效的題目資料'); return; }
+                  // 過濾非標準選擇題（選項不足4個、缺少答案）
+                  const validQuestions = allQuestions.filter((q: any) => {
+                    const opts = q.opts || q.optionsJson || [];
+                    const ans = q.ans || q.answer || '';
+                    return Array.isArray(opts) && opts.length >= 4 && ans.trim();
+                  });
+                  const skipped = allQuestions.length - validQuestions.length;
+                  if (validQuestions.length === 0) { toast.error(`所有 ${allQuestions.length} 題均為非標準選擇題（選項不足4個或缺少答案），無法創建`); return; }
+                  if (skipped > 0) toast.warning(`已自動過濾 ${skipped} 題非標準選擇題`);
                   appendFromScreenshotMutation.mutate({
                     ...(pasteMode === 'new' ? { newBankTitle: pasteNewBankTitle || '考古題 AI 選擇題' } : { bankId: pasteToBankId! }),
-                    questions: questions.map((q: any) => ({
+                    questions: validQuestions.map((q: any) => ({
                       questionText: q.q || q.questionText || '',
                       optionsJson: q.opts || q.optionsJson,
                       answer: q.ans || q.answer,
