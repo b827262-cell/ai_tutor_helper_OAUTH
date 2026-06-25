@@ -780,6 +780,39 @@ function AppendQuestionsModal({
   const [essayQ, setEssayQ] = useState('');
   const [essayA, setEssayA] = useState('');
   const [parseError, setParseError] = useState('');
+  const [promptCopied, setPromptCopied] = useState(false);
+
+  const genTokenMutation = trpc.questionBanks.generateExamImportToken.useMutation({
+    onSuccess: (res) => {
+      const token = res.token;
+      const prompt = `你是一位專業的考試題目辨識助手。請仔細辨識這張截圖中的選擇題，並將所有題目轉換成以下 JSON 格式輸出。
+
+要求：
+1. 每道題目包含：q（題目文字）、opts（選項陣列，每個選項含字母前綴如 "A. 選項內容"）、ans（正確答案字母，如 "A"）、explain（解析說明，若截圖中有則填入，否則填空字串）
+2. 所有題目放在同一個 JSON 陣列中
+3. 每道題目都必須加入 "_token": "${token}" 這個欄位
+4. 只輸出 JSON，不要有其他說明文字
+
+輸出格式範例：
+[
+  {
+    "q": "題目文字",
+    "opts": ["A. 選項一", "B. 選項二", "C. 選項三", "D. 選項四"],
+    "ans": "A",
+    "explain": "解析說明",
+    "_token": "${token}"
+  }
+]`;
+      navigator.clipboard.writeText(prompt).then(() => {
+        setPromptCopied(true);
+        toast.success('✅ AI 指引 Prompt 已複製！請貼給 ChatGPT / Claude + 截圖');
+        setTimeout(() => setPromptCopied(false), 4000);
+      }).catch(() => {
+        toast.error('複製失敗，請手動複製');
+      });
+    },
+    onError: (e) => toast.error('產生驗證碼失敗：' + e.message),
+  });
 
   const appendMutation = trpc.questionBanks.appendQuestions.useMutation({
     onSuccess: (res) => {
@@ -837,12 +870,24 @@ function AppendQuestionsModal({
                 <p className="text-xs mb-2">貼入 AI 回傳的 JSON 陣列，每題包含 q（題目）、opts（選項）、ans（答案）、explain（解析）</p>
                 <div className="text-xs text-blue-600 dark:text-blue-400 space-y-1 border-t border-blue-200 dark:border-blue-700 pt-2">
                   <p className="font-medium">💡 操作步驟：</p>
-                  <p>1️⃣ 在「智能書本」頁面，截圖選取內容區塊</p>
-                  <p>2️⃣ 點「📝 出題」模式 → 複製 Prompt 1 + 圖片 → 貼入外部 AI</p>
-                  <p>3️⃣ AI 出題後，再複製 Prompt 2 → AI 回傳 JSON</p>
-                  <p>4️⃣ 複製 JSON 內容，貼入下方框內，點「解析並加入題庫」</p>
-                  <p className="text-orange-600 dark:text-orange-400">✨ 也可直接在截圖彈窗點「📥 貼入我的題庫」一鍵完成！</p>
+                  <p>1️⃣ 開啟「高點考古題」PDF，截圖題目頁面</p>
+                  <p>2️⃣ 點下方「複製 AI 指引 Prompt」按鈕，將 Prompt + 截圖一起貼給 ChatGPT / Claude</p>
+                  <p>3️⃣ 複製 AI 回傳的 JSON，貼入下方框內</p>
+                  <p>4️⃣ 點「解析並加入題庫」完成！</p>
                 </div>
+                <button
+                  onClick={() => genTokenMutation.mutate()}
+                  disabled={genTokenMutation.isPending}
+                  className="mt-2 w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5"
+                >
+                  {genTokenMutation.isPending ? (
+                    <>⏳ 產生中...</>
+                  ) : promptCopied ? (
+                    <>✅ Prompt 已複製！請貼給 AI + 截圖</>
+                  ) : (
+                    <>📋 複製 AI 指引 Prompt（需先截圖考古題 PDF）</>
+                  )}
+                </button>
               </div>
               <textarea
                 className="w-full h-52 bg-muted border border-border rounded-xl p-3 text-sm font-mono resize-none focus:outline-none focus:ring-2 focus:ring-primary/40"
@@ -1101,12 +1146,13 @@ export function MyQuestionBankTab({ bookId, source }: { bookId?: number; source?
           <p className="text-muted-foreground text-sm mb-6 max-w-sm mx-auto">
             點「新增題庫」建立大標題，再持續追加題目累積練習！
           </p>
-          <div className="bg-muted/50 rounded-xl p-5 text-left max-w-md mx-auto">
+              <div className="bg-muted/50 rounded-xl p-5 text-left max-w-md mx-auto">
             <p className="text-sm font-semibold text-foreground mb-3">📖 建庫步驟：</p>
             <ol className="text-sm text-muted-foreground space-y-2">
-              <li>1. 在「智能書本」截圖，點「📝 測驗模式」→ 用外部 AI 轉 JSON</li>
-              <li>2. 點「加入題目」→ 貼入 JSON 累積題目</li>
-              <li>3. 點「開始練習」互動測驗！</li>
+              <li>1. 開啟「高點考古題」PDF，截圖題目頁面</li>
+              <li>2. 點下方「複製 AI 指引 Prompt」按鈕，再將 Prompt + 截圖一起貼給 ChatGPT / Claude</li>
+              <li>3. 點「加入題目」→ 貼入 AI 回傳的 JSON 累積題目</li>
+              <li>4. 點「開始練習」互動測驗！</li>
             </ol>
           </div>
         </div>
