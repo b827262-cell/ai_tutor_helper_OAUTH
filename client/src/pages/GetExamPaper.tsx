@@ -1052,7 +1052,7 @@ export default function GetExamPaper() {
           返回首頁
         </button>
 
-        <div className="text-center mb-8">
+        <div className="text-center mb-6">
           <div className="w-16 h-16 rounded-2xl bg-amber-100 flex items-center justify-center mx-auto mb-4">
             <FileText className="w-8 h-8 text-amber-600" />
           </div>
@@ -1060,6 +1060,27 @@ export default function GetExamPaper() {
           <p className="text-muted-foreground text-sm">
             從高點考古題網站取得 PDF 網址，在 iBrain 內直接閱讀並截圖問 AI
           </p>
+        </div>
+
+        {/* PDF 輸入框（置頂，方便直接貼網址） */}
+        <div className="bg-white rounded-2xl border-2 border-amber-400 shadow-md p-5 mb-6">
+          <p className="text-sm font-semibold text-amber-700 mb-2">🔗 已有 PDF 網址？直接貼入開啟！</p>
+          <Input
+            value={pdfUrl}
+            onChange={(e) => setPdfUrl(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && handleOpenReader()}
+            placeholder="貼上 PDF 網址，例如：https://fd.get.com.tw/Paper/KP/114/128491.pdf"
+            className="text-sm font-mono mb-3"
+            autoFocus
+          />
+          <Button
+            onClick={() => handleOpenReader()}
+            disabled={!pdfUrl.trim()}
+            className="w-full gap-2 bg-blue-600 hover:bg-blue-700 text-white"
+          >
+            <FileText className="w-4 h-4" />
+            開啟 PDF 閱讀器
+          </Button>
         </div>
 
         {/* 步驟一 */}

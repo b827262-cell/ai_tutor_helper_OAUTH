@@ -16,8 +16,6 @@ import {
   Pencil, Check, CheckSquare, Square, FolderInput,
 } from "lucide-react";
 import { toast } from "sonner";
-import { trpc } from "@/lib/trpc";
-import { Streamdown } from "streamdown";
 import { marked } from "marked";
 
 // ─── 型別 ───────────────────────────────────────────────
@@ -52,6 +50,29 @@ const TEXT_COLORS = [
 ];
 
 // ─── 帶螢光筆標記的文字渲染元件 ─────────────────────────
+// 把純文字偏移量轉換成 HTML 字串中的插入位置
+function textOffsetToHtmlOffset(html: string, textOffset: number): number {
+  let textCount = 0;
+  let i = 0;
+  while (i < html.length && textCount < textOffset) {
+    if (html[i] === '<') {
+      while (i < html.length && html[i] !== '>') i++;
+      i++;
+    } else if (html[i] === '&') {
+      const semiIdx = html.indexOf(';', i);
+      if (semiIdx !== -1 && semiIdx - i <= 10) { textCount++; i = semiIdx + 1; }
+      else { textCount++; i++; }
+    } else {
+      textCount++; i++;
+    }
+  }
+  return i;
+}
+
+// 把 marked HTML 的 innerText 偏移量轉換成原始 Markdown 的偏移量
+// 原理：marked 把 Markdown 轉成 HTML 後，innerText 和原始 content 的字元順序相同，
+// 但 marked 會把 \n 轉成 <p>\n</p> 等，innerText 中的換行數量可能不同。
+// 最簡單的方案：直接用 DOM 的 Range API 計算偏移量，不依賴 innerText。
 function HighlightedContent({
   content,
   highlights,
@@ -69,31 +90,35 @@ function HighlightedContent({
   } | null>(null);
   const [annotationInput, setAnnotationInput] = useState("");
   const [showAnnotation, setShowAnnotation] = useState(false);
-  const [activeAnnotation, setActiveAnnotation] = useState<Highlight | null>(null);
+  const [activeAnnotation, setActiveAnnotation] = useState<{ id: string; annotation: string } | null>(null);
   const [boldToggle, setBoldToggle] = useState(false);
+
+  // 永遠用 marked 渲染，確保 innerText 偏移量和 HTML 偏移量計算一致
+  const rawHtml = marked.parse(content, { async: false }) as string;
 
   const handleMouseUp = useCallback(() => {
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || !containerRef.current) return;
     const range = sel.getRangeAt(0);
-    const containerText = containerRef.current.innerText;
+    // 確認選取範圍在容器內
+    if (!containerRef.current.contains(range.commonAncestorContainer)) return;
     const preRange = range.cloneRange();
     preRange.selectNodeContents(containerRef.current);
     preRange.setEnd(range.startContainer, range.startOffset);
     const start = preRange.toString().length;
-    const end = start + range.toString().length;
-    if (end <= start) return;
+    const selectedText = range.toString();
+    const end = start + selectedText.length;
+    if (end <= start || selectedText.trim() === '') return;
 
     const rect = range.getBoundingClientRect();
     const containerRect = containerRef.current.getBoundingClientRect();
     const relativeTop = rect.top - containerRect.top;
     const relativeBottom = rect.bottom - containerRect.top;
-    // 工具列高度約 90px，若上方空間不足則顯示在下方
     const showBelow = relativeTop < 100;
     setToolbar({
       x: rect.left - containerRect.left + rect.width / 2,
       y: showBelow ? relativeBottom + 8 : relativeTop - 8,
-      selectedText: containerText.slice(start, end),
+      selectedText,
       startOffset: start,
       endOffset: end,
       showBelow,
@@ -120,91 +145,52 @@ function HighlightedContent({
     window.getSelection()?.removeAllRanges();
   };
 
-  // 把純文字偏移量轉換成 HTML 字串中的插入位置
-  // 遍歷 HTML 字串，跳過標籤字元，計算純文字字元數
-  const textOffsetToHtmlOffset = (html: string, textOffset: number): number => {
-    let textCount = 0;
-    let i = 0;
-    while (i < html.length && textCount < textOffset) {
-      if (html[i] === '<') {
-        // 跳過整個 HTML 標籤
-        while (i < html.length && html[i] !== '>') i++;
-        i++; // 跳過 '>'
-      } else if (html[i] === '&') {
-        // HTML 實體（如 &amp; &lt; &gt; &nbsp;）算作 1 個純文字字元
-        const semiIdx = html.indexOf(';', i);
-        if (semiIdx !== -1 && semiIdx - i <= 8) {
-          textCount++;
-          i = semiIdx + 1;
-        } else {
-          textCount++;
-          i++;
-        }
-      } else {
-        textCount++;
-        i++;
-      }
-    }
-    return i;
-  };
-
-  const renderSegments = () => {
-    if (!highlights.length) return <Streamdown>{content}</Streamdown>;
-
-    // 用 marked 把 Markdown 轉成 HTML，保留格式
-    const rawHtml = marked.parse(content, { async: false }) as string;
-
-    // 依 start 排序，從後往前插入，避免偏移量錯位
+  const buildHtmlWithMarks = () => {
+    if (!highlights.length) return rawHtml;
     const sorted = [...highlights]
       .filter(h => h.start < h.end)
-      .sort((a, b) => b.start - a.start); // 從後往前
-
-    let htmlWithMarks = rawHtml;
+      .sort((a, b) => b.start - a.start);
+    let html = rawHtml;
     sorted.forEach((h) => {
       const markType = h.markType || "highlight";
       const colorObj = HIGHLIGHT_COLORS.find(c => c.value === h.color) || HIGHLIGHT_COLORS[0];
       let styleStr = `border-radius:2px;padding:0 1px;`;
       if (h.bold) styleStr += `font-weight:bold;`;
       if (h.annotation) styleStr += `cursor:pointer;`;
-      if (markType === "highlight") {
-        styleStr += `background-color:${h.color};color:${colorObj.text};`;
-      } else if (markType === "color") {
-        styleStr += `color:${h.color};background-color:transparent;`;
-      } else if (markType === "underline") {
-        styleStr += `text-decoration:underline;text-decoration-color:${h.color};background-color:transparent;color:inherit;`;
-      } else {
-        styleStr += `font-weight:bold;background-color:transparent;color:inherit;`;
-      }
+      if (markType === "highlight") styleStr += `background-color:${h.color};color:${colorObj.text};`;
+      else if (markType === "color") styleStr += `color:${h.color};background-color:transparent;`;
+      else if (markType === "underline") styleStr += `text-decoration:underline;text-decoration-color:${h.color};background-color:transparent;color:inherit;`;
+      else styleStr += `font-weight:bold;background-color:transparent;color:inherit;`;
       const annotationAttr = h.annotation ? ` data-annotation="${h.annotation.replace(/"/g, '&quot;')}" data-id="${h.id}"` : '';
       const openTag = `<mark style="${styleStr}"${annotationAttr}>`;
       const closeTag = h.annotation ? `<span style="display:inline;font-size:10px;opacity:0.7;margin-left:2px;">💬</span></mark>` : `</mark>`;
-
-      const startHtml = textOffsetToHtmlOffset(htmlWithMarks, h.start);
-      const endHtml = textOffsetToHtmlOffset(htmlWithMarks, h.end);
+      const startHtml = textOffsetToHtmlOffset(html, h.start);
+      const endHtml = textOffsetToHtmlOffset(html, h.end);
       if (startHtml >= endHtml) return;
-      htmlWithMarks = htmlWithMarks.slice(0, startHtml) + openTag + htmlWithMarks.slice(startHtml, endHtml) + closeTag + htmlWithMarks.slice(endHtml);
+      html = html.slice(0, startHtml) + openTag + html.slice(startHtml, endHtml) + closeTag + html.slice(endHtml);
     });
-
-    return (
-      <div
-        className="prose prose-sm max-w-none prose-headings:text-foreground prose-headings:font-semibold prose-p:my-2 prose-li:my-0.5 prose-ul:my-2 prose-ol:my-2 text-sm leading-relaxed"
-        dangerouslySetInnerHTML={{ __html: htmlWithMarks }}
-        onClick={(e) => {
-          const target = e.target as HTMLElement;
-          if (target.tagName === 'MARK' || target.closest('mark')) {
-            const markEl = target.tagName === 'MARK' ? target : target.closest('mark') as HTMLElement;
-            const id = markEl?.getAttribute('data-id');
-            const annotation = markEl?.getAttribute('data-annotation');
-            if (id && annotation) {
-              setActiveAnnotation(activeAnnotation?.id === id ? null : { id, start: 0, end: 0, color: '', text: '', annotation });
-            }
-          } else {
-            setActiveAnnotation(null);
-          }
-        }}
-      />
-    );
+    return html;
   };
+
+  const renderSegments = () => (
+    <div
+      className="prose prose-sm max-w-none prose-headings:text-foreground prose-headings:font-semibold prose-p:my-2 prose-li:my-0.5 prose-ul:my-2 prose-ol:my-2 text-sm leading-relaxed"
+      dangerouslySetInnerHTML={{ __html: buildHtmlWithMarks() }}
+      onClick={(e) => {
+        const target = e.target as HTMLElement;
+        const markEl = target.tagName === 'MARK' ? target : target.closest('mark') as HTMLElement | null;
+        if (markEl) {
+          const id = markEl.getAttribute('data-id');
+          const annotation = markEl.getAttribute('data-annotation');
+          if (id && annotation) {
+            setActiveAnnotation(prev => prev?.id === id ? null : { id, annotation });
+            return;
+          }
+        }
+        setActiveAnnotation(null);
+      }}
+    />
+  );
 
   return (
     <div style={{ position: "relative" }}>
@@ -270,10 +256,10 @@ function HighlightedContent({
         </div>
       )}
 
-      {/* 內容區 */}
+      {/* 內容區：永遠用 marked 渲染，確保螢光筆偏移量計算一致 */}
       <div ref={containerRef} onMouseUp={handleMouseUp}
         style={{ lineHeight: 1.8, userSelect: "text", cursor: "text" }}>
-        {highlights.length > 0 ? renderSegments() : <Streamdown>{content}</Streamdown>}
+        {renderSegments()}
       </div>
       {/* 旁注浮層（用於 dangerouslySetInnerHTML 模式下顯示旁注） */}
       {activeAnnotation?.annotation && (

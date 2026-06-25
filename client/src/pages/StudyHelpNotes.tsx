@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
-import { Streamdown } from "streamdown";
 import { marked } from "marked";
 
 // ─── 型別 ───────────────────────────────────────────────
@@ -115,27 +114,13 @@ function HighlightedContent({
     window.getSelection()?.removeAllRanges();
   };
 
-  const textOffsetToHtmlOffset = (html: string, textOffset: number): number => {
-    let textCount = 0;
-    let i = 0;
-    while (i < html.length && textCount < textOffset) {
-      if (html[i] === '<') {
-        while (i < html.length && html[i] !== '>') i++;
-        i++;
-      } else if (html[i] === '&') {
-        const semiIdx = html.indexOf(';', i);
-        if (semiIdx !== -1 && semiIdx - i <= 8) { textCount++; i = semiIdx + 1; }
-        else { textCount++; i++; }
-      } else { textCount++; i++; }
-    }
-    return i;
-  };
+  // 永遠用 marked 渲染，確保 innerText 偏移量和 HTML 偏移量計算一致
+  const rawHtml = marked.parse(content, { async: false }) as string;
 
-  const renderSegments = () => {
-    if (!highlights.length) return <Streamdown>{content}</Streamdown>;
-    const rawHtml = marked.parse(content, { async: false }) as string;
+  const buildHtmlWithMarks = () => {
+    if (!highlights.length) return rawHtml;
     const sorted = [...highlights].filter(h => h.start < h.end).sort((a, b) => b.start - a.start);
-    let htmlWithMarks = rawHtml;
+    let html = rawHtml;
     sorted.forEach((h) => {
       const markType = h.markType || "highlight";
       const colorObj = HIGHLIGHT_COLORS.find(c => c.value === h.color) || HIGHLIGHT_COLORS[0];
@@ -149,27 +134,30 @@ function HighlightedContent({
       const annotationAttr = h.annotation ? ` data-annotation="${h.annotation.replace(/"/g, '&quot;')}" data-id="${h.id}"` : '';
       const openTag = `<mark style="${styleStr}"${annotationAttr}>`;
       const closeTag = h.annotation ? `<span style="display:inline;font-size:10px;opacity:0.7;margin-left:2px;">💬</span></mark>` : `</mark>`;
-      const startHtml = textOffsetToHtmlOffset(htmlWithMarks, h.start);
-      const endHtml = textOffsetToHtmlOffset(htmlWithMarks, h.end);
+      const startHtml = textOffsetToHtmlOffset(html, h.start);
+      const endHtml = textOffsetToHtmlOffset(html, h.end);
       if (startHtml >= endHtml) return;
-      htmlWithMarks = htmlWithMarks.slice(0, startHtml) + openTag + htmlWithMarks.slice(startHtml, endHtml) + closeTag + htmlWithMarks.slice(endHtml);
+      html = html.slice(0, startHtml) + openTag + html.slice(startHtml, endHtml) + closeTag + html.slice(endHtml);
     });
-    return (
-      <div
-        className="prose prose-sm max-w-none prose-headings:text-foreground prose-headings:font-semibold prose-p:my-2 prose-li:my-0.5 prose-ul:my-2 prose-ol:my-2 text-sm leading-relaxed"
-        dangerouslySetInnerHTML={{ __html: htmlWithMarks }}
-        onClick={(e) => {
-          const target = e.target as HTMLElement;
-          if (target.tagName === 'MARK' || target.closest('mark')) {
-            const markEl = target.tagName === 'MARK' ? target : target.closest('mark') as HTMLElement;
-            const id = markEl?.getAttribute('data-id');
-            const annotation = markEl?.getAttribute('data-annotation');
-            if (id && annotation) setActiveAnnotation(activeAnnotation?.id === id ? null : { id, start: 0, end: 0, color: '', text: '', annotation });
-          } else setActiveAnnotation(null);
-        }}
-      />
-    );
+    return html;
   };
+
+  const renderSegments = () => (
+    <div
+      className="prose prose-sm max-w-none prose-headings:text-foreground prose-headings:font-semibold prose-p:my-2 prose-li:my-0.5 prose-ul:my-2 prose-ol:my-2 text-sm leading-relaxed"
+      dangerouslySetInnerHTML={{ __html: buildHtmlWithMarks() }}
+      onClick={(e) => {
+        const target = e.target as HTMLElement;
+        const markEl = target.tagName === 'MARK' ? target : target.closest('mark') as HTMLElement | null;
+        if (markEl) {
+          const id = markEl.getAttribute('data-id');
+          const annotation = markEl.getAttribute('data-annotation');
+          if (id && annotation) { setActiveAnnotation(prev => prev?.id === id ? null : { id, start: 0, end: 0, color: '', text: '', annotation }); return; }
+        }
+        setActiveAnnotation(null);
+      }}
+    />
+  );
 
   return (
     <div style={{ position: "relative" }}>
@@ -204,7 +192,7 @@ function HighlightedContent({
         </div>
       )}
       <div ref={containerRef} onMouseUp={handleMouseUp} style={{ lineHeight: 1.8, userSelect: "text", cursor: "text" }}>
-        {highlights.length > 0 ? renderSegments() : <Streamdown>{content}</Streamdown>}
+        {renderSegments()}
       </div>
       {activeAnnotation?.annotation && (
         <div style={{ position: "fixed", zIndex: 200, background: "#1d4ed8", color: "#ffffff", borderRadius: 8, padding: "7px 12px", fontSize: 12, fontWeight: 600, maxWidth: 260, whiteSpace: "pre-wrap", boxShadow: "0 4px 16px rgba(29,78,216,0.5)", border: "2px solid #3b82f6", top: "50%", left: "50%", transform: "translate(-50%, -50%)" }}>
