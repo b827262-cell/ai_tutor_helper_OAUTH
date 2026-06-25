@@ -1050,9 +1050,9 @@ export function MyQuestionBankTab({ bookId, source }: { bookId?: number; source?
   const banks: QuestionBank[] = (data?.data as any[]) || [];
   const choiceBanks = banks.filter(b => b.questionType === 'choice');
 
-  // 綜合練習：取得指定書本的所有選擇題題庫的題目（用 bookId 限制書本範圍）
+  // 綜合練習：取得指定來源的所有選擇題題庫的題目（用 bookId 或 source 限制範圍）
   const { data: allQData, isLoading: allQLoading } = trpc.questionBanks.getAllChoiceQuestions.useQuery(
-    bookId ? { bookId } : undefined,
+    (bookId || source) ? { ...(bookId ? { bookId } : {}), ...(source ? { source } : {}) } : undefined,
     { enabled: showCombined }
   );
   const allChoiceQuestions: BankQuestion[] = (allQData?.data as any[]) || [];

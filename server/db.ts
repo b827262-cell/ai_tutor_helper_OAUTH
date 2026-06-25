@@ -9881,13 +9881,14 @@ export async function getBankQuestions(bankId: number, userId: number): Promise<
 }
 
 /** 取得使用者所有選擇題題庫的題目（綜合練習用），可依 bookId 限制書本範圍 */
-export async function getAllChoiceQuestions(userId: number, bookId?: number): Promise<BankQuestion[]> {
+export async function getAllChoiceQuestions(userId: number, bookId?: number, source?: string): Promise<BankQuestion[]> {
   const db = await getDb();
   if (!db) return [];
-  // 先取得屬於此使用者的選擇題題庫 id（若有 bookId 則限制書本範圍）
-  const bankCondition = bookId != null
-    ? and(eq(questionBanks.userId, userId), eq(questionBanks.questionType, 'choice'), eq(questionBanks.bookId, bookId))
-    : and(eq(questionBanks.userId, userId), eq(questionBanks.questionType, 'choice'));
+  // 先取得屬於此使用者的選擇題題庫 id（若有 bookId 則限制書本範圍，若有 source 則限制來源）
+  const conditions = [eq(questionBanks.userId, userId), eq(questionBanks.questionType, 'choice')];
+  if (bookId != null) conditions.push(eq(questionBanks.bookId, bookId));
+  if (source != null) conditions.push(eq(questionBanks.source, source));
+  const bankCondition = and(...conditions);
   const choiceBanks = await db.select({ id: questionBanks.id })
     .from(questionBanks)
     .where(bankCondition);
