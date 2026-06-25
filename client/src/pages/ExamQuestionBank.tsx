@@ -1,6 +1,6 @@
 import { useLocation } from "wouter";
 import { ArrowLeft } from "lucide-react";
-import MyQuestionBankTab from "./MyQuestionBankTab";
+import { MyQuestionBankTab } from "./MyQuestionBankTab";
 
 export default function ExamQuestionBank() {
   const [, navigate] = useLocation();
@@ -27,7 +27,7 @@ export default function ExamQuestionBank() {
 
       {/* 題庫主體（複用 MyQuestionBankTab） */}
       <div className="max-w-5xl mx-auto px-4 py-6">
-        <MyQuestionBankTab />
+        <MyQuestionBankTab source="exam" />
       </div>
     </div>
   );

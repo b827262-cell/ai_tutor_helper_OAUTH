@@ -4354,6 +4354,7 @@ export const questionBanks = mysqlTable("question_banks", {
   questionType: mysqlEnum("question_type", ['choice', 'essay']).default('choice').notNull(), // 選擇題 or 申論題
   description: text("description"),                             // 說明（可選）
   questionCount: int("question_count").default(0).notNull(),   // 題數（快取）
+  source: varchar("source", { length: 20 }).default('book').notNull(), // 來源：'book' | 'exam' | 'study'
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 }, (table) => [

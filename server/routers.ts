@@ -15053,10 +15053,10 @@ ${contentSummary}`;
   questionBanks: router({
     /** 列出使用者所有題庫（可依 bookId 篩選） */
     list: protectedProcedure
-      .input(z.object({ bookId: z.number().optional() }).optional())
+      .input(z.object({ bookId: z.number().optional(), source: z.string().optional() }).optional())
       .query(async ({ ctx, input }) => {
       try {
-        const banks = await db.getQuestionBanks(ctx.user.id, input?.bookId);
+        const banks = await db.getQuestionBanks(ctx.user.id, input?.bookId, input?.source);
         return { success: true, data: banks };
       } catch (error) {
         console.error('[questionBanks.list] 錯誤:', error);
@@ -15384,6 +15384,7 @@ ${contentSummary}`;
         chapterId: z.number().optional(),     // 來源章節 ID
         chapterTitle: z.string().optional(),  // 來源章節標題（顯示用）
         bookTitle: z.string().optional(),     // 來源書籍標題（顯示用）
+        source: z.string().optional(),        // 題庫來源：'book' | 'exam' | 'study'
         questions: z.array(z.object({
           questionText: z.string(),
           optionsJson: z.array(z.string()).optional(),
@@ -15405,6 +15406,7 @@ ${contentSummary}`;
               title,
               questionType: 'choice',
               description: input.chapterTitle ? `來源章節：${input.chapterTitle}` : undefined,
+              source: input.source ?? 'book',
             });
             targetBankId = (bank as any).id;
           }

@@ -9821,14 +9821,14 @@ export async function deletePersonalQuestion(id: number, userId: number): Promis
 // ─── 題庫集 CRUD ────────────────────────────────────────────────────────────────
 
 /** 取得使用者的所有題庫（含題數） */
-export async function getQuestionBanks(userId: number, bookId?: number): Promise<QuestionBank[]> {
+export async function getQuestionBanks(userId: number, bookId?: number, source?: string): Promise<QuestionBank[]> {
   const db = await getDb();
   if (!db) return [];
-  const condition = bookId != null
-    ? and(eq(questionBanks.userId, userId), eq(questionBanks.bookId, bookId))
-    : eq(questionBanks.userId, userId);
+  const conditions = [eq(questionBanks.userId, userId)];
+  if (bookId != null) conditions.push(eq(questionBanks.bookId, bookId));
+  if (source != null) conditions.push(eq(questionBanks.source, source));
   return db.select().from(questionBanks)
-    .where(condition)
+    .where(and(...conditions))
     .orderBy(desc(questionBanks.createdAt));
 }
 
@@ -9839,6 +9839,7 @@ export async function createQuestionBank(data: {
   title: string;
   questionType: 'choice' | 'essay';
   description?: string;
+  source?: string;  // 'book' | 'exam' | 'study'
 }): Promise<QuestionBank> {
   const db = await getDb();
   if (!db) throw new Error('Database not available');
@@ -9849,6 +9850,7 @@ export async function createQuestionBank(data: {
     questionType: data.questionType,
     description: data.description || null,
     questionCount: 0,
+    source: data.source ?? 'book',
   });
   const [inserted] = await db.select().from(questionBanks)
     .where(eq(questionBanks.id, (result as any).insertId));

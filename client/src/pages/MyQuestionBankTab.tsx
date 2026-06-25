@@ -978,9 +978,11 @@ function CreateBankModal({
 }
 
 // ─── 主元件 ─────────────────────────────────────────────────────────────────
-export function MyQuestionBankTab({ bookId }: { bookId?: number }) {
+export function MyQuestionBankTab({ bookId, source }: { bookId?: number; source?: string }) {
   const utils = trpc.useUtils();
-  const { data, isLoading } = trpc.questionBanks.list.useQuery(bookId ? { bookId } : undefined);
+  const { data, isLoading } = trpc.questionBanks.list.useQuery(
+    (bookId || source) ? { ...(bookId ? { bookId } : {}), ...(source ? { source } : {}) } : undefined
+  );
   const deleteMutation = trpc.questionBanks.delete.useMutation({
     onSuccess: () => { toast.success('題庫已刪除'); utils.questionBanks.list.invalidate(); },
     onError: (e) => toast.error(e.message),

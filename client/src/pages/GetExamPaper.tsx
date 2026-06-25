@@ -1322,6 +1322,7 @@ export default function GetExamPaper() {
                   if (skipped > 0) toast.warning(`已自動過濾 ${skipped} 題非標準選擇題`);
                   appendFromScreenshotMutation.mutate({
                     ...(pasteMode === 'new' ? { newBankTitle: pasteNewBankTitle || '考古題 AI 選擇題' } : { bankId: pasteToBankId! }),
+                    source: 'exam',
                     questions: validQuestions.map((q: any) => ({
                       questionText: q.q || q.questionText || '',
                       optionsJson: q.opts || q.optionsJson,
