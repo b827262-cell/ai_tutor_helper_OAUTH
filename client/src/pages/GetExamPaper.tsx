@@ -956,13 +956,29 @@ export default function GetExamPaper() {
                         className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg text-white font-medium transition-opacity hover:opacity-90 ${ai.color}`}
                         onClick={async () => {
                           const openUrl = ai.url(promptText);
-                          const newWin = window.open(openUrl, '_blank');
+                          // 先複製圖片到剪貼簿
+                          let clipboardCopied = false;
                           try {
                             const res = await fetch(screenshotDataUrl!);
                             const blob = await res.blob();
                             await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-                            toast.success(`截圖已複製！在 ${ai.label} 貼上圖片後送出！`, { duration: 3000 });
-                          } catch {
+                            clipboardCopied = true;
+                          } catch { /* 静默失敗 */ }
+                          // 計算並排視窗大小
+                          const sw = window.screen.width;
+                          const sh = window.screen.height;
+                          const halfW = Math.floor(sw / 2);
+                          // 嘗試把 iBrain 縮到左半螢幕
+                          try { window.moveTo(0, 0); window.resizeTo(halfW, sh); } catch { /* 部分瀏覽器禁止 */ }
+                          // 開啟 AI 視窗在右半螢幕
+                          const newWin = window.open(
+                            openUrl,
+                            `ai_split_${ai.key}`,
+                            `width=${halfW},height=${sh},left=${halfW},top=0,toolbar=0,menubar=0`
+                          );
+                          if (clipboardCopied) {
+                            toast.success(`截圖已複製！${ai.label} 已在右側開啟，直接貼上圖片送出！`, { duration: 4000 });
+                          } else {
                             toast.warning(`開啟 ${ai.label}，請手動貼上截圖圖片`, { duration: 2500 });
                           }
                           if (!newWin) { window.location.href = openUrl; }
