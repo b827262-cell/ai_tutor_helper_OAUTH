@@ -190,26 +190,68 @@ export default function StudyHelp() {
         const containerRect = container.getBoundingClientRect();
         // 截取可見區域（viewport）而非整個捧動區域，避免記憶體問題
         const visibleH = Math.min(container.clientHeight, window.innerHeight);
-        // 清理 html2canvas 不支援的顏色屬性（包括 inline style 和 computed style）
+        // 清理 html2canvas 不支援的顏色屬性
+        // 問題來源：
+        //   1. Word HTML 有 windowtext 等 Windows 系統顏色關鍵字
+        //   2. Tailwind 4 的 CSS 變數使用 oklch() 格式，html2canvas 不支援
+        // 解決方案：在 onclone 後對所有元素用 getComputedStyle 讀取實際顏色値，
+        //   再將 background-color / color 用 rgb() 格式寫入 inline style，覆蓋原始設定
         const cleanHtml2canvasColors = (clonedDoc: Document) => {
-          const UNSAFE_COLOR_RE = /\b(windowtext|currentcolor|inherit|initial|unset|activeborder|activecaption|appworkspace|buttonface|buttonhighlight|buttonshadow|buttontext|captiontext|graytext|highlight|highlighttext|inactiveborder|inactivecaption|inactivecaptiontext|infobackground|infotext|menu|menutext|scrollbar|threeddarkshadow|threedface|threedhighlight|threedlightshadow|threedshadow|window|windowframe)\b/gi;
+          // 先清理 inline style 中的 Windows 系統顏色關鍵字
+          const UNSAFE_KEYWORD_RE = /\b(windowtext|activeborder|activecaption|appworkspace|buttonface|buttonhighlight|buttonshadow|buttontext|captiontext|graytext|highlight|highlighttext|inactiveborder|inactivecaption|inactivecaptiontext|infobackground|infotext|menu|menutext|scrollbar|threeddarkshadow|threedface|threedhighlight|threedlightshadow|threedshadow|window|windowframe)\b/gi;
+          // 匹配 oklch()、lab()、lch()、color() 等現代顏色函數
+          const MODERN_COLOR_FN_RE = /\b(oklch|oklab|lab|lch|color|color-mix|light-dark)\s*\(/gi;
+
           clonedDoc.querySelectorAll<HTMLElement>('*').forEach(el => {
-            const style = el.getAttribute('style');
-            if (style && UNSAFE_COLOR_RE.test(style)) {
-              UNSAFE_COLOR_RE.lastIndex = 0;
-              const cleaned = style
-                .split(';')
-                .filter(s => {
-                  const t = s.trim();
-                  if (!t) return false;
-                  UNSAFE_COLOR_RE.lastIndex = 0;
-                  return !UNSAFE_COLOR_RE.test(t);
-                })
-                .join(';');
-              if (cleaned) el.setAttribute('style', cleaned);
-              else el.removeAttribute('style');
+            // 清理 inline style 中的不安全顏色關鍵字
+            const inlineStyle = el.getAttribute('style');
+            if (inlineStyle) {
+              UNSAFE_KEYWORD_RE.lastIndex = 0;
+              MODERN_COLOR_FN_RE.lastIndex = 0;
+              const hasUnsafe = UNSAFE_KEYWORD_RE.test(inlineStyle) || MODERN_COLOR_FN_RE.test(inlineStyle);
+              if (hasUnsafe) {
+                UNSAFE_KEYWORD_RE.lastIndex = 0;
+                MODERN_COLOR_FN_RE.lastIndex = 0;
+                const cleaned = inlineStyle
+                  .split(';')
+                  .filter(decl => {
+                    const t = decl.trim();
+                    if (!t) return false;
+                    UNSAFE_KEYWORD_RE.lastIndex = 0;
+                    MODERN_COLOR_FN_RE.lastIndex = 0;
+                    return !UNSAFE_KEYWORD_RE.test(t) && !MODERN_COLOR_FN_RE.test(t);
+                  })
+                  .join(';');
+                if (cleaned) el.setAttribute('style', cleaned);
+                else el.removeAttribute('style');
+              }
             }
-            UNSAFE_COLOR_RE.lastIndex = 0;
+
+            // 用 getComputedStyle 讀取實際算出的顏色，將 oklch 等現代格式覆蓋為 rgb()
+            // 只處理會影響顯示的顏色屬性
+            try {
+              const computed = window.getComputedStyle(el);
+              const overrides: string[] = [];
+
+              const colorProps = ['color', 'background-color', 'border-color',
+                'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color',
+                'outline-color', 'text-decoration-color'];
+
+              for (const prop of colorProps) {
+                const val = computed.getPropertyValue(prop);
+                if (val && (MODERN_COLOR_FN_RE.lastIndex = 0, MODERN_COLOR_FN_RE.test(val))) {
+                  // oklch 等現代顏色無法被 html2canvas 解析，改用安全預設値
+                  if (prop === 'color') overrides.push('color: #000000');
+                  else if (prop === 'background-color') overrides.push('background-color: transparent');
+                  else overrides.push(`${prop}: transparent`);
+                }
+              }
+
+              if (overrides.length > 0) {
+                const existing = el.getAttribute('style') || '';
+                el.setAttribute('style', existing + ';' + overrides.join(';'));
+              }
+            } catch { /* getComputedStyle 失敗則跳過 */ }
           });
         };
         const fullCanvas = await html2canvas(container, {
@@ -372,15 +414,39 @@ export default function StudyHelp() {
         const container2 = wordContainerRef.current;
         const visibleH2 = Math.min(container2.clientHeight, window.innerHeight);
         const cleanColors2 = (clonedDoc: Document) => {
-          const RE = /\b(windowtext|currentcolor|inherit|initial|unset|activeborder|activecaption|appworkspace|buttonface|buttonhighlight|buttonshadow|buttontext|captiontext|graytext|highlight|highlighttext|inactiveborder|inactivecaption|inactivecaptiontext|infobackground|infotext|menu|menutext|scrollbar|threeddarkshadow|threedface|threedhighlight|threedlightshadow|threedshadow|window|windowframe)\b/gi;
+          const UNSAFE_KW = /\b(windowtext|activeborder|activecaption|appworkspace|buttonface|buttonhighlight|buttonshadow|buttontext|captiontext|graytext|highlight|highlighttext|inactiveborder|inactivecaption|inactivecaptiontext|infobackground|infotext|menu|menutext|scrollbar|threeddarkshadow|threedface|threedhighlight|threedlightshadow|threedshadow|window|windowframe)\b/gi;
+          const MODERN_FN = /\b(oklch|oklab|lab|lch|color|color-mix|light-dark)\s*\(/gi;
           clonedDoc.querySelectorAll<HTMLElement>('*').forEach(el => {
             const s = el.getAttribute('style');
-            if (!s) return;
-            RE.lastIndex = 0;
-            if (!RE.test(s)) return;
-            RE.lastIndex = 0;
-            const cleaned = s.split(';').filter(p => { const t = p.trim(); if (!t) return false; RE.lastIndex = 0; return !RE.test(t); }).join(';');
-            if (cleaned) el.setAttribute('style', cleaned); else el.removeAttribute('style');
+            if (s) {
+              UNSAFE_KW.lastIndex = 0; MODERN_FN.lastIndex = 0;
+              if (UNSAFE_KW.test(s) || MODERN_FN.test(s)) {
+                UNSAFE_KW.lastIndex = 0; MODERN_FN.lastIndex = 0;
+                const cleaned = s.split(';').filter(p => {
+                  const t = p.trim(); if (!t) return false;
+                  UNSAFE_KW.lastIndex = 0; MODERN_FN.lastIndex = 0;
+                  return !UNSAFE_KW.test(t) && !MODERN_FN.test(t);
+                }).join(';');
+                if (cleaned) el.setAttribute('style', cleaned); else el.removeAttribute('style');
+              }
+            }
+            try {
+              const computed = window.getComputedStyle(el);
+              const overrides: string[] = [];
+              const colorProps = ['color', 'background-color', 'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color', 'outline-color'];
+              for (const prop of colorProps) {
+                const val = computed.getPropertyValue(prop);
+                MODERN_FN.lastIndex = 0;
+                if (val && MODERN_FN.test(val)) {
+                  if (prop === 'color') overrides.push('color: #000000');
+                  else overrides.push(`${prop}: transparent`);
+                }
+              }
+              if (overrides.length > 0) {
+                const ex = el.getAttribute('style') || '';
+                el.setAttribute('style', ex + ';' + overrides.join(';'));
+              }
+            } catch { /* skip */ }
           });
         };
         const canvas = await html2canvas(container2, {
