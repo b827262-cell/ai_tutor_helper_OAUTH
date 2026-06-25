@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   ArrowLeft, ExternalLink, FileText, Camera, BookmarkPlus,
-  X, Loader2, Save, Check, Star, BookOpen, Search, Trash2, Edit2, PenLine, FolderOpen, Lock,
+  X, Loader2, Save, Check, Star, BookOpen, Search, Trash2, Edit2, PenLine, FolderOpen,
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
@@ -122,11 +122,8 @@ export default function GetExamPaper() {
   const [localBlobUrl, setLocalBlobUrl] = useState<string | null>(null);
   const [localFileName, setLocalFileName] = useState<string>("");
   const localFileInputRef = useRef<HTMLInputElement>(null);
-  // ── 授權碼 Dialog ──
-  const [showLicenseDialog, setShowLicenseDialog] = useState(false);
-  const [licenseCode, setLicenseCode] = useState("");
-  const [licenseError, setLicenseError] = useState("");
-  const [pendingLocalFile, setPendingLocalFile] = useState<File | null>(null);
+  // ── 扣點 mutation ──
+  const deductCreditsMutation = trpc.credits.deductCredits.useMutation();
   // ── Refs ──
   const pdfAreaRef = useRef<HTMLDivElement>(null);
   const pdfViewportCaptureFnRef = useRef<(() => string | null) | null>(null);
@@ -236,6 +233,17 @@ export default function GetExamPaper() {
   // ── 截圖後裁切邏輯 ──
   const handleOcrConfirm = useCallback(async (selRect: { x: number; y: number; width: number; height: number }) => {
     setIsOcrMode(false);
+    // 扣 1 點（截圖問 AI）
+    try {
+      await deductCreditsMutation.mutateAsync({
+        amount: 1,
+        type: 'exam_screenshot',
+        description: '高點考古題截圖問 AI',
+      });
+    } catch {
+      toast.error('點數不足，無法截圖問 AI（需要 1 點）');
+      return;
+    }
     const fullDataUrl = pdfViewportCaptureFnRef.current?.();
     if (!fullDataUrl) { toast.error('截圖失敗，請重試'); return; }
     try {
@@ -309,7 +317,7 @@ export default function GetExamPaper() {
         toast.success('截圖完成！選擇 AI 後手動貼上圖片提問', { duration: 3000 });
       }
     } catch { toast.error('截圖處理失敗'); }
-  }, [pdfContentEl]);
+  }, [pdfContentEl, deductCreditsMutation]);
 
   // ── 新增貼回筆記卡片 ──
   const handleAddCard = async () => {
@@ -369,35 +377,31 @@ export default function GetExamPaper() {
     setScreenshotDataUrl(null);
   };
 
-  // ─── 本機 PDF 讀取：選檔後顯示授權碼 Dialog ─────────────────────
-  const handleLocalFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // ─── 本機 PDF 讀取：選檔後直接扣 1 點開啟 ─────────────────────
+  const handleLocalFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.name.toLowerCase().endsWith('.pdf')) {
       toast.error('請選擇 PDF 檔案'); return;
     }
-    setPendingLocalFile(file);
-    setLicenseCode("");
-    setLicenseError("");
-    setShowLicenseDialog(true);
     // 清空 input，方便重複選同一檔
     e.target.value = "";
-  };
-
-  const handleLicenseConfirm = () => {
-    if (!licenseCode.trim()) {
-      setLicenseError('請輸入授權碼'); return;
+    // 扣 1 點
+    try {
+      await deductCreditsMutation.mutateAsync({
+        amount: 1,
+        type: 'exam_screenshot',
+        description: `開啟本機 PDF：${file.name}`,
+      });
+    } catch {
+      toast.error('點數不足，無法開啟本機 PDF（需要 1 點）');
+      return;
     }
-    // TODO: 未來接上真實驗證邏輯，目前任意碼均可通過
-    if (!pendingLocalFile) return;
     // 釋放舊的 blob URL
     if (localBlobUrl) URL.revokeObjectURL(localBlobUrl);
-    const blobUrl = URL.createObjectURL(pendingLocalFile);
+    const blobUrl = URL.createObjectURL(file);
     setLocalBlobUrl(blobUrl);
-    setLocalFileName(pendingLocalFile.name);
-    setShowLicenseDialog(false);
-    setPendingLocalFile(null);
-    setLicenseCode("");
+    setLocalFileName(file.name);
     // 直接開啟閱讀器
     setReaderUrl(blobUrl);
     setCurrentPage(1);
@@ -408,7 +412,7 @@ export default function GetExamPaper() {
     setIsOcrMode(false);
     setShowAiDialog(false);
     setScreenshotDataUrl(null);
-    toast.success(`已開啟：${pendingLocalFile.name}`);
+    toast.success(`已開啟：${file.name}（扣 1 點，關閉後失效）`);
   };
 
   // ─── 右上角並排按鈕（入口頁用） ───────────────────────────
@@ -953,47 +957,6 @@ export default function GetExamPaper() {
             </div>
           </div>
         </div>
-
-        {/* 授權碼 Dialog */}
-        {showLicenseDialog && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-            <div className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-sm mx-4">
-              <div className="flex items-center gap-2 mb-4">
-                <Lock className="w-5 h-5 text-violet-600" />
-                <h3 className="font-bold text-lg text-foreground">輸入授權碼</h3>
-              </div>
-              <p className="text-sm text-muted-foreground mb-1">檔案：</p>
-              <p className="text-sm font-medium text-foreground mb-4 truncate">{pendingLocalFile?.name}</p>
-              <p className="text-sm text-muted-foreground mb-3">
-                開啟本機 PDF 需要授權碼。請輸入您的授權碼以繼續。
-              </p>
-              <Input
-                value={licenseCode}
-                onChange={(e) => { setLicenseCode(e.target.value); setLicenseError(""); }}
-                onKeyDown={(e) => e.key === 'Enter' && handleLicenseConfirm()}
-                placeholder="請輸入授權碼"
-                className="mb-2"
-                autoFocus
-              />
-              {licenseError && <p className="text-sm text-red-500 mb-3">{licenseError}</p>}
-              <div className="flex gap-2 pt-1">
-                <Button
-                  variant="outline"
-                  className="flex-1"
-                  onClick={() => { setShowLicenseDialog(false); setPendingLocalFile(null); setLicenseCode(""); }}
-                >
-                  取消
-                </Button>
-                <Button
-                  className="flex-1 bg-violet-600 hover:bg-violet-700 text-white"
-                  onClick={handleLicenseConfirm}
-                >
-                  確認開啟
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* 功能說明 */}
         <div className="bg-gradient-to-r from-violet-50 to-amber-50 rounded-2xl border border-violet-100 p-5">

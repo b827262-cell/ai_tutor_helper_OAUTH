@@ -13192,7 +13192,7 @@ ${contentSummary}`;
     deductCredits: protectedProcedure
       .input(z.object({
         amount: z.number().min(1),
-        type: z.enum(['image_upload', 'ai_analysis', 'learning_screenshot', 'classroom_upload', 'chapter_image_upload', 'regenerate_outline', 'regenerate_quiz', 'web_search']),
+        type: z.enum(['image_upload', 'ai_analysis', 'learning_screenshot', 'classroom_upload', 'chapter_image_upload', 'regenerate_outline', 'regenerate_quiz', 'web_search', 'exam_screenshot']),
         description: z.string().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
@@ -13229,6 +13229,28 @@ ${contentSummary}`;
         }
       }),
     
+    // 獎勵點數（用於完成特定任務，如貼回筆記）
+    addCredits: protectedProcedure
+      .input(z.object({
+        amount: z.number().min(1).max(10),
+        type: z.enum(['exam_note_reward']),
+        description: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          await db.addUserCredits(
+            ctx.user.id,
+            input.amount,
+            input.type,
+            input.description
+          );
+          const balance = await db.getUserCredits(ctx.user.id);
+          return { success: true, balance };
+        } catch (error) {
+          console.error('[addCredits] 加點失敗:', error);
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '加點失敗' });
+        }
+      }),
     // 獲取點u6578統計（按功u80fd分類）
     getStatsByType: protectedProcedure
       .query(async ({ ctx }) => {
