@@ -105,6 +105,10 @@ export default function GetExamPaper() {
   // ── 截圖問 AI 狀態 ──
   const [isOcrMode, setIsOcrMode] = useState(false);
   const [ocrBoxSize, setOcrBoxSize] = useState({ width: 0, height: 0 });
+  // PDF 內容區元素（containerRef，不含 toolbar）
+  const [pdfContentEl, setPdfContentEl] = useState<HTMLDivElement | null>(null);
+  // OcrSelectionBox 實際覆蓋區域（相對於 pdfAreaRef）
+  const [ocrContentOffset, setOcrContentOffset] = useState({ offsetTop: 0, offsetLeft: 0, width: 0, height: 0 });
   const [screenshotDataUrl, setScreenshotDataUrl] = useState<string | null>(null);
   const [showAiDialog, setShowAiDialog] = useState(false);
   const [promptMode, setPromptMode] = useState<'brief' | 'detail' | 'plain' | 'keypoints' | 'comic_japanese' | 'comic_ancient'>('detail');
@@ -185,6 +189,28 @@ export default function GetExamPaper() {
     return () => ro.disconnect();
   }, [readerUrl]);
 
+  // ── 追蹤 pdfContentEl 相對於 pdfAreaRef 的位置（用於 OcrSelectionBox 正確定位） ──
+  useEffect(() => {
+    if (!pdfContentEl || !pdfAreaRef.current) return;
+    const updateOffset = () => {
+      const area = pdfAreaRef.current;
+      if (!area || !pdfContentEl) return;
+      const areaRect = area.getBoundingClientRect();
+      const contentRect = pdfContentEl.getBoundingClientRect();
+      setOcrContentOffset({
+        offsetTop: contentRect.top - areaRect.top,
+        offsetLeft: contentRect.left - areaRect.left,
+        width: contentRect.width,
+        height: contentRect.height,
+      });
+    };
+    updateOffset();
+    const ro = new ResizeObserver(updateOffset);
+    ro.observe(pdfContentEl);
+    ro.observe(pdfAreaRef.current);
+    return () => ro.disconnect();
+  }, [pdfContentEl, readerUrl]);
+
   // ── 截圖後裁切邏輯 ──
   const handleOcrConfirm = useCallback(async (selRect: { x: number; y: number; width: number; height: number }) => {
     setIsOcrMode(false);
@@ -195,7 +221,8 @@ export default function GetExamPaper() {
       img.src = fullDataUrl;
       await new Promise(resolve => { img.onload = resolve; });
 
-      const container = pdfAreaRef.current;
+      // 優先使用 pdfContentEl（不含 toolbar），如果沒有則回退到 pdfAreaRef
+      const container = pdfContentEl ?? pdfAreaRef.current;
       const pdfCanvas = container?.querySelector('canvas:not([style*="position: absolute"])') as HTMLCanvasElement | null
         ?? container?.querySelectorAll('canvas')[0] as HTMLCanvasElement | null;
 
@@ -260,7 +287,7 @@ export default function GetExamPaper() {
         toast.success('截圖完成！選擇 AI 後手動貼上圖片提問', { duration: 3000 });
       }
     } catch { toast.error('截圖處理失敗'); }
-  }, []);
+  }, [pdfContentEl]);
 
   // ── 新增貼回筆記卡片 ──
   const handleAddCard = async () => {
@@ -539,17 +566,20 @@ export default function GetExamPaper() {
                   url={readerUrl}
                   className="flex-1"
                   showToolbar={true}
+                  allowTextSelection={true}
                   onPageChange={setCurrentPage}
                   onViewportCaptureReady={(fn) => { pdfViewportCaptureFnRef.current = fn; }}
+                  onContentAreaReady={setPdfContentEl}
                 />
               </Suspense>
-
-              {/* OcrSelectionBox 拖拉截圖選取框 */}
+              {/* OcrSelectionBox 拖拉截圖選取框（對齊 PDF 內容區，不含 toolbar） */}
               <Suspense fallback={null}>
                 <OcrSelectionBox
                   visible={isOcrMode}
-                  containerWidth={ocrBoxSize.width}
-                  containerHeight={ocrBoxSize.height}
+                  containerWidth={ocrContentOffset.width || ocrBoxSize.width}
+                  containerHeight={ocrContentOffset.height || ocrBoxSize.height}
+                  offsetTop={ocrContentOffset.offsetTop}
+                  offsetLeft={ocrContentOffset.offsetLeft}
                   onConfirm={handleOcrConfirm}
                   onCancel={() => setIsOcrMode(false)}
                 />
@@ -707,7 +737,6 @@ export default function GetExamPaper() {
                           { key: 'detail' as const, label: '詳細' },
                           { key: 'plain' as const, label: '🔁 白話' },
                           { key: 'keypoints' as const, label: '🎯 考點' },
-                          { key: comicStyle, label: '🎨 漫畫' },
                         ]).map(opt => (
                           <button
                             key={opt.key}

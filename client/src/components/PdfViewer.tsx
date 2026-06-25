@@ -241,6 +241,8 @@ interface PdfViewerProps {
   onMaskDrawn?: (rect: { x: number; y: number; width: number; height: number }) => void;
   /** 便利貼背景色（預設黃色） */
   stickyNoteColor?: string;
+  /** PDF 內容區元素準備就緒回就（暴露 containerRef 給父層，用於正確定位 OcrSelectionBox） */
+  onContentAreaReady?: (el: HTMLDivElement | null) => void;
 }
 
 export default function PdfViewer({
@@ -284,6 +286,7 @@ export default function PdfViewer({
   isMaskMode = false,
   onMaskDrawn,
   stickyNoteColor = "#FFFF99",
+  onContentAreaReady,
 }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
@@ -509,6 +512,16 @@ export default function PdfViewer({
       onViewportCaptureReady(captureViewportOnly);
     }
   }, [onViewportCaptureReady, captureViewportOnly]);
+  // 將 containerRef 暴露給父層（用於正確定位 OcrSelectionBox）
+  useEffect(() => {
+    if (onContentAreaReady) {
+      onContentAreaReady(containerRef.current);
+    }
+    return () => {
+      if (onContentAreaReady) onContentAreaReady(null);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onContentAreaReady]);
 
   // 畫重點模式：合成 PDF canvas + 筆跡 overlay（高解析度，不含浮水印）
   const captureWithHighlights = useCallback((): string | null => {
