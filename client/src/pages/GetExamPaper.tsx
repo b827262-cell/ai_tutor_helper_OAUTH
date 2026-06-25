@@ -964,39 +964,14 @@ export default function GetExamPaper() {
                             await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
                             clipboardCopied = true;
                           } catch { /* 静默失敗 */ }
-                          // 計算並排視窗大小
-                          const sw = window.screen.availWidth;
-                          const sh = window.screen.availHeight;
-                          const halfW = Math.floor(sw / 2);
-                          // 嘗試把 iBrain 移到左半螢幕（Chrome 主分頁通常無法 resize，但可以嘗試）
-                          try {
-                            window.moveTo(0, 0);
-                            window.resizeTo(halfW, sh);
-                          } catch { /* 部分瀏覽器禁止 */ }
-                          // 開啟 AI 視窗在右半螢幕
-                          const newWin = window.open(
-                            openUrl,
-                            `ai_split_${ai.key}`,
-                            `width=${halfW},height=${sh},left=${halfW},top=0,menubar=0,toolbar=0,location=1,status=0`
-                          );
+                          // 直接開新分頁，讓使用者自行決定視窗排列
+                          const newWin = window.open(openUrl, '_blank');
+                          if (!newWin) { window.location.href = openUrl; }
                           if (clipboardCopied) {
-                            toast.success(
-                              clipboardCopied
-                                ? `✅ 截圖已複製！${ai.label} 已在右側開啟，直接 Ctrl+V 貼上送出！`
-                                : `開啟 ${ai.label}，請手動貼上截圖圖片`,
-                              { duration: 5000 }
-                            );
+                            toast.success(`✅ 截圖已複製！${ai.label} 已開啟，直接 Ctrl+V 貼上送出！`, { duration: 4000 });
                           } else {
                             toast.warning(`開啟 ${ai.label}，請手動貼上截圖圖片`, { duration: 2500 });
                           }
-                          // 提示使用者手動調整 iBrain 視窗（Chrome 安全限制無法自動縮小主分頁）
-                          setTimeout(() => {
-                            toast('💡 提示：請手動將此視窗拖到左半螢幕，即可左右並排使用', {
-                              duration: 5000,
-                              icon: '↔️',
-                            });
-                          }, 1500);
-                          if (!newWin) { window.location.href = openUrl; }
                         }}
                       >
                         <svg className="w-3.5 h-3.5 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
