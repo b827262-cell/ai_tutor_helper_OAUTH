@@ -3,6 +3,7 @@
  * 支援：貼網址開啟 PDF、開啟本機 PDF（扣 1 點）、開啟本機圖片（扣 1 點）、
  *       開啟本機 Word（mammoth.js 轉 HTML，扣 1 點）、PPT 提示先轉 PDF
  * 截圖問 AI：框選截圖 + 整頁截圖，完全免費
+ * 貼回 AI 筆記：儲存到「課業答疑」資料夾
  */
 import { useState, useRef, lazy, Suspense, useCallback, useEffect } from "react";
 import { useLocation } from "wouter";
@@ -10,11 +11,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   ArrowLeft, FileText, Camera, X, Loader2, FolderOpen, ImageIcon,
-  BookOpen, FileType2,
+  BookOpen, FileType2, BookmarkPlus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { EXTERNAL_AIS } from "@/lib/externalAIs";
+import { PasteNoteTabPanel, type PasteNoteCard } from "./TutorChatHelpers";
 
 const PdfViewer = lazy(() => import("@/components/PdfViewer"));
 const OcrSelectionBox = lazy(() => import("@/components/OcrSelectionBox"));
@@ -68,6 +70,18 @@ export default function StudyHelp() {
 
   // ── 顯示模式：pdf | image | word ──
   const [viewMode, setViewMode] = useState<'pdf' | 'image' | 'word'>('pdf');
+
+  // ── 貼回 AI 筆記 ──
+  const [showPastePanel, setShowPastePanel] = useState(false);
+  const [pasteNoteCards, setPasteNoteCards] = useState<PasteNoteCard[]>([]);
+  const [lastOcrText] = useState<string>("");
+  const utils = trpc.useUtils();
+  const pasteNoteMutation = trpc.savedNotes.save.useMutation({
+    onSuccess: () => {
+      utils.savedNotes.list.invalidate();
+      utils.savedNotes.totalCount.invalidate();
+    },
+  });
 
   // ── 扣點 mutation ──
   const deductCreditsMutation = trpc.credits.deductCredits.useMutation();
@@ -486,6 +500,19 @@ export default function StudyHelp() {
             <Camera className="w-3.5 h-3.5" />
             <span>{isOcrMode ? '取消截圖' : '截圖問 AI'}</span>
           </button>
+
+          {/* 貼回 AI 筆記按鈕 */}
+          <button
+            onClick={() => setShowPastePanel(v => !v)}
+            className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
+              showPastePanel
+                ? 'bg-amber-500 text-white border-amber-500'
+                : 'text-amber-700 border-amber-300 hover:bg-amber-50'
+            }`}
+          >
+            <BookmarkPlus className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{showPastePanel ? '關閉筆記' : '貼回 AI 筆記'}</span>
+          </button>
         </div>
 
         {/* 截圖模式提示條 */}
@@ -495,9 +522,9 @@ export default function StudyHelp() {
           </div>
         )}
 
-        {/* 主體：閱讀器 */}
-        <div className="flex flex-1 overflow-hidden justify-center">
-          <div className="flex flex-col w-full max-w-4xl overflow-hidden bg-white dark:bg-card shadow-lg relative">
+        {/* 主體：閱讀器 + 貼回筆記面板 */}
+        <div className="flex flex-1 overflow-hidden">
+          <div className={`flex flex-col ${showPastePanel ? 'w-1/2' : 'w-full max-w-4xl mx-auto'} overflow-hidden bg-white dark:bg-card shadow-lg relative transition-all`}>
             <div ref={pdfAreaRef} className="flex-1 overflow-hidden flex flex-col relative">
 
               {/* 圖片模式 */}
@@ -559,6 +586,33 @@ export default function StudyHelp() {
               </Suspense>
             </div>
           </div>
+
+          {/* 貼回 AI 筆記面板 */}
+          {showPastePanel && (
+            <div className="w-1/2 border-l border-border flex flex-col bg-card overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">
+                <div>
+                  <p className="text-sm font-semibold text-foreground">📚 貼回 AI 筆記</p>
+                  <p className="text-xs text-muted-foreground">將 AI 解答貼入儲存到「課業答疑」</p>
+                </div>
+                <button onClick={() => setShowPastePanel(false)} className="text-muted-foreground hover:text-foreground">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex-1 overflow-hidden">
+                <PasteNoteTabPanel
+                  currentPage={currentPage}
+                  pasteNoteCards={pasteNoteCards}
+                  setPasteNoteCards={setPasteNoteCards}
+                  bookId={0}
+                  pasteNoteMutation={pasteNoteMutation}
+                  utils={utils}
+                  lastOcrText={lastOcrText}
+                  folderName="課業答疑"
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         {/* ── 截圖問 AI 對話框 ─────────────────────────────────── */}
