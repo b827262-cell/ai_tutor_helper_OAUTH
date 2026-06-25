@@ -1127,22 +1127,6 @@ export default function GetExamPaper() {
                   <FileText className="w-4 h-4" />
                   開啟 PDF 閱讀器
                 </Button>
-                <Button
-                  onClick={() => localFileInputRef.current?.click()}
-                  variant="outline"
-                  className="flex-1 gap-2 border-violet-300 text-violet-700 hover:bg-violet-50"
-                >
-                  <FolderOpen className="w-4 h-4" />
-                  開啟本機 PDF
-                </Button>
-                <Button
-                  onClick={() => localImageInputRef.current?.click()}
-                  variant="outline"
-                  className="flex-1 gap-2 border-emerald-300 text-emerald-700 hover:bg-emerald-50"
-                >
-                  <ImageIcon className="w-4 h-4" />
-                  開啟本機圖片
-                </Button>
               </div>
               {/* hidden file inputs */}
               <input
