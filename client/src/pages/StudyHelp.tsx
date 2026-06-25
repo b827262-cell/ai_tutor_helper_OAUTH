@@ -187,26 +187,34 @@ export default function StudyHelp() {
       try {
         const html2canvas = (await import('html2canvas')).default;
         const container = wordContainerRef.current;
-        // 先截取整個 Word 容器
+        const containerRect = container.getBoundingClientRect();
+        // 截取可見區域（viewport）而非整個捧動區域，避免記憶體問題
+        const visibleH = Math.min(container.clientHeight, window.innerHeight);
         const fullCanvas = await html2canvas(container, {
           backgroundColor: '#ffffff',
           scale: 2,
           useCORS: true,
+          allowTaint: true,
           logging: false,
-          scrollY: 0,
-          height: container.scrollHeight,
-          width: container.scrollWidth,
+          scrollX: -window.scrollX,
+          scrollY: -window.scrollY,
+          x: 0,
+          y: container.scrollTop,
+          width: container.clientWidth,
+          height: visibleH,
+          windowWidth: container.clientWidth,
+          windowHeight: visibleH,
         });
         // 再根據框選比例裁切
         const pdfArea = pdfAreaRef.current;
-        const areaRect = pdfArea?.getBoundingClientRect() ?? container.getBoundingClientRect();
-        const scaleX = fullCanvas.width / container.scrollWidth;
-        const scaleY = fullCanvas.height / container.scrollHeight;
-        const cropX = (selRect.x / 100) * container.scrollWidth * scaleX;
-        const cropY = (selRect.y / 100) * container.scrollHeight * scaleY;
-        const cropW = (selRect.width / 100) * container.scrollWidth * scaleX;
-        const cropH = (selRect.height / 100) * container.scrollHeight * scaleY;
+        const areaRect = pdfArea?.getBoundingClientRect() ?? containerRect;
         void areaRect;
+        const scaleX = fullCanvas.width / container.clientWidth;
+        const scaleY = fullCanvas.height / visibleH;
+        const cropX = (selRect.x / 100) * container.clientWidth * scaleX;
+        const cropY = (selRect.y / 100) * visibleH * scaleY;
+        const cropW = (selRect.width / 100) * container.clientWidth * scaleX;
+        const cropH = (selRect.height / 100) * visibleH * scaleY;
         const cropped = document.createElement('canvas');
         cropped.width = Math.max(1, cropW);
         cropped.height = Math.max(1, cropH);
@@ -228,7 +236,7 @@ export default function StudyHelp() {
         setShowAiDialog(true);
         if (clipboardCopied) toast.success('截圖已複製到剪貼簿 ✂️，選擇 AI 後直接貼上圖片提問！', { duration: 3000 });
         else toast.success('截圖完成！選擇 AI 後手動貼上圖片提問', { duration: 3000 });
-      } catch { toast.error('截圖失敗，請重試'); }
+      } catch (err) { console.error('[Word 框選截圖失敗]', err); toast.error('截圖失敗，請重試'); }
       return;
     }
 
@@ -338,16 +346,22 @@ export default function StudyHelp() {
     if (viewMode === 'word' && wordContainerRef.current) {
       try {
         const html2canvas = (await import('html2canvas')).default;
-        const canvas = await html2canvas(wordContainerRef.current, {
+        const container2 = wordContainerRef.current;
+        const visibleH2 = Math.min(container2.clientHeight, window.innerHeight);
+        const canvas = await html2canvas(container2, {
           backgroundColor: '#ffffff',
           scale: 2,
           useCORS: true,
+          allowTaint: true,
           logging: false,
-          scrollY: 0,
-          windowWidth: wordContainerRef.current.scrollWidth,
-          windowHeight: wordContainerRef.current.scrollHeight,
-          height: wordContainerRef.current.scrollHeight,
-          width: wordContainerRef.current.scrollWidth,
+          scrollX: -window.scrollX,
+          scrollY: -window.scrollY,
+          x: 0,
+          y: container2.scrollTop,
+          width: container2.clientWidth,
+          height: visibleH2,
+          windowWidth: container2.clientWidth,
+          windowHeight: visibleH2,
         });
         const fullDataUrl = canvas.toDataURL('image/png');
         let clipboardCopied = false;
@@ -363,7 +377,7 @@ export default function StudyHelp() {
         setShowAiDialog(true);
         if (clipboardCopied) toast.success('整頁已複製到剪貼簿 ✂️，選擇 AI 後直接貼上圖片提問！', { duration: 3000 });
         else toast.success('整頁截圖完成！選擇 AI 後手動貼上圖片提問', { duration: 3000 });
-      } catch { toast.error('整頁截圖失敗，請重試'); }
+      } catch (err) { console.error('[Word 整頁截圖失敗]', err); toast.error('整頁截圖失敗，請重試'); }
       return;
     }
 
