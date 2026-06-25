@@ -222,7 +222,7 @@ export default function StudyHelpNotes() {
   const clearSelect = () => { setSelectedIds(new Set()); setSelectMode(false); setShowMoveInput(false); setMoveFolderName(""); };
 
   // 查詢標籤（課業答疑資料夾下的 examTag）
-  const { data: examTags } = trpc.savedNotes.getExamTags.useQuery(undefined);
+  const { data: examTags } = trpc.savedNotes.getExamTags.useQuery({ folderName: "課業答疑" });
 
   // 查詢筆記（folderName = "課業答疑"）
   const { data: studyNotes, isLoading: notesLoading } = trpc.savedNotes.list.useQuery({

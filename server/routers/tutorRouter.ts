@@ -4663,11 +4663,13 @@ export const savedNotesRouter = router({
       return { success: true };
     }),
 
-  // 取得所有考古題標籤（含筆記數）
+  // 取得指定資料夾的標籤（含筆記數），folderName 預設為「高點考古題」
   getExamTags: protectedProcedure
-    .query(async ({ ctx }) => {
+    .input(z.object({ folderName: z.string().optional() }).optional())
+    .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const folder = input?.folderName ?? '高點考古題';
       const rows = await db
         .select({
           examTag: sql<string>`exam_tag`,
@@ -4677,7 +4679,7 @@ export const savedNotesRouter = router({
         .where(and(
           eq(smartBookSavedMessages.userId, ctx.user.id),
           sql`exam_tag IS NOT NULL`,
-          sql`folder_name = '\u9ad8\u9ede\u8003\u53e4\u984c'`,
+          sql`folder_name = ${folder}`,
           sql`(content IS NULL OR content != '__folder_placeholder__')`,
         ))
         .groupBy(sql`exam_tag`)
