@@ -126,6 +126,7 @@ export default function GetExamPaper() {
   const [localImageUrl, setLocalImageUrl] = useState<string | null>(null);
   const [localImageName, setLocalImageName] = useState<string>("");
   const localImageInputRef = useRef<HTMLInputElement>(null);
+  const localImageRef = useRef<HTMLImageElement>(null);
   // ── 扣點 mutation ──
   const deductCreditsMutation = trpc.credits.deductCredits.useMutation();
   // ── Refs ──
@@ -237,6 +238,59 @@ export default function GetExamPaper() {
   // ── 截圖後裁切邏輯 ──
   const handleOcrConfirm = useCallback(async (selRect: { x: number; y: number; width: number; height: number }) => {
     setIsOcrMode(false);
+
+    // 圖片模式：直接從 img 元素裁切
+    if (readerUrl?.endsWith('#image') && localImageRef.current) {
+      const imgEl = localImageRef.current;
+      try {
+        const imgObj = new Image();
+        imgObj.crossOrigin = 'anonymous';
+        imgObj.src = imgEl.src;
+        await new Promise(resolve => { imgObj.onload = resolve; imgObj.onerror = resolve; });
+        const imgRect = imgEl.getBoundingClientRect();
+        const container = pdfAreaRef.current;
+        const containerRect = container?.getBoundingClientRect() ?? imgRect;
+        const selScreenX = containerRect.left + (selRect.x / 100) * containerRect.width;
+        const selScreenY = containerRect.top + (selRect.y / 100) * containerRect.height;
+        const selScreenW = (selRect.width / 100) * containerRect.width;
+        const selScreenH = (selRect.height / 100) * containerRect.height;
+        const relX = (selScreenX - imgRect.left) / imgRect.width;
+        const relY = (selScreenY - imgRect.top) / imgRect.height;
+        const relW = selScreenW / imgRect.width;
+        const relH = selScreenH / imgRect.height;
+        let cropX = Math.round(relX * imgObj.naturalWidth);
+        let cropY = Math.round(relY * imgObj.naturalHeight);
+        let cropW = Math.round(relW * imgObj.naturalWidth);
+        let cropH = Math.round(relH * imgObj.naturalHeight);
+        cropX = Math.max(0, Math.min(cropX, imgObj.naturalWidth - 1));
+        cropY = Math.max(0, Math.min(cropY, imgObj.naturalHeight - 1));
+        cropW = Math.max(1, Math.min(cropW, imgObj.naturalWidth - cropX));
+        cropH = Math.max(1, Math.min(cropH, imgObj.naturalHeight - cropY));
+        const cropCanvas = document.createElement('canvas');
+        cropCanvas.width = cropW; cropCanvas.height = cropH;
+        const ctx = cropCanvas.getContext('2d')!;
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cropW, cropH);
+        ctx.drawImage(imgObj, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+        const croppedDataUrl = cropCanvas.toDataURL('image/png');
+        let clipboardCopied = false;
+        try {
+          await new Promise<void>((resolve) => {
+            cropCanvas.toBlob(async (blob) => {
+              if (blob && navigator.clipboard?.write) {
+                try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); clipboardCopied = true; } catch { /* 静默失敗 */ }
+              }
+              resolve();
+            }, 'image/png');
+          });
+        } catch { /* 静默失敗 */ }
+        setScreenshotDataUrl(croppedDataUrl);
+        setShowAiDialog(true);
+        if (clipboardCopied) toast.success('截圖已複製到剪貼簿 ✂️，選擇 AI 後直接貼上圖片提問！', { duration: 3000 });
+        else toast.success('截圖完成！選擇 AI 後手動貼上圖片提問', { duration: 3000 });
+      } catch { toast.error('圖片截圖失敗'); }
+      return;
+    }
+
     const fullDataUrl = pdfViewportCaptureFnRef.current?.();
     if (!fullDataUrl) { toast.error('截圖失敗，請重試'); return; }
     try {
@@ -310,7 +364,7 @@ export default function GetExamPaper() {
         toast.success('截圖完成！選擇 AI 後手動貼上圖片提問', { duration: 3000 });
       }
     } catch { toast.error('截圖處理失敗'); }
-  }, [pdfContentEl]);
+  }, [pdfContentEl, readerUrl, localImageUrl]);
 
   // ── 新增貼回筆記卡片 ──
   const handleAddCard = async () => {
@@ -666,6 +720,7 @@ export default function GetExamPaper() {
                 <div className="flex-1 overflow-auto flex flex-col items-center bg-gray-50 dark:bg-gray-900 p-4">
                   <div className="text-xs text-muted-foreground mb-2">🖼️ {localImageName}</div>
                   <img
+                    ref={localImageRef}
                     src={localImageUrl!}
                     alt={localImageName}
                     className="max-w-full h-auto shadow-lg rounded"
