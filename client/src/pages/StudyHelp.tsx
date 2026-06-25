@@ -311,12 +311,17 @@ export default function StudyHelp() {
             if (clonedContainer) {
               clonedContainer.scrollTop = container.scrollTop;
             }
+            // 把所有外部圖片的 src 替換為後端代理 URL，繞過 CORS 限制
+            clonedDoc.querySelectorAll<HTMLImageElement>('img').forEach(img => {
+              const src = img.getAttribute('src');
+              if (src && (src.startsWith('http://') || src.startsWith('https://'))) {
+                img.setAttribute('src', `/api/img-proxy?url=${encodeURIComponent(src)}`);
+                img.setAttribute('crossorigin', 'anonymous');
+              }
+            });
           },
         });
         // selRect 是相對於 pdfAreaRef（OcrSelectionBox 的父容器）的百分比
-        // pdfAreaRef 的可見區域就是 wordContainerRef 的可見區域
-        // fullCanvas 是 wordContainerRef 可見區域的截圖，寬高 = clientWidth × visibleH
-        // canvas 像素 = 螢幕像素 × H2C_SCALE
         const pdfArea = pdfAreaRef.current;
         const pdfAreaRect = pdfArea?.getBoundingClientRect() ?? containerRect;
         // selRect 相對於 pdfAreaRef 的螢幕像素位置
@@ -327,6 +332,16 @@ export default function StudyHelp() {
         // 相對於 wordContainerRef 可見區域頂部左上角的像素位置
         const cropX = (selScreenX - containerRect.left) * H2C_SCALE;
         const cropY = (selScreenY - containerRect.top) * H2C_SCALE;
+        console.log('[Word截圖 DEBUG2]', {
+          selRect,
+          pdfAreaRect: { top: pdfAreaRect.top, left: pdfAreaRect.left, width: pdfAreaRect.width, height: pdfAreaRect.height },
+          containerRect: { top: containerRect.top, left: containerRect.left, width: containerRect.width, height: containerRect.height },
+          scrollTop: container.scrollTop,
+          visibleH,
+          fullCanvasSize: `${fullCanvas.width}x${fullCanvas.height}`,
+          selScreenX, selScreenY, selScreenW, selScreenH,
+          cropX, cropY, cropW: selScreenW * H2C_SCALE, cropH: selScreenH * H2C_SCALE,
+        });
         const cropW = selScreenW * H2C_SCALE;
         const cropH = selScreenH * H2C_SCALE;
         const cropped = document.createElement('canvas');
