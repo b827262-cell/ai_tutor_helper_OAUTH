@@ -2921,7 +2921,7 @@ export function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { 
 // 分割畫面 Tab—左側章節目錄+PDF、右側 AI 問答（可拖拉調整寬度、支援貼圖）
 
 // ─── 貼回AI筆記 Tab Panel（橫向 Tab + 大預覽 + AI 比較分析）─────────────────────
-type PasteNoteCard = { id: string; title: string; aiKey: string; content: string; content2?: string; saving: boolean; saved: boolean; };
+export type PasteNoteCard = { id: string; title: string; aiKey: string; content: string; content2?: string; saving: boolean; saved: boolean; };
 
 // 從智能筆記叫回的選擇器
 function RecallNoteSelector({ bookId, onSelect, onClose }: {
@@ -3054,6 +3054,7 @@ export function PasteNoteTabPanel({
   pasteNoteMutation,
   utils,
   lastOcrText,
+  folderName: folderNameProp,
 }: {
   currentPage: number;
   pasteNoteCards: PasteNoteCard[];
@@ -3063,6 +3064,7 @@ export function PasteNoteTabPanel({
   pasteNoteMutation: any;
   utils: any;
   lastOcrText?: string; // 上次截圖辨識的題目文字
+  folderName?: string; // 自訂資料夾名稱（預設為 'AI 筆記'）
 }) {
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
   const [compareLoading, setCompareLoading] = useState(false);
@@ -3251,7 +3253,7 @@ export function PasteNoteTabPanel({
       title,
       content: card.content.trim(),
       aiSource: card.aiKey as any,
-      folderName: 'AI 筆記',
+      folderName: folderNameProp ?? 'AI 筆記',
       pdfPage: currentPage,
       groupId,
       groupName,
@@ -3272,16 +3274,16 @@ export function PasteNoteTabPanel({
 
   // 對外的儲存入口：先偵測重複，再決定覆蓋或另存
   const handleSaveCard = async (card: PasteNoteCard) => {
-    if (!card.content.trim() || !bookId) return;
+    if (!card.content.trim()) return;
     const aiLabel = EXTERNAL_AIS.find(a => a.key === card.aiKey)?.label ?? (card.aiKey === 'other' ? '其他 AI' : card.aiKey);
     const title = card.title.trim() || `AI 筆記（${aiLabel}）：${new Date().toLocaleDateString('zh-TW')}`;
     setPasteNoteCards(prev => prev.map(c => c.id === card.id ? { ...c, saving: true } : c));
     try {
       // 呼叫 checkDuplicate 偵測相同內容
       const result = await checkDuplicateQuery.query({
-        bookId: parseInt(String(bookId)),
+        bookId: parseInt(String(bookId)) || 0,
         content: card.content.trim(),
-        folderName: 'AI 筆記',
+        folderName: folderNameProp ?? 'AI 筆記',
       });
       if (result.duplicate && result.existingTitle !== title) {
         // 有重複且標題不同 → 彈出對話框
@@ -3354,12 +3356,12 @@ export function PasteNoteTabPanel({
         // 儲存第一次回答
         await new Promise<void>((resolve, reject) => {
           pasteNoteMutation.mutate({
-            bookId: parseInt(String(bookId)),
+            bookId: parseInt(String(bookId)) || 0,
             chapterId: selectedChapterId,
             title: cardTitle,
             content: card.content.trim(),
             aiSource: card.aiKey as any,
-            folderName: '比較分析',
+            folderName: folderNameProp ?? '比較分析',
             pdfPage: currentPage,
             groupId,
             groupName,
@@ -3371,12 +3373,12 @@ export function PasteNoteTabPanel({
         if (card.content2 && card.content2.trim()) {
           await new Promise<void>((resolve, reject) => {
             pasteNoteMutation.mutate({
-              bookId: parseInt(String(bookId)),
+              bookId: parseInt(String(bookId)) || 0,
               chapterId: selectedChapterId,
               title: `${cardTitle}（第二次）`,
               content: card.content2!.trim(),
               aiSource: card.aiKey as any,
-              folderName: '比較分析',
+              folderName: folderNameProp ?? '比較分析',
               pdfPage: currentPage,
               groupId,
               groupName,
@@ -3397,12 +3399,12 @@ export function PasteNoteTabPanel({
         const rc_content = rc.content.trim();
         await new Promise<void>((resolve, reject) => {
           pasteNoteMutation.mutate({
-            bookId: parseInt(String(bookId)),
+            bookId: parseInt(String(bookId)) || 0,
             chapterId: selectedChapterId,
             title: compareTitle,
             content: rc_content,
             aiSource: rc.aiKey === 'other' ? null : rc.aiKey as any,
-            folderName: '比較分析',
+            folderName: folderNameProp ?? '比較分析',
             pdfPage: currentPage,
             groupId,
             groupName,

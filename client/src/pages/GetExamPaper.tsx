@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { EXTERNAL_AIS } from "@/lib/externalAIs";
 import { Streamdown } from "streamdown";
+import { PasteNoteTabPanel, type PasteNoteCard } from "./TutorChatHelpers";
 
 // ─── 考古題我的最愛 (localStorage) ───────────────────────
 const EXAM_FAVORITES_KEY = 'ibrain_exam_favorites';
@@ -32,7 +33,7 @@ function saveExamFavorites(favs: ExamFavorite[]): void {
 const PdfViewer = lazy(() => import("@/components/PdfViewer"));
 const OcrSelectionBox = lazy(() => import("@/components/OcrSelectionBox"));
 
-// ─── 貼回筆記卡片型別 ─────────────────────────────────────
+// ─── 貼回筆記卡片型別（舊版，保留相容） ─────────────────────────────────────
 type PasteCard = { id: string; content: string; saving: boolean; saved: boolean };
 
 // ─── 解析 Prompt ─────────────────────────────────────────
@@ -101,6 +102,9 @@ export default function GetExamPaper() {
   const [showPastePanel, setShowPastePanel] = useState(false);
   const [pasteCards, setPasteCards] = useState<PasteCard[]>([]);
   const [newCardContent, setNewCardContent] = useState("");
+  // ── 多 AI 彙整比較（PasteNoteTabPanel） ──
+  const [pasteNoteCards, setPasteNoteCards] = useState<PasteNoteCard[]>([]);
+  const [lastOcrText, setLastOcrText] = useState<string>("");
 
   // ── 截圖問 AI 狀態 ──
   const [isOcrMode, setIsOcrMode] = useState(false);
@@ -119,6 +123,15 @@ export default function GetExamPaper() {
   const pdfViewportCaptureFnRef = useRef<(() => string | null) | null>(null);
   const favPanelRef = useRef<HTMLDivElement>(null);
   const notesPanelRef = useRef<HTMLDivElement>(null);
+
+  // ── 貼回 AI 筆記 mutation（PasteNoteTabPanel 使用） ──
+  const pasteNoteMutation = trpc.savedNotes.save.useMutation({
+    onSuccess: () => {
+      utils.savedNotes.list.invalidate();
+      utils.savedNotes.totalCount.invalidate();
+      utils.savedNotes.getExamTags.invalidate();
+    },
+  });
 
   // ── 儲存筆記 mutation ──
   const saveNoteMutation = trpc.savedNotes.save.useMutation({
@@ -336,6 +349,8 @@ export default function GetExamPaper() {
     setCurrentPage(1);
     setShowPastePanel(false);
     setPasteCards([]);
+    setPasteNoteCards([]);
+    setLastOcrText("");
     setIsOcrMode(false);
     setShowAiDialog(false);
     setScreenshotDataUrl(null);
@@ -587,10 +602,10 @@ export default function GetExamPaper() {
             </div>
           </div>
 
-          {/* 貼回 AI 筆記面板 — 固定三段 flex-col，按鈕永遠可見 */}
+          {/* 貼回 AI 筆記面板 — 多 AI 彙整比較（PasteNoteTabPanel） */}
           {showPastePanel && (
             <div className="w-1/2 border-l border-border flex flex-col bg-card overflow-hidden">
-              {/* 標題（固定） */}
+              {/* 標題列 */}
               <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">
                 <div>
                   <p className="text-sm font-semibold text-foreground">📚 貼回 AI 筆記</p>
@@ -600,92 +615,18 @@ export default function GetExamPaper() {
                   <X className="w-4 h-4" />
                 </button>
               </div>
-
-              {/* 輸入區（固定高度，不隨內容撐開） */}
-              <div className="px-4 pt-3 pb-3 border-b border-border flex-shrink-0 flex flex-col gap-2">
-                <p className="text-xs text-muted-foreground">
-                  在外部 AI（ChatGPT、Gemini 等）取得解答後，複製貼入下方：
-                </p>
-                <Textarea
-                  value={newCardContent}
-                  onChange={e => setNewCardContent(e.target.value)}
-                  placeholder="貼入 AI 回答內容..."
-                  className="text-sm resize-none"
-                  style={{ height: '120px', overflowY: 'auto' }}
+              {/* PasteNoteTabPanel：多 AI 彙整比較（與智能書本一致） */}
+              <div className="flex-1 overflow-hidden">
+                <PasteNoteTabPanel
+                  currentPage={currentPage}
+                  pasteNoteCards={pasteNoteCards}
+                  setPasteNoteCards={setPasteNoteCards}
+                  bookId={0}
+                  pasteNoteMutation={pasteNoteMutation}
+                  utils={utils}
+                  lastOcrText={lastOcrText}
+                  folderName="高點考古題"
                 />
-                {/* 標籤輸入（閱讀器內） */}
-                <div className="relative">
-                  <Input
-                    value={readerNoteTag}
-                    onChange={e => { setReaderNoteTag(e.target.value); setShowReaderTagSuggestions(true); }}
-                    onFocus={() => setShowReaderTagSuggestions(true)}
-                    onBlur={() => setTimeout(() => setShowReaderTagSuggestions(false), 150)}
-                    placeholder="分類標籤（如：台大115年）—可不填"
-                    className="text-xs h-8 border-border"
-                  />
-                  {/* 標籤建議下拉 */}
-                  {showReaderTagSuggestions && examTags && examTags.length > 0 && (
-                    <div className="absolute bottom-full left-0 right-0 mb-1 bg-white border border-amber-200 rounded-lg shadow-lg z-10 max-h-28 overflow-y-auto">
-                      {examTags
-                        .filter((t: any) => !readerNoteTag || t.examTag.includes(readerNoteTag))
-                        .map((t: any) => (
-                          <button
-                            key={t.examTag}
-                            onMouseDown={() => { setReaderNoteTag(t.examTag); setShowReaderTagSuggestions(false); }}
-                            className="w-full text-left px-3 py-1.5 text-xs hover:bg-amber-50 flex items-center justify-between"
-                          >
-                            <span>{t.examTag}</span>
-                            <span className="text-[10px] text-muted-foreground">{t.count} 則</span>
-                          </button>
-                        ))
-                      }
-                    </div>
-                  )}
-                </div>
-                <Button
-                  onClick={handleAddCard}
-                  disabled={!newCardContent.trim()}
-                  size="sm"
-                  className="w-full gap-1.5 flex-shrink-0"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  加入並儲存到筆記
-                </Button>
-              </div>
-
-              {/* 已儲存卡片列表（可捲動） */}
-              <div className="flex-1 overflow-y-auto p-4 space-y-3">
-                {pasteCards.length === 0 ? (
-                  <div className="text-center py-8">
-                    <BookmarkPlus className="w-10 h-10 text-muted-foreground/30 mx-auto mb-3" />
-                    <p className="text-sm text-muted-foreground">還沒有筆記</p>
-                    <p className="text-xs text-muted-foreground/60 mt-1">貼入 AI 回答後點「加入並儲存」</p>
-                  </div>
-                ) : (
-                  pasteCards.map(card => (
-                    <div key={card.id} className="bg-background rounded-xl border border-border p-3">
-                      <p className="text-xs text-muted-foreground mb-1">第 {currentPage} 頁 · 高點考古題</p>
-                      <p className="text-sm whitespace-pre-wrap line-clamp-4">{card.content}</p>
-                      <div className="flex items-center justify-between mt-2">
-                        {card.saving ? (
-                          <span className="flex items-center gap-1 text-xs text-amber-600">
-                            <Loader2 className="w-3 h-3 animate-spin" />儲存中...
-                          </span>
-                        ) : card.saved ? (
-                          <span className="flex items-center gap-1 text-xs text-green-600">
-                            <Check className="w-3.5 h-3.5" />已儲存到筆記
-                          </span>
-                        ) : null}
-                        <button
-                          onClick={() => setPasteCards(prev => prev.filter(c => c.id !== card.id))}
-                          className="text-muted-foreground hover:text-destructive ml-auto"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                )}
               </div>
             </div>
           )}
@@ -824,7 +765,12 @@ export default function GetExamPaper() {
                 {/* 貼回筆記快捷 */}
                 <div className="border-t border-border pt-3">
                   <button
-                    onClick={() => { setShowAiDialog(false); setShowPastePanel(true); }}
+                    onClick={() => { 
+                      setShowAiDialog(false); 
+                      setShowPastePanel(true);
+                      // 記錄截圖的題目文字（從 promptText 中提取）
+                      setLastOcrText(promptText);
+                    }}
                     className="w-full flex items-center justify-center gap-1.5 text-xs px-3 py-2 rounded-lg border border-amber-300 text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950 transition-colors"
                   >
                     <BookmarkPlus className="w-3.5 h-3.5" />
