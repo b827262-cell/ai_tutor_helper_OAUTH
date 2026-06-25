@@ -126,6 +126,38 @@ export default function StudyHelp() {
     return () => ro.disconnect();
   }, [pdfContentEl, readerUrl]);
 
+  // ── 全域 paste 事件監聽：在閱讀器模式下支援 Ctrl+V 貼上截圖 ──
+  useEffect(() => {
+    if (!readerUrl) return;
+    const handlePaste = (e: ClipboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return;
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith('image/')) {
+          const blob = item.getAsFile();
+          if (!blob) continue;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const dataUrl = ev.target?.result as string;
+            if (dataUrl) {
+              setScreenshotDataUrl(dataUrl);
+              setShowAiDialog(true);
+              setIsOcrMode(false);
+              toast.success('剪貼板圖片已讀取！選擇 AI 開始提問 📸', { duration: 2500 });
+            }
+          };
+          reader.readAsDataURL(blob);
+          e.preventDefault();
+          return;
+        }
+      }
+    };
+    document.addEventListener('paste', handlePaste);
+    return () => document.removeEventListener('paste', handlePaste);
+  }, [readerUrl]);
+
   // ── 截圖後裁切邏輯 ──
   const handleOcrConfirm = useCallback(async (selRect: { x: number; y: number; width: number; height: number }) => {
     setIsOcrMode(false);
@@ -729,6 +761,48 @@ export default function StudyHelp() {
             </p>
             <p className="text-[10px] text-muted-foreground truncate">{readerTitle}</p>
           </div>
+
+          {/* 貼上截圖按鈕 */}
+          <button
+            onClick={async () => {
+              try {
+                // 嘗試讀取剪貼板圖片
+                if (navigator.clipboard?.read) {
+                  const items = await navigator.clipboard.read();
+                  for (const item of items) {
+                    const imageType = item.types.find(t => t.startsWith('image/'));
+                    if (imageType) {
+                      const blob = await item.getType(imageType);
+                      const reader = new FileReader();
+                      reader.onload = (e) => {
+                        const dataUrl = e.target?.result as string;
+                        if (dataUrl) {
+                          setScreenshotDataUrl(dataUrl);
+                          setShowAiDialog(true);
+                          setIsOcrMode(false);
+                          toast.success('剪貼板圖片已讀取！選擇 AI 開始提問', { duration: 2500 });
+                        }
+                      };
+                      reader.readAsDataURL(blob);
+                      return;
+                    }
+                  }
+                  toast.error('剪貼板中沒有圖片，請先用 Win+Shift+S 截圖');
+                } else {
+                  toast.error('此瀏覽器不支援剪貼板讀取，請改用 Chrome');
+                }
+              } catch {
+                toast.error('無法讀取剪貼板，請允許剪貼板權限');
+              }
+            }}
+            className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors flex-shrink-0"
+            title="用 Win+Shift+S 截圖後，點此按鈕讀取剪貼板圖片"
+          >
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+            </svg>
+            <span className="hidden sm:inline">貼上截圖</span>
+          </button>
 
           {/* 截圖問 AI 按鈕 */}
           <button
