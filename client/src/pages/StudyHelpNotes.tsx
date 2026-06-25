@@ -114,6 +114,23 @@ function HighlightedContent({
     window.getSelection()?.removeAllRanges();
   };
 
+  // 純文字偏移量 → HTML 字元偏移量（跳過 HTML 標籤和 HTML entities）
+  const textOffsetToHtmlOffset = (html: string, textOffset: number): number => {
+    let textCount = 0;
+    let i = 0;
+    while (i < html.length && textCount < textOffset) {
+      if (html[i] === '<') {
+        while (i < html.length && html[i] !== '>') i++;
+        i++;
+      } else if (html[i] === '&') {
+        const semiIdx = html.indexOf(';', i);
+        if (semiIdx !== -1 && semiIdx - i <= 8) { textCount++; i = semiIdx + 1; }
+        else { textCount++; i++; }
+      } else { textCount++; i++; }
+    }
+    return i;
+  };
+
   // 永遠用 marked 渲染，確保 innerText 偏移量和 HTML 偏移量計算一致
   const rawHtml = marked.parse(content, { async: false }) as string;
 
