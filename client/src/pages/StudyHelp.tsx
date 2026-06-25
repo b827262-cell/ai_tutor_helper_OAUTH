@@ -256,20 +256,21 @@ export default function StudyHelp() {
         };
         // selRect 是相對於 pdfAreaRef（OcrSelectionBox 的父容器）的百分比
         // pdfAreaRef 的可見區域 = wordContainerRef 的可見區域（兩者重疊）
-        // 需要換算成相對於 wordContainerRef 捲動內容的絕對像素位置
         const pdfArea = pdfAreaRef.current;
         const pdfAreaRect = pdfArea?.getBoundingClientRect() ?? containerRect;
-        // selRect 相對於 pdfAreaRef 的像素位置（螢幕座標）
+        // html2canvas scale 參數
+        const H2C_SCALE = 2;
+        // selRect 相對於 pdfAreaRef 的螢幕像素位置
         const selScreenX = pdfAreaRect.left + (selRect.x / 100) * pdfAreaRect.width;
         const selScreenY = pdfAreaRect.top + (selRect.y / 100) * pdfAreaRect.height;
-        const selScreenW = (selRect.width / 100) * pdfAreaRect.width;
-        const selScreenH = (selRect.height / 100) * pdfAreaRect.height;
-        // 換算成相對於 wordContainerRef 的像素位置（含捲動偏移）
-        const selInContainerX = selScreenX - containerRect.left;
-        const selInContainerY = selScreenY - containerRect.top + container.scrollTop;
+        const selScreenW = (selRect.width / 100) * pdfAreaRect.width;   // 螢幕像素
+        const selScreenH = (selRect.height / 100) * pdfAreaRect.height; // 螢幕像素
+        // 換算成相對於 wordContainerRef 內容的像素位置（含捲動偏移）
+        const selInContainerX = selScreenX - containerRect.left;                    // 內容像素
+        const selInContainerY = selScreenY - containerRect.top + container.scrollTop; // 內容像素
         const fullCanvas = await html2canvas(container, {
           backgroundColor: '#ffffff',
-          scale: 2,
+          scale: H2C_SCALE,
           useCORS: true,
           allowTaint: true,
           logging: false,
@@ -283,13 +284,11 @@ export default function StudyHelp() {
           windowHeight: container.scrollHeight,
           onclone: cleanHtml2canvasColors,
         });
-        // 根據換算後的座標裁切
-        const scaleX = fullCanvas.width / container.clientWidth;
-        const scaleY = fullCanvas.height / container.scrollHeight;
-        const cropX = selInContainerX * scaleX;
-        const cropY = selInContainerY * scaleY;
-        const cropW = selScreenW * scaleX;
-        const cropH = selScreenH * scaleY;
+        // canvas 像素 = 內容像素 × H2C_SCALE（內容像素 = 螢幕像素，因為容器沒有縮放）
+        const cropX = selInContainerX * H2C_SCALE;
+        const cropY = selInContainerY * H2C_SCALE;
+        const cropW = selScreenW * H2C_SCALE;
+        const cropH = selScreenH * H2C_SCALE;
         const cropped = document.createElement('canvas');
         cropped.width = Math.max(1, cropW);
         cropped.height = Math.max(1, cropH);
