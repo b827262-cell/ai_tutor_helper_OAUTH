@@ -10026,13 +10026,13 @@ export async function deleteBankQuestions(questionIds: number[], userId: number,
 import { randomBytes } from "crypto";
 
 /** 產生一次性驗證碼（30分鐘有效，綁定 userId + bookId） */
-export async function generateImportToken(userId: number, bookId: number | null): Promise<string> {
+export async function generateImportToken(userId: number, bookId: number | null, source: 'book' | 'exam' = 'book'): Promise<string> {
   const db = await getDb();
   if (!db) throw new Error("DB not available");
   const token = randomBytes(24).toString("hex"); // 48 hex chars
   const expiresAt = new Date(Date.now() + 30 * 60 * 1000); // 30 分鐘後
   const expiresAtStr = expiresAt.toISOString().slice(0, 19).replace("T", " ");
-  await db.insert(importTokens).values({ token, userId, bookId: bookId ?? undefined, expiresAt: expiresAtStr });
+  await db.insert(importTokens).values({ token, userId, bookId: bookId ?? undefined, source, expiresAt: expiresAtStr });
   return token;
 }
 

@@ -4393,6 +4393,7 @@ export const importTokens = mysqlTable("import_tokens", {
   token: varchar("token", { length: 64 }).notNull().unique(),  // 隨機 token
   userId: int("user_id").notNull(),
   bookId: int("book_id"),                                      // 綁定書本（nullable，考古題庫不需要）
+  source: mysqlEnum("source", ['book', 'exam']).default('book').notNull(), // token 來源：book=智能書本, exam=考古題
   expiresAt: timestamp("expires_at", { mode: 'string' }).notNull(), // 30分鐘後過期
   usedAt: timestamp("used_at", { mode: 'string' }),            // 使用時間（null = 未使用）
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),

@@ -15134,7 +15134,7 @@ ${contentSummary}`;
     generateExamImportToken: protectedProcedure
       .mutation(async ({ ctx }) => {
         try {
-          const token = await db.generateImportToken(ctx.user.id, null);
+          const token = await db.generateImportToken(ctx.user.id, null, 'exam');
           return { success: true, token };
         } catch (error) {
           console.error('[questionBanks.generateExamImportToken] 錯誤:', error);
@@ -15176,6 +15176,15 @@ ${contentSummary}`;
             const { eq } = await import('drizzle-orm');
             const [tokenRow] = await dbConn.select().from(importTokens).where(eq(importTokens.token, input.importToken));
             if (!tokenRow) throw new TRPCError({ code: 'FORBIDDEN', message: '驗證碼無效' });
+            // 驗證 token 來源與題庫來源必須一致
+            const bankSource = (bank as any).source || 'book';
+            const tokenSource = (tokenRow as any).source || 'book';
+            if (bankSource === 'exam' && tokenSource !== 'exam') {
+              throw new TRPCError({ code: 'FORBIDDEN', message: '考古題庫只接受考古題專用驗證碼，請在考古題頁面點「選擇題（自創題庫）」並取得新的 Prompt' });
+            }
+            if (bankSource === 'book' && tokenSource !== 'book') {
+              throw new TRPCError({ code: 'FORBIDDEN', message: '智能書本題庫只接受書本專用驗證碼，請在智能書本頁面點「測驗模式」取得 Prompt' });
+            }
             const verify = await db.consumeImportToken(input.importToken, ctx.user.id, tokenRow.bookId);
             if (!verify.valid) {
               throw new TRPCError({ code: 'FORBIDDEN', message: verify.reason || '驗證碼無效' });
