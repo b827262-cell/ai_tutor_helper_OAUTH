@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   ArrowLeft, FileText, Camera, X, Loader2, FolderOpen, ImageIcon,
-  BookOpen, FileType2, BookmarkPlus,
+  BookOpen, FileType2, BookmarkPlus, RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
@@ -67,6 +67,9 @@ export default function StudyHelp() {
   const [wordName, setWordName] = useState<string>("");
   const localWordInputRef = useRef<HTMLInputElement>(null);
   const wordContainerRef = useRef<HTMLDivElement>(null);
+
+  // ── 截圖重新上傳 ──
+  const replaceScreenshotInputRef = useRef<HTMLInputElement>(null);
 
   // ── 顯示模式：pdf | image | word ──
   const [viewMode, setViewMode] = useState<'pdf' | 'image' | 'word'>('pdf');
@@ -940,9 +943,37 @@ export default function StudyHelp() {
               </div>
 
               <div className="p-4 space-y-3 overflow-y-auto flex-1">
-                {/* 截圖預覽 */}
-                <div className="rounded-xl overflow-hidden border border-border bg-gray-50 dark:bg-gray-900">
+                {/* 截圖預覽 + 重新上傳 */}
+                <div className="relative rounded-xl overflow-hidden border border-border bg-gray-50 dark:bg-gray-900 group">
                   <img src={screenshotDataUrl} alt="截圖" className="w-full object-contain" style={{maxHeight:'120px'}} />
+                  <button
+                    onClick={() => replaceScreenshotInputRef.current?.click()}
+                    className="absolute bottom-2 right-2 flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-black/60 hover:bg-black/80 text-white font-medium transition-colors"
+                    title="重新上傳圖片"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    重新上傳
+                  </button>
+                  <input
+                    ref={replaceScreenshotInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      e.target.value = "";
+                      const reader = new FileReader();
+                      reader.onload = (ev) => {
+                        const dataUrl = ev.target?.result as string;
+                        if (dataUrl) {
+                          setScreenshotDataUrl(dataUrl);
+                          toast.success('圖片已替換！');
+                        }
+                      };
+                      reader.readAsDataURL(file);
+                    }}
+                  />
                 </div>
 
                 {/* 解析 Prompt 區 */}
