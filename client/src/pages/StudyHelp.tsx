@@ -190,6 +190,28 @@ export default function StudyHelp() {
         const containerRect = container.getBoundingClientRect();
         // 截取可見區域（viewport）而非整個捧動區域，避免記憶體問題
         const visibleH = Math.min(container.clientHeight, window.innerHeight);
+        // 清理 html2canvas 不支援的顏色屬性（包括 inline style 和 computed style）
+        const cleanHtml2canvasColors = (clonedDoc: Document) => {
+          const UNSAFE_COLOR_RE = /\b(windowtext|currentcolor|inherit|initial|unset|activeborder|activecaption|appworkspace|buttonface|buttonhighlight|buttonshadow|buttontext|captiontext|graytext|highlight|highlighttext|inactiveborder|inactivecaption|inactivecaptiontext|infobackground|infotext|menu|menutext|scrollbar|threeddarkshadow|threedface|threedhighlight|threedlightshadow|threedshadow|window|windowframe)\b/gi;
+          clonedDoc.querySelectorAll<HTMLElement>('*').forEach(el => {
+            const style = el.getAttribute('style');
+            if (style && UNSAFE_COLOR_RE.test(style)) {
+              UNSAFE_COLOR_RE.lastIndex = 0;
+              const cleaned = style
+                .split(';')
+                .filter(s => {
+                  const t = s.trim();
+                  if (!t) return false;
+                  UNSAFE_COLOR_RE.lastIndex = 0;
+                  return !UNSAFE_COLOR_RE.test(t);
+                })
+                .join(';');
+              if (cleaned) el.setAttribute('style', cleaned);
+              else el.removeAttribute('style');
+            }
+            UNSAFE_COLOR_RE.lastIndex = 0;
+          });
+        };
         const fullCanvas = await html2canvas(container, {
           backgroundColor: '#ffffff',
           scale: 2,
@@ -204,6 +226,7 @@ export default function StudyHelp() {
           height: visibleH,
           windowWidth: container.clientWidth,
           windowHeight: visibleH,
+          onclone: cleanHtml2canvasColors,
         });
         // 再根據框選比例裁切
         const pdfArea = pdfAreaRef.current;
@@ -348,6 +371,18 @@ export default function StudyHelp() {
         const html2canvas = (await import('html2canvas')).default;
         const container2 = wordContainerRef.current;
         const visibleH2 = Math.min(container2.clientHeight, window.innerHeight);
+        const cleanColors2 = (clonedDoc: Document) => {
+          const RE = /\b(windowtext|currentcolor|inherit|initial|unset|activeborder|activecaption|appworkspace|buttonface|buttonhighlight|buttonshadow|buttontext|captiontext|graytext|highlight|highlighttext|inactiveborder|inactivecaption|inactivecaptiontext|infobackground|infotext|menu|menutext|scrollbar|threeddarkshadow|threedface|threedhighlight|threedlightshadow|threedshadow|window|windowframe)\b/gi;
+          clonedDoc.querySelectorAll<HTMLElement>('*').forEach(el => {
+            const s = el.getAttribute('style');
+            if (!s) return;
+            RE.lastIndex = 0;
+            if (!RE.test(s)) return;
+            RE.lastIndex = 0;
+            const cleaned = s.split(';').filter(p => { const t = p.trim(); if (!t) return false; RE.lastIndex = 0; return !RE.test(t); }).join(';');
+            if (cleaned) el.setAttribute('style', cleaned); else el.removeAttribute('style');
+          });
+        };
         const canvas = await html2canvas(container2, {
           backgroundColor: '#ffffff',
           scale: 2,
@@ -362,6 +397,7 @@ export default function StudyHelp() {
           height: visibleH2,
           windowWidth: container2.clientWidth,
           windowHeight: visibleH2,
+          onclone: cleanColors2,
         });
         const fullDataUrl = canvas.toDataURL('image/png');
         let clipboardCopied = false;
