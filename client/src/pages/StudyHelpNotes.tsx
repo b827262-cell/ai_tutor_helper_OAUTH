@@ -64,6 +64,7 @@ function HighlightedContent({
     x: number; y: number; selectedText: string;
     startOffset: number; endOffset: number;
     showBelow?: boolean;
+    fixedX: number; fixedY: number;
   } | null>(null);
   const [annotationInput, setAnnotationInput] = useState("");
   const [showAnnotation, setShowAnnotation] = useState(false);
@@ -86,6 +87,9 @@ function HighlightedContent({
     const relativeTop = rect.top - containerRect.top;
     const relativeBottom = rect.bottom - containerRect.top;
     const showBelow = relativeTop < 100;
+    // fixed 定位座標（相對於視窗）
+    const fixedX = rect.left + rect.width / 2;
+    const fixedY = showBelow ? rect.bottom + 8 : rect.top - 8;
     setToolbar({
       x: rect.left - containerRect.left + rect.width / 2,
       y: showBelow ? relativeBottom + 8 : relativeTop - 8,
@@ -93,6 +97,8 @@ function HighlightedContent({
       startOffset: start,
       endOffset: end,
       showBelow,
+      fixedX,
+      fixedY,
     });
     setAnnotationInput("");
     setShowAnnotation(false);
@@ -206,7 +212,9 @@ function HighlightedContent({
   return (
     <div style={{ position: "relative" }}>
       {toolbar && (
-        <div style={{ position: "absolute", left: Math.max(0, toolbar.x - 140), top: toolbar.showBelow ? toolbar.y : toolbar.y - 90, zIndex: 100, background: "#1e293b", borderRadius: 10, padding: "8px 10px", boxShadow: "0 4px 20px rgba(0,0,0,0.4)", minWidth: 280 }}>
+        <div
+          onMouseDown={(e) => e.preventDefault()}
+          style={{ position: "fixed", left: Math.max(8, toolbar.fixedX - 140), top: toolbar.showBelow ? toolbar.fixedY : toolbar.fixedY - 90, zIndex: 9999, background: "#1e293b", borderRadius: 10, padding: "8px 10px", boxShadow: "0 4px 20px rgba(0,0,0,0.4)", minWidth: 280 }}>
           <div style={{ display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap", marginBottom: showAnnotation ? 8 : 0 }}>
             <span style={{ color: "#94a3b8", fontSize: 10, minWidth: 28 }}>螢光筆</span>
             {HIGHLIGHT_COLORS.map((c) => (

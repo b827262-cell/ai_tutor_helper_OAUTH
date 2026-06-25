@@ -90,6 +90,7 @@ function HighlightedContent({
     x: number; y: number; selectedText: string;
     startOffset: number; endOffset: number;
     showBelow?: boolean;
+    fixedX: number; fixedY: number;
   } | null>(null);
   const [annotationInput, setAnnotationInput] = useState("");
   const [showAnnotation, setShowAnnotation] = useState(false);
@@ -139,6 +140,8 @@ function HighlightedContent({
     const relativeTop = rect.top - containerRect.top;
     const relativeBottom = rect.bottom - containerRect.top;
     const showBelow = relativeTop < 100;
+    const fixedX = rect.left + rect.width / 2;
+    const fixedY = showBelow ? rect.bottom + 8 : rect.top - 8;
     setToolbar({
       x: rect.left - containerRect.left + rect.width / 2,
       y: showBelow ? relativeBottom + 8 : relativeTop - 8,
@@ -146,6 +149,8 @@ function HighlightedContent({
       startOffset: start,
       endOffset: end,
       showBelow,
+      fixedX,
+      fixedY,
     });
     setAnnotationInput("");
     setShowAnnotation(false);
@@ -220,11 +225,13 @@ function HighlightedContent({
     <div style={{ position: "relative" }}>
       {/* 螢光筆工具列 */}
       {toolbar && (
-        <div style={{
-          position: "absolute",
-          left: Math.max(0, toolbar.x - 140),
-          top: toolbar.showBelow ? toolbar.y : toolbar.y - 90,
-          zIndex: 100,
+        <div
+          onMouseDown={(e) => e.preventDefault()}
+          style={{
+          position: "fixed",
+          left: Math.max(8, toolbar.fixedX - 140),
+          top: toolbar.showBelow ? toolbar.fixedY : toolbar.fixedY - 90,
+          zIndex: 9999,
           background: "#1e293b",
           borderRadius: 10,
           padding: "8px 10px",
