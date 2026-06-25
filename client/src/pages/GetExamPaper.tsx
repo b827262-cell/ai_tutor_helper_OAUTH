@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   ArrowLeft, ExternalLink, FileText, Camera, BookmarkPlus,
-  X, Loader2, Save, Check, Star, BookOpen, Search, Trash2, Edit2, PenLine, FolderOpen,
+  X, Loader2, Save, Check, Star, BookOpen, Search, Trash2, Edit2, PenLine, FolderOpen, ImageIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
@@ -122,6 +122,10 @@ export default function GetExamPaper() {
   const [localBlobUrl, setLocalBlobUrl] = useState<string | null>(null);
   const [localFileName, setLocalFileName] = useState<string>("");
   const localFileInputRef = useRef<HTMLInputElement>(null);
+  // ── 本機圖片讀取 ──
+  const [localImageUrl, setLocalImageUrl] = useState<string | null>(null);
+  const [localImageName, setLocalImageName] = useState<string>("");
+  const localImageInputRef = useRef<HTMLInputElement>(null);
   // ── 扣點 mutation ──
   const deductCreditsMutation = trpc.credits.deductCredits.useMutation();
   // ── Refs ──
@@ -233,17 +237,6 @@ export default function GetExamPaper() {
   // ── 截圖後裁切邏輯 ──
   const handleOcrConfirm = useCallback(async (selRect: { x: number; y: number; width: number; height: number }) => {
     setIsOcrMode(false);
-    // 扣 1 點（截圖問 AI）
-    try {
-      await deductCreditsMutation.mutateAsync({
-        amount: 1,
-        type: 'exam_screenshot',
-        description: '高點考古題截圖問 AI',
-      });
-    } catch {
-      toast.error('點數不足，無法截圖問 AI（需要 1 點）');
-      return;
-    }
     const fullDataUrl = pdfViewportCaptureFnRef.current?.();
     if (!fullDataUrl) { toast.error('截圖失敗，請重試'); return; }
     try {
@@ -317,7 +310,7 @@ export default function GetExamPaper() {
         toast.success('截圖完成！選擇 AI 後手動貼上圖片提問', { duration: 3000 });
       }
     } catch { toast.error('截圖處理失敗'); }
-  }, [pdfContentEl, deductCreditsMutation]);
+  }, [pdfContentEl]);
 
   // ── 新增貼回筆記卡片 ──
   const handleAddCard = async () => {
@@ -375,6 +368,43 @@ export default function GetExamPaper() {
     setIsOcrMode(false);
     setShowAiDialog(false);
     setScreenshotDataUrl(null);
+  };
+
+  // ─── 本機圖片讀取：選圖片後直接扣 1 點開啟 ─────────────────────
+  const handleLocalImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('請選擇圖片檔案（jpg/png/webp 等）'); return;
+    }
+    e.target.value = "";
+    // 扣 1 點
+    try {
+      await deductCreditsMutation.mutateAsync({
+        amount: 1,
+        type: 'exam_screenshot',
+        description: `開啟本機圖片：${file.name}`,
+      });
+    } catch {
+      toast.error('點數不足，無法開啟本機圖片（需要 1 點）');
+      return;
+    }
+    // 釋放舊的 blob URL
+    if (localImageUrl) URL.revokeObjectURL(localImageUrl);
+    const blobUrl = URL.createObjectURL(file);
+    setLocalImageUrl(blobUrl);
+    setLocalImageName(file.name);
+    // 以圖片模式開啟閱讀器（用 img 顯示）
+    setReaderUrl(blobUrl + '#image');
+    setCurrentPage(1);
+    setShowPastePanel(false);
+    setPasteCards([]);
+    setPasteNoteCards([]);
+    setLastOcrText("");
+    setIsOcrMode(false);
+    setShowAiDialog(false);
+    setScreenshotDataUrl(null);
+    toast.success(`已開啟：${file.name}（扣 1 點，關閉後失效）`);
   };
 
   // ─── 本機 PDF 讀取：選檔後直接扣 1 點開啟 ─────────────────────
@@ -631,6 +661,18 @@ export default function GetExamPaper() {
           {/* PDF 閱讀器 */}
           <div className={`flex flex-col ${showPastePanel ? 'w-1/2' : 'w-full max-w-4xl'} overflow-hidden transition-all bg-white dark:bg-card shadow-lg relative`}>
             <div ref={pdfAreaRef} className="flex-1 overflow-hidden flex flex-col relative">
+              {readerUrl?.endsWith('#image') ? (
+                /* 圖片模式：直接顯示圖片 */
+                <div className="flex-1 overflow-auto flex flex-col items-center bg-gray-50 dark:bg-gray-900 p-4">
+                  <div className="text-xs text-muted-foreground mb-2">🖼️ {localImageName}</div>
+                  <img
+                    src={localImageUrl!}
+                    alt={localImageName}
+                    className="max-w-full h-auto shadow-lg rounded"
+                    style={{ maxHeight: 'calc(100vh - 120px)', objectFit: 'contain' }}
+                  />
+                </div>
+              ) : (
               <Suspense fallback={
                 <div className="flex-1 flex items-center justify-center">
                   <Loader2 className="w-8 h-8 animate-spin text-primary" />
@@ -646,6 +688,7 @@ export default function GetExamPaper() {
                   onContentAreaReady={setPdfContentEl}
                 />
               </Suspense>
+              )}
               {/* OcrSelectionBox 拖拉截圖選取框（對齊 PDF 內容區，不含 toolbar） */}
               <Suspense fallback={null}>
                 <OcrSelectionBox
@@ -945,14 +988,29 @@ export default function GetExamPaper() {
                   <FolderOpen className="w-4 h-4" />
                   開啟本機 PDF
                 </Button>
+                <Button
+                  onClick={() => localImageInputRef.current?.click()}
+                  variant="outline"
+                  className="flex-1 gap-2 border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                >
+                  <ImageIcon className="w-4 h-4" />
+                  開啟本機圖片
+                </Button>
               </div>
-              {/* hidden file input */}
+              {/* hidden file inputs */}
               <input
                 ref={localFileInputRef}
                 type="file"
                 accept=".pdf"
                 className="hidden"
                 onChange={handleLocalFileSelect}
+              />
+              <input
+                ref={localImageInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleLocalImageSelect}
               />
             </div>
           </div>
