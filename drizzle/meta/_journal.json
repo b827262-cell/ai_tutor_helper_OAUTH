@@ -946,6 +946,13 @@
       "when": 1782300030567,
       "tag": "0134_thick_orphan",
       "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "5",
+      "when": 1782353719471,
+      "tag": "0135_stiff_madripoor",
+      "breakpoints": true
     }
   ]
 }

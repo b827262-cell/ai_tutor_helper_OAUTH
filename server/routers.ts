@@ -13077,7 +13077,7 @@ ${contentSummary}`;
   
   // ==================== 點數系統 ====================
   credits: router({
-    // 獲取用戶點u6578餘額
+    // 獲取用戶點數餘額
     getBalance: protectedProcedure
       .query(async ({ ctx }) => {
         const detail = await db.getUserCreditsDetail(ctx.user.id);
@@ -13251,14 +13251,14 @@ ${contentSummary}`;
           throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '加點失敗' });
         }
       }),
-    // 獲取點u6578統計（按功u80fd分類）
+    // 獲取點數統計（按功能分類）
     getStatsByType: protectedProcedure
       .query(async ({ ctx }) => {
-        // 檢查權u9650（只u6709管理者可u4ee5查看統計）
+        // 檢查權限（只有管理者可以查看統計）
         if (ctx.user.role !== 'admin') {
           throw new TRPCError({
             code: "FORBIDDEN",
-            message: "只u6709管理者可u4ee5執行u6b64操u4f5c",
+            message: "只有管理者可以執行此操作",
           });
         }
         
@@ -13269,17 +13269,17 @@ ${contentSummary}`;
         };
       }),
     
-    // 獲取點u6578統計（按日期u5206類）
+    // 獲取點數統計（按日期分類）
     getStatsByDate: protectedProcedure
       .input(z.object({
         days: z.number().optional().default(30),
       }))
       .query(async ({ ctx, input }) => {
-        // 檢查權u9650（只u6709管理者可u4ee5查看統計）
+        // 檢查權限（只有管理者可以查看統計）
         if (ctx.user.role !== 'admin') {
           throw new TRPCError({
             code: "FORBIDDEN",
-            message: "只u6709管理者可u4ee5執行u6b64操u4f5c",
+            message: "只有管理者可以執行此操作",
           });
         }
         
@@ -13290,14 +13290,14 @@ ${contentSummary}`;
         };
       }),
     
-    // 獲取用戶活u8e8du5ea6統計
+    // 獲取用戶活躍度統計
     getUserActivityStats: protectedProcedure
       .query(async ({ ctx }) => {
-        // 檢查權u9650（只u6709管理者可u4ee5查看統計）
+        // 檢查權限（只有管理者可以查看統計）
         if (ctx.user.role !== 'admin') {
           throw new TRPCError({
             code: "FORBIDDEN",
-            message: "只u6709管理者可u4ee5執行u6b64操u4f5c",
+            message: "只有管理者可以執行此操作",
           });
         }
         
