@@ -1156,7 +1156,10 @@ export default function GetExamPaper() {
                         key={ai.key}
                         className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg text-white font-medium transition-opacity hover:opacity-90 ${ai.color}`}
                         onClick={async () => {
-                          const openUrl = ai.url(promptText);
+                          const activePrompt = isQuizPromptMode === 'choice'
+                            ? `請辨識圖片中的選擇題，只處理題目和四個選項都完整的題目，忽略不完整的題目。請回傳 JSON 陣列格式（不要有其他說明文字）：\n[{"q":"題目文字（不含選項），如有表格用 HTML <table> 輸出","opts":["選項一的內容","選項二的內容","選項三的內容","選項四的內容"],"ans":"A","explain":"解析說明","_token":"${importToken ?? ''}"}]\n注意：1) opts 陣列中每個選項只寫選項內容，不要包含 A. B. C. D. 前綴。 2) ans 只填選項字母（A/B/C/D），explain 請給出詳細解析。3) 每一題都必須包含 _token 欄位，內容不變。4) 題目中如有表格，必須用 HTML <table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px;"> 格式輸出。`
+                            : promptText;
+                          const openUrl = ai.url(activePrompt);
                           // 先複製圖片到剪貼簿
                           let clipboardCopied = false;
                           try {
