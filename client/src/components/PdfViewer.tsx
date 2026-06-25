@@ -697,6 +697,10 @@ export default function PdfViewer({
   // 使用代理 API 來載入 PDF，繞過 CORS 限制
   const proxyUrl = useMemo(() => {
     if (!url) return null;
+    // blob: / data: URL（本機檔案）直接使用，不走 proxy
+    if (url.startsWith("blob:") || url.startsWith("data:")) {
+      return url;
+    }
     if (url.startsWith("/") || url.includes("/api/pdf-proxy")) {
       return url;
     }

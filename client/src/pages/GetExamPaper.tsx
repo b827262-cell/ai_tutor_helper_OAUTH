@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   ArrowLeft, ExternalLink, FileText, Camera, BookmarkPlus,
-  X, Loader2, Save, Check, Star, BookOpen, Search, Trash2, Edit2, PenLine,
+  X, Loader2, Save, Check, Star, BookOpen, Search, Trash2, Edit2, PenLine, FolderOpen, Lock,
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
@@ -118,6 +118,15 @@ export default function GetExamPaper() {
   const [promptMode, setPromptMode] = useState<'brief' | 'detail' | 'plain' | 'keypoints' | 'comic_japanese' | 'comic_ancient'>('detail');
   const [comicStyle, setComicStyle] = useState<'comic_japanese' | 'comic_ancient'>('comic_japanese');
 
+  // ── 本機 PDF 讀取 ──
+  const [localBlobUrl, setLocalBlobUrl] = useState<string | null>(null);
+  const [localFileName, setLocalFileName] = useState<string>("");
+  const localFileInputRef = useRef<HTMLInputElement>(null);
+  // ── 授權碼 Dialog ──
+  const [showLicenseDialog, setShowLicenseDialog] = useState(false);
+  const [licenseCode, setLicenseCode] = useState("");
+  const [licenseError, setLicenseError] = useState("");
+  const [pendingLocalFile, setPendingLocalFile] = useState<File | null>(null);
   // ── Refs ──
   const pdfAreaRef = useRef<HTMLDivElement>(null);
   const pdfViewportCaptureFnRef = useRef<(() => string | null) | null>(null);
@@ -342,6 +351,10 @@ export default function GetExamPaper() {
   const handleOpenReader = (url?: string) => {
     const target = (url ?? pdfUrl).trim();
     if (!target) { toast.error("請先貼上考古題 PDF 網址"); return; }
+    // 偵測本機檔案路徑（file://），伺服器無法存取
+    if (target.toLowerCase().startsWith("file://") || /^[a-zA-Z]:[/\\]/.test(target) || target.startsWith("\\\\")) {
+      toast.error("無法載入本機檔案！請將 PDF 上傳到雲端後再貼入網址，或直接貼上高點考古題網址", { duration: 5000 }); return;
+    }
     if (!target.toLowerCase().includes(".pdf") && !target.toLowerCase().includes("download")) {
       toast.error("請確認網址是 PDF 格式"); return;
     }
@@ -354,6 +367,48 @@ export default function GetExamPaper() {
     setIsOcrMode(false);
     setShowAiDialog(false);
     setScreenshotDataUrl(null);
+  };
+
+  // ─── 本機 PDF 讀取：選檔後顯示授權碼 Dialog ─────────────────────
+  const handleLocalFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.pdf')) {
+      toast.error('請選擇 PDF 檔案'); return;
+    }
+    setPendingLocalFile(file);
+    setLicenseCode("");
+    setLicenseError("");
+    setShowLicenseDialog(true);
+    // 清空 input，方便重複選同一檔
+    e.target.value = "";
+  };
+
+  const handleLicenseConfirm = () => {
+    if (!licenseCode.trim()) {
+      setLicenseError('請輸入授權碼'); return;
+    }
+    // TODO: 未來接上真實驗證邏輯，目前任意碼均可通過
+    if (!pendingLocalFile) return;
+    // 釋放舊的 blob URL
+    if (localBlobUrl) URL.revokeObjectURL(localBlobUrl);
+    const blobUrl = URL.createObjectURL(pendingLocalFile);
+    setLocalBlobUrl(blobUrl);
+    setLocalFileName(pendingLocalFile.name);
+    setShowLicenseDialog(false);
+    setPendingLocalFile(null);
+    setLicenseCode("");
+    // 直接開啟閱讀器
+    setReaderUrl(blobUrl);
+    setCurrentPage(1);
+    setShowPastePanel(false);
+    setPasteCards([]);
+    setPasteNoteCards([]);
+    setLastOcrText("");
+    setIsOcrMode(false);
+    setShowAiDialog(false);
+    setScreenshotDataUrl(null);
+    toast.success(`已開啟：${pendingLocalFile.name}`);
   };
 
   // ─── 右上角並排按鈕（入口頁用） ───────────────────────────
@@ -860,7 +915,7 @@ export default function GetExamPaper() {
             <div className="flex-1">
               <h3 className="font-semibold text-foreground mb-1">貼上網址，在 iBrain 內閱讀</h3>
               <p className="text-sm text-muted-foreground mb-3">
-                將複製的 PDF 網址貼入下方，點擊「開啟 PDF 閱讀器」即可在 iBrain 內直接閱讀，並使用截圖問 AI 和貼回筆記功能。
+                將複製的 PDF 網址貼入下方，點擊『開啟 PDF 閱讀器』即可在 iBrain 內直接閱讀，並使用截圖問 AI 和貼回筆記功能。
               </p>
               <Input
                 value={pdfUrl}
@@ -869,17 +924,76 @@ export default function GetExamPaper() {
                 placeholder="貼上 PDF 網址，例如：https://fd.get.com.tw/Paper/KP/114/128491.pdf"
                 className="text-sm font-mono mb-3"
               />
-              <Button
-                onClick={() => handleOpenReader()}
-                disabled={!pdfUrl.trim()}
-                className="w-full gap-2 bg-blue-600 hover:bg-blue-700 text-white"
-              >
-                <FileText className="w-4 h-4" />
-                開啟 PDF 閱讀器（含截圖問 AI）
-              </Button>
+              <div className="flex gap-2">
+                <Button
+                  onClick={() => handleOpenReader()}
+                  disabled={!pdfUrl.trim()}
+                  className="flex-1 gap-2 bg-blue-600 hover:bg-blue-700 text-white"
+                >
+                  <FileText className="w-4 h-4" />
+                  開啟 PDF 閱讀器
+                </Button>
+                <Button
+                  onClick={() => localFileInputRef.current?.click()}
+                  variant="outline"
+                  className="flex-1 gap-2 border-violet-300 text-violet-700 hover:bg-violet-50"
+                >
+                  <FolderOpen className="w-4 h-4" />
+                  開啟本機 PDF
+                </Button>
+              </div>
+              {/* hidden file input */}
+              <input
+                ref={localFileInputRef}
+                type="file"
+                accept=".pdf"
+                className="hidden"
+                onChange={handleLocalFileSelect}
+              />
             </div>
           </div>
         </div>
+
+        {/* 授權碼 Dialog */}
+        {showLicenseDialog && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+            <div className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-sm mx-4">
+              <div className="flex items-center gap-2 mb-4">
+                <Lock className="w-5 h-5 text-violet-600" />
+                <h3 className="font-bold text-lg text-foreground">輸入授權碼</h3>
+              </div>
+              <p className="text-sm text-muted-foreground mb-1">檔案：</p>
+              <p className="text-sm font-medium text-foreground mb-4 truncate">{pendingLocalFile?.name}</p>
+              <p className="text-sm text-muted-foreground mb-3">
+                開啟本機 PDF 需要授權碼。請輸入您的授權碼以繼續。
+              </p>
+              <Input
+                value={licenseCode}
+                onChange={(e) => { setLicenseCode(e.target.value); setLicenseError(""); }}
+                onKeyDown={(e) => e.key === 'Enter' && handleLicenseConfirm()}
+                placeholder="請輸入授權碼"
+                className="mb-2"
+                autoFocus
+              />
+              {licenseError && <p className="text-sm text-red-500 mb-3">{licenseError}</p>}
+              <div className="flex gap-2 pt-1">
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  onClick={() => { setShowLicenseDialog(false); setPendingLocalFile(null); setLicenseCode(""); }}
+                >
+                  取消
+                </Button>
+                <Button
+                  className="flex-1 bg-violet-600 hover:bg-violet-700 text-white"
+                  onClick={handleLicenseConfirm}
+                >
+                  確認開啟
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* 功能說明 */}
         <div className="bg-gradient-to-r from-violet-50 to-amber-50 rounded-2xl border border-violet-100 p-5">
