@@ -764,36 +764,15 @@ export default function StudyHelp() {
 
           {/* 貼上截圖按鈕 */}
           <button
-            onClick={async () => {
-              try {
-                // 嘗試讀取剪貼板圖片
-                if (navigator.clipboard?.read) {
-                  const items = await navigator.clipboard.read();
-                  for (const item of items) {
-                    const imageType = item.types.find(t => t.startsWith('image/'));
-                    if (imageType) {
-                      const blob = await item.getType(imageType);
-                      const reader = new FileReader();
-                      reader.onload = (e) => {
-                        const dataUrl = e.target?.result as string;
-                        if (dataUrl) {
-                          setScreenshotDataUrl(dataUrl);
-                          setShowAiDialog(true);
-                          setIsOcrMode(false);
-                          toast.success('剪貼板圖片已讀取！選擇 AI 開始提問', { duration: 2500 });
-                        }
-                      };
-                      reader.readAsDataURL(blob);
-                      return;
-                    }
-                  }
-                  toast.error('剪貼板中沒有圖片，請先用 Win+Shift+S 截圖');
-                } else {
-                  toast.error('此瀏覽器不支援剪貼板讀取，請改用 Chrome');
-                }
-              } catch {
-                toast.error('無法讀取剪貼板，請允許剪貼板權限');
-              }
+            onClick={() => {
+              // 提示使用者按 Ctrl+V，不需要剪貼板讀取權限
+              toast(
+                <div className="flex flex-col gap-1">
+                  <p className="font-semibold text-sm">📸 請按 Ctrl+V 貼上截圖</p>
+                  <p className="text-xs text-gray-500">先用 Win+Shift+S 截圖，再按 Ctrl+V 即可讀取</p>
+                </div>,
+                { duration: 3000, icon: null }
+              );
             }}
             className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors flex-shrink-0"
             title="用 Win+Shift+S 截圖後，點此按鈕讀取剪貼板圖片"
