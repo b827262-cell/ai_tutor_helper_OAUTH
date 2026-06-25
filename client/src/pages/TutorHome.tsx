@@ -130,6 +130,16 @@ function SubjectList({
               <FileText className="w-4 h-4" />
               高點考古題
             </Button>
+            {/* 課業答疑入口按鈕 */}
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5 shrink-0 border-blue-300 text-blue-700 hover:bg-blue-50"
+              onClick={() => navigate('/study-help')}
+            >
+              <GraduationCap className="w-4 h-4" />
+              課業答疑
+            </Button>
           </div>
         </div>
       </div>

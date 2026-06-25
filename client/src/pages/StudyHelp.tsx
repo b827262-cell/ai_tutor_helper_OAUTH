@@ -1,0 +1,841 @@
+/**
+ * 課業答疑頁面
+ * 支援：貼網址開啟 PDF、開啟本機 PDF（扣 1 點）、開啟本機圖片（扣 1 點）、
+ *       開啟本機 Word（mammoth.js 轉 HTML，扣 1 點）、PPT 提示先轉 PDF
+ * 截圖問 AI：框選截圖 + 整頁截圖，完全免費
+ */
+import { useState, useRef, lazy, Suspense, useCallback, useEffect } from "react";
+import { useLocation } from "wouter";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  ArrowLeft, FileText, Camera, X, Loader2, FolderOpen, ImageIcon,
+  BookOpen, FileType2,
+} from "lucide-react";
+import { toast } from "sonner";
+import { trpc } from "@/lib/trpc";
+import { EXTERNAL_AIS } from "@/lib/externalAIs";
+
+const PdfViewer = lazy(() => import("@/components/PdfViewer"));
+const OcrSelectionBox = lazy(() => import("@/components/OcrSelectionBox"));
+
+// ─── 解析 Prompt ─────────────────────────────────────────
+const ANALYZE_PROMPTS = {
+  brief: '請先辨識圖片中的文字內容，將辨識結果完整列出。再精簡給出解答或觀念重點，不需要長篇說明，直接條列關鍵步驟或結論。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（精簡條列解答）',
+  detail: '請先辨識圖片中的文字內容，將辨識結果完整列出。再判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（解題或觀念說明）',
+  plain: '請辨識圖片中的文字內容，用白話文重新解釋每個概念，讓初學者也能理解，並舉一個生活中的實際例子說明。若圖片中有英文文字，請以中英對照方式呈現（英文原文 + 繁體中文翻譯）。所有文字必須使用繁體中文。',
+  keypoints: '請辨識圖片中的文字內容，分析這段內容在考試中最可能出現的考點，列出：1.高頻考點 2.常見題型 3.答題關鍵字 4.易混淆概念提醒。若圖片中有英文文字，請以中英對照方式呈現（英文原文 + 繁體中文翻譯）。所有文字必須使用繁體中文。',
+};
+
+type PromptMode = 'brief' | 'detail' | 'plain' | 'keypoints';
+
+// ─── 主元件 ──────────────────────────────────────────────
+export default function StudyHelp() {
+  const [, navigate] = useLocation();
+
+  // ── 入口頁狀態 ──
+  const [pdfUrl, setPdfUrl] = useState("");
+  const [readerUrl, setReaderUrl] = useState<string | null>(null);
+  const [readerTitle, setReaderTitle] = useState<string>("");
+
+  // ── 閱讀器狀態 ──
+  const [currentPage, setCurrentPage] = useState(1);
+
+  // ── 截圖問 AI 狀態 ──
+  const [isOcrMode, setIsOcrMode] = useState(false);
+  const [ocrBoxSize, setOcrBoxSize] = useState({ width: 0, height: 0 });
+  const [pdfContentEl, setPdfContentEl] = useState<HTMLDivElement | null>(null);
+  const [ocrContentOffset, setOcrContentOffset] = useState({ offsetTop: 0, offsetLeft: 0, width: 0, height: 0 });
+  const [screenshotDataUrl, setScreenshotDataUrl] = useState<string | null>(null);
+  const [showAiDialog, setShowAiDialog] = useState(false);
+  const [promptMode, setPromptMode] = useState<PromptMode>('detail');
+
+  // ── 本機 PDF ──
+  const [localBlobUrl, setLocalBlobUrl] = useState<string | null>(null);
+  const localFileInputRef = useRef<HTMLInputElement>(null);
+
+  // ── 本機圖片 ──
+  const [localImageUrl, setLocalImageUrl] = useState<string | null>(null);
+  const [localImageName, setLocalImageName] = useState<string>("");
+  const localImageInputRef = useRef<HTMLInputElement>(null);
+  const localImageRef = useRef<HTMLImageElement>(null);
+
+  // ── 本機 Word ──
+  const [wordHtml, setWordHtml] = useState<string>("");
+  const [wordName, setWordName] = useState<string>("");
+  const localWordInputRef = useRef<HTMLInputElement>(null);
+  const wordContainerRef = useRef<HTMLDivElement>(null);
+
+  // ── 顯示模式：pdf | image | word ──
+  const [viewMode, setViewMode] = useState<'pdf' | 'image' | 'word'>('pdf');
+
+  // ── 扣點 mutation ──
+  const deductCreditsMutation = trpc.credits.deductCredits.useMutation();
+
+  // ── Refs ──
+  const pdfAreaRef = useRef<HTMLDivElement>(null);
+  const pdfViewportCaptureFnRef = useRef<(() => string | null) | null>(null);
+
+  // ── ResizeObserver 追蹤 pdfAreaRef 容器尺寸 ──
+  useEffect(() => {
+    const el = pdfAreaRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        setOcrBoxSize({ width: entry.contentRect.width, height: entry.contentRect.height });
+      }
+    });
+    ro.observe(el);
+    setOcrBoxSize({ width: el.clientWidth, height: el.clientHeight });
+    return () => ro.disconnect();
+  }, [readerUrl]);
+
+  // ── 追蹤 pdfContentEl 相對於 pdfAreaRef 的位置 ──
+  useEffect(() => {
+    if (!pdfContentEl || !pdfAreaRef.current) return;
+    const updateOffset = () => {
+      const area = pdfAreaRef.current;
+      if (!area || !pdfContentEl) return;
+      const areaRect = area.getBoundingClientRect();
+      const contentRect = pdfContentEl.getBoundingClientRect();
+      setOcrContentOffset({
+        offsetTop: contentRect.top - areaRect.top,
+        offsetLeft: contentRect.left - areaRect.left,
+        width: contentRect.width,
+        height: contentRect.height,
+      });
+    };
+    updateOffset();
+    const ro = new ResizeObserver(updateOffset);
+    ro.observe(pdfContentEl);
+    ro.observe(pdfAreaRef.current);
+    return () => ro.disconnect();
+  }, [pdfContentEl, readerUrl]);
+
+  // ── 截圖後裁切邏輯 ──
+  const handleOcrConfirm = useCallback(async (selRect: { x: number; y: number; width: number; height: number }) => {
+    setIsOcrMode(false);
+
+    // 圖片模式：直接從 img 元素裁切
+    if (viewMode === 'image' && localImageRef.current) {
+      const imgEl = localImageRef.current;
+      try {
+        const imgObj = new Image();
+        imgObj.crossOrigin = 'anonymous';
+        imgObj.src = imgEl.src;
+        await new Promise(resolve => { imgObj.onload = resolve; imgObj.onerror = resolve; });
+        const imgRect = imgEl.getBoundingClientRect();
+        const container = pdfAreaRef.current;
+        const containerRect = container?.getBoundingClientRect() ?? imgRect;
+        const selScreenX = containerRect.left + (selRect.x / 100) * containerRect.width;
+        const selScreenY = containerRect.top + (selRect.y / 100) * containerRect.height;
+        const selScreenW = (selRect.width / 100) * containerRect.width;
+        const selScreenH = (selRect.height / 100) * containerRect.height;
+        const relX = (selScreenX - imgRect.left) / imgRect.width;
+        const relY = (selScreenY - imgRect.top) / imgRect.height;
+        const relW = selScreenW / imgRect.width;
+        const relH = selScreenH / imgRect.height;
+        let cropX = Math.round(relX * imgObj.naturalWidth);
+        let cropY = Math.round(relY * imgObj.naturalHeight);
+        let cropW = Math.round(relW * imgObj.naturalWidth);
+        let cropH = Math.round(relH * imgObj.naturalHeight);
+        cropX = Math.max(0, Math.min(cropX, imgObj.naturalWidth - 1));
+        cropY = Math.max(0, Math.min(cropY, imgObj.naturalHeight - 1));
+        cropW = Math.max(1, Math.min(cropW, imgObj.naturalWidth - cropX));
+        cropH = Math.max(1, Math.min(cropH, imgObj.naturalHeight - cropY));
+        const cropCanvas = document.createElement('canvas');
+        cropCanvas.width = cropW; cropCanvas.height = cropH;
+        const ctx = cropCanvas.getContext('2d')!;
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cropW, cropH);
+        ctx.drawImage(imgObj, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+        const croppedDataUrl = cropCanvas.toDataURL('image/png');
+        let clipboardCopied = false;
+        try {
+          await new Promise<void>((resolve) => {
+            cropCanvas.toBlob(async (blob) => {
+              if (blob && navigator.clipboard?.write) {
+                try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); clipboardCopied = true; } catch { /* 静默失敗 */ }
+              }
+              resolve();
+            }, 'image/png');
+          });
+        } catch { /* 静默失敗 */ }
+        setScreenshotDataUrl(croppedDataUrl);
+        setShowAiDialog(true);
+        if (clipboardCopied) toast.success('截圖已複製到剪貼簿 ✂️，選擇 AI 後直接貼上圖片提問！', { duration: 3000 });
+        else toast.success('截圖完成！選擇 AI 後手動貼上圖片提問', { duration: 3000 });
+      } catch { toast.error('圖片截圖失敗'); }
+      return;
+    }
+
+    // Word 模式：截取 word 容器的可見區域
+    if (viewMode === 'word' && wordContainerRef.current) {
+      try {
+        const container = wordContainerRef.current;
+        const containerRect = container.getBoundingClientRect();
+        const pdfArea = pdfAreaRef.current;
+        const areaRect = pdfArea?.getBoundingClientRect() ?? containerRect;
+        const selScreenX = areaRect.left + (selRect.x / 100) * areaRect.width;
+        const selScreenY = areaRect.top + (selRect.y / 100) * areaRect.height;
+        const selScreenW = (selRect.width / 100) * areaRect.width;
+        const selScreenH = (selRect.height / 100) * areaRect.height;
+        // 用 html2canvas 截取（如果有的話），否則提示
+        toast.info('Word 模式請使用「整頁截圖」或框選後手動截圖');
+        void selScreenX; void selScreenY; void selScreenW; void selScreenH;
+      } catch { toast.error('截圖失敗'); }
+      return;
+    }
+
+    // PDF 模式
+    const fullDataUrl = pdfViewportCaptureFnRef.current?.();
+    if (!fullDataUrl) { toast.error('截圖失敗，請重試'); return; }
+    try {
+      const img = new Image();
+      img.src = fullDataUrl;
+      await new Promise(resolve => { img.onload = resolve; });
+
+      const container = pdfContentEl ?? pdfAreaRef.current;
+      const pdfCanvas = container?.querySelector('canvas:not([style*="position: absolute"])') as HTMLCanvasElement | null
+        ?? container?.querySelectorAll('canvas')[0] as HTMLCanvasElement | null;
+
+      let cropX: number, cropY: number, cropW: number, cropH: number;
+
+      if (pdfCanvas && container) {
+        const canvasRect = pdfCanvas.getBoundingClientRect();
+        const containerRect = container.getBoundingClientRect();
+        const selScreenX = containerRect.left + (selRect.x / 100) * containerRect.width;
+        const selScreenY = containerRect.top + (selRect.y / 100) * containerRect.height;
+        const selScreenW = (selRect.width / 100) * containerRect.width;
+        const selScreenH = (selRect.height / 100) * containerRect.height;
+        const relX = (selScreenX - canvasRect.left) / canvasRect.width;
+        const relY = (selScreenY - canvasRect.top) / canvasRect.height;
+        const relW = selScreenW / canvasRect.width;
+        const relH = selScreenH / canvasRect.height;
+        cropX = Math.round(relX * img.width);
+        cropY = Math.round(relY * img.height);
+        cropW = Math.round(relW * img.width);
+        cropH = Math.round(relH * img.height);
+      } else {
+        cropX = Math.round(img.width * selRect.x / 100);
+        cropY = Math.round(img.height * selRect.y / 100);
+        cropW = Math.round(img.width * selRect.width / 100);
+        cropH = Math.round(img.height * selRect.height / 100);
+      }
+
+      cropX = Math.max(0, Math.min(cropX, img.width - 1));
+      cropY = Math.max(0, Math.min(cropY, img.height - 1));
+      cropW = Math.max(1, Math.min(cropW, img.width - cropX));
+      cropH = Math.max(1, Math.min(cropH, img.height - cropY));
+
+      const cropCanvas = document.createElement('canvas');
+      cropCanvas.width = cropW; cropCanvas.height = cropH;
+      const ctx = cropCanvas.getContext('2d')!;
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cropW, cropH);
+      ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+      const croppedDataUrl = cropCanvas.toDataURL('image/png');
+
+      let clipboardCopied = false;
+      try {
+        await new Promise<void>((resolve) => {
+          cropCanvas.toBlob(async (blob) => {
+            if (blob && navigator.clipboard?.write) {
+              try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); clipboardCopied = true; } catch { /* 静默失敗 */ }
+            }
+            resolve();
+          }, 'image/png');
+        });
+      } catch { /* 静默失敗 */ }
+
+      setScreenshotDataUrl(croppedDataUrl);
+      setShowAiDialog(true);
+      if (clipboardCopied) toast.success('截圖已複製到剪貼簿 ✂️，選擇 AI 後直接貼上圖片提問！', { duration: 3000 });
+      else toast.success('截圖完成！選擇 AI 後手動貼上圖片提問', { duration: 3000 });
+    } catch { toast.error('截圖處理失敗'); }
+  }, [pdfContentEl, viewMode, localImageUrl]);
+
+  // ── 整頁截圖（onFullPage） ──
+  const handleFullPageScreenshot = useCallback(async () => {
+    setIsOcrMode(false);
+
+    // 圖片模式：整張圖片
+    if (viewMode === 'image' && localImageRef.current) {
+      try {
+        const imgEl = localImageRef.current;
+        const imgObj = new Image();
+        imgObj.crossOrigin = 'anonymous';
+        imgObj.src = imgEl.src;
+        await new Promise(resolve => { imgObj.onload = resolve; imgObj.onerror = resolve; });
+        const c = document.createElement('canvas');
+        c.width = imgObj.naturalWidth; c.height = imgObj.naturalHeight;
+        const ctx = c.getContext('2d')!;
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(imgObj, 0, 0);
+        const fullDataUrl = c.toDataURL('image/png');
+        let clipboardCopied = false;
+        await new Promise<void>((resolve) => {
+          c.toBlob(async (blob) => {
+            if (blob && navigator.clipboard?.write) {
+              try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); clipboardCopied = true; } catch { /* 静默失敗 */ }
+            }
+            resolve();
+          }, 'image/png');
+        });
+        setScreenshotDataUrl(fullDataUrl);
+        setShowAiDialog(true);
+        if (clipboardCopied) toast.success('整頁已複製到剪貼簿 ✂️，選擇 AI 後直接貼上圖片提問！', { duration: 3000 });
+        else toast.success('整頁截圖完成！選擇 AI 後手動貼上圖片提問', { duration: 3000 });
+      } catch { toast.error('整頁截圖失敗'); }
+      return;
+    }
+
+    // PDF 模式：viewport capture
+    const fullDataUrl = pdfViewportCaptureFnRef.current?.();
+    if (!fullDataUrl) { toast.error('截圖失敗，請重試'); return; }
+    try {
+      let clipboardCopied = false;
+      try {
+        const img2 = new Image();
+        img2.src = fullDataUrl;
+        await new Promise(resolve => { img2.onload = resolve; });
+        const c2 = document.createElement('canvas');
+        c2.width = img2.width; c2.height = img2.height;
+        const ctx2 = c2.getContext('2d')!;
+        ctx2.fillStyle = '#ffffff'; ctx2.fillRect(0, 0, c2.width, c2.height);
+        ctx2.drawImage(img2, 0, 0);
+        await new Promise<void>((resolve) => {
+          c2.toBlob(async (blob) => {
+            if (blob && navigator.clipboard?.write) {
+              try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); clipboardCopied = true; } catch { /* 静默失敗 */ }
+            }
+            resolve();
+          }, 'image/png');
+        });
+      } catch { /* 静默失敗 */ }
+      setScreenshotDataUrl(fullDataUrl);
+      setShowAiDialog(true);
+      if (clipboardCopied) toast.success('整頁已複製到剪貼簿 ✂️，選擇 AI 後直接貼上圖片提問！', { duration: 3000 });
+      else toast.success('整頁截圖完成！選擇 AI 後手動貼上圖片提問', { duration: 3000 });
+    } catch { toast.error('整頁截圖失敗'); }
+  }, [viewMode]);
+
+  // ── 進入閱讀器（貼網址 PDF） ──
+  const handleOpenReader = () => {
+    const target = pdfUrl.trim();
+    if (!target) { toast.error("請先貼上 PDF 網址"); return; }
+    if (target.toLowerCase().startsWith("file://") || /^[a-zA-Z]:[/\\]/.test(target) || target.startsWith("\\\\")) {
+      toast.error("無法載入本機檔案！請使用「開啟本機 PDF」按鈕", { duration: 5000 }); return;
+    }
+    if (!target.toLowerCase().includes(".pdf") && !target.toLowerCase().includes("download")) {
+      toast.error("請確認網址是 PDF 格式"); return;
+    }
+    setViewMode('pdf');
+    setReaderUrl(target);
+    setReaderTitle(target.split('/').pop() ?? 'PDF 文件');
+    setCurrentPage(1);
+    setIsOcrMode(false);
+    setShowAiDialog(false);
+    setScreenshotDataUrl(null);
+  };
+
+  // ── 本機 PDF ──
+  const handleLocalFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.pdf')) {
+      toast.error('請選擇 PDF 檔案'); return;
+    }
+    e.target.value = "";
+    try {
+      await deductCreditsMutation.mutateAsync({
+        amount: 1,
+        type: 'exam_screenshot',
+        description: `課業答疑 - 開啟本機 PDF：${file.name}`,
+      });
+    } catch {
+      toast.error('點數不足，無法開啟本機 PDF（需要 1 點）');
+      return;
+    }
+    if (localBlobUrl) URL.revokeObjectURL(localBlobUrl);
+    const blobUrl = URL.createObjectURL(file);
+    setLocalBlobUrl(blobUrl);
+    setViewMode('pdf');
+    setReaderUrl(blobUrl);
+    setReaderTitle(file.name);
+    setCurrentPage(1);
+    setIsOcrMode(false);
+    setShowAiDialog(false);
+    setScreenshotDataUrl(null);
+    toast.success(`已開啟：${file.name}（扣 1 點）`);
+  };
+
+  // ── 本機圖片 ──
+  const handleLocalImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('請選擇圖片檔案（jpg/png/webp 等）'); return;
+    }
+    e.target.value = "";
+    try {
+      await deductCreditsMutation.mutateAsync({
+        amount: 1,
+        type: 'exam_screenshot',
+        description: `課業答疑 - 開啟本機圖片：${file.name}`,
+      });
+    } catch {
+      toast.error('點數不足，無法開啟本機圖片（需要 1 點）');
+      return;
+    }
+    if (localImageUrl) URL.revokeObjectURL(localImageUrl);
+    const blobUrl = URL.createObjectURL(file);
+    setLocalImageUrl(blobUrl);
+    setLocalImageName(file.name);
+    setViewMode('image');
+    setReaderUrl(blobUrl + '#image');
+    setReaderTitle(file.name);
+    setCurrentPage(1);
+    setIsOcrMode(false);
+    setShowAiDialog(false);
+    setScreenshotDataUrl(null);
+    toast.success(`已開啟：${file.name}（扣 1 點）`);
+  };
+
+  // ── 本機 Word（mammoth.js） ──
+  const handleLocalWordSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const name = file.name.toLowerCase();
+    if (!name.endsWith('.docx') && !name.endsWith('.doc')) {
+      toast.error('請選擇 Word 檔案（.docx 或 .doc）'); return;
+    }
+    e.target.value = "";
+    try {
+      await deductCreditsMutation.mutateAsync({
+        amount: 1,
+        type: 'exam_screenshot',
+        description: `課業答疑 - 開啟本機 Word：${file.name}`,
+      });
+    } catch {
+      toast.error('點數不足，無法開啟本機 Word（需要 1 點）');
+      return;
+    }
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const mammoth = await import('mammoth');
+      const result = await mammoth.convertToHtml({ arrayBuffer });
+      setWordHtml(result.value);
+      setWordName(file.name);
+      setViewMode('word');
+      setReaderUrl(file.name + '#word');
+      setReaderTitle(file.name);
+      setCurrentPage(1);
+      setIsOcrMode(false);
+      setShowAiDialog(false);
+      setScreenshotDataUrl(null);
+      toast.success(`已開啟：${file.name}（扣 1 點）`);
+    } catch {
+      toast.error('Word 檔案轉換失敗，請確認檔案格式正確');
+    }
+  };
+
+  // ── PPT 提示 ──
+  const handlePptHint = () => {
+    toast.info('PPT 請先在 PowerPoint 中另存為 PDF，再使用「開啟本機 PDF」開啟', { duration: 6000 });
+  };
+
+  const allAIs = EXTERNAL_AIS.filter(ai => !ai.hidden);
+  const promptText = ANALYZE_PROMPTS[promptMode];
+
+  // ─────────────────────────────────────────────────────────
+  // 閱讀器模式
+  // ─────────────────────────────────────────────────────────
+  if (readerUrl) {
+    return (
+      <div className="flex flex-col h-screen bg-gray-100 dark:bg-gray-900 overflow-hidden">
+        {/* 頂部工具列 */}
+        <div className="flex items-center gap-2 px-3 py-2 bg-card border-b border-border flex-shrink-0">
+          <button
+            onClick={() => {
+              setReaderUrl(null);
+              setIsOcrMode(false);
+              setShowAiDialog(false);
+              setScreenshotDataUrl(null);
+            }}
+            className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors flex-shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span className="hidden sm:inline">返回</span>
+          </button>
+          <div className="w-px h-5 bg-border mx-1 flex-shrink-0" />
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-medium text-foreground truncate">
+              {viewMode === 'pdf' ? '📄' : viewMode === 'image' ? '🖼️' : '📝'} 課業答疑
+            </p>
+            <p className="text-[10px] text-muted-foreground truncate">{readerTitle}</p>
+          </div>
+
+          {/* 截圖問 AI 按鈕 */}
+          <button
+            onClick={() => { setIsOcrMode(v => !v); setShowAiDialog(false); }}
+            className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg transition-colors flex-shrink-0 ${
+              isOcrMode
+                ? 'bg-violet-700 text-white'
+                : 'bg-violet-600 text-white hover:bg-violet-700'
+            }`}
+          >
+            <Camera className="w-3.5 h-3.5" />
+            <span>{isOcrMode ? '取消截圖' : '截圖問 AI'}</span>
+          </button>
+        </div>
+
+        {/* 截圖模式提示條 */}
+        {isOcrMode && (
+          <div className="bg-violet-600 text-white text-xs px-4 py-1.5 text-center flex-shrink-0">
+            📐 拖拉四角選取截圖範圍，點「OCR 辨識」確認截圖；或點「整頁截圖」截取整頁
+          </div>
+        )}
+
+        {/* 主體：閱讀器 */}
+        <div className="flex flex-1 overflow-hidden justify-center">
+          <div className="flex flex-col w-full max-w-4xl overflow-hidden bg-white dark:bg-card shadow-lg relative">
+            <div ref={pdfAreaRef} className="flex-1 overflow-hidden flex flex-col relative">
+
+              {/* 圖片模式 */}
+              {viewMode === 'image' ? (
+                <div className="flex-1 overflow-auto flex flex-col items-center bg-gray-50 dark:bg-gray-900 p-4">
+                  <div className="text-xs text-muted-foreground mb-2">🖼️ {localImageName}</div>
+                  <img
+                    ref={localImageRef}
+                    src={localImageUrl!}
+                    alt={localImageName}
+                    className="max-w-full h-auto shadow-lg rounded"
+                    style={{ maxHeight: 'calc(100vh - 120px)', objectFit: 'contain' }}
+                  />
+                </div>
+              ) : viewMode === 'word' ? (
+                /* Word 模式 */
+                <div ref={wordContainerRef} className="flex-1 overflow-auto bg-white dark:bg-card p-6">
+                  <div className="text-xs text-muted-foreground mb-3 flex items-center gap-1.5">
+                    <BookOpen className="w-3.5 h-3.5" />
+                    {wordName}
+                    <span className="text-[10px] bg-blue-100 text-blue-700 rounded px-1.5 py-0.5">Word 轉換</span>
+                  </div>
+                  <div
+                    className="prose prose-sm max-w-none dark:prose-invert"
+                    dangerouslySetInnerHTML={{ __html: wordHtml }}
+                  />
+                </div>
+              ) : (
+                /* PDF 模式 */
+                <Suspense fallback={
+                  <div className="flex-1 flex items-center justify-center">
+                    <Loader2 className="w-8 h-8 animate-spin text-primary" />
+                  </div>
+                }>
+                  <PdfViewer
+                    url={readerUrl}
+                    className="flex-1"
+                    showToolbar={true}
+                    allowTextSelection={true}
+                    onPageChange={setCurrentPage}
+                    onViewportCaptureReady={(fn) => { pdfViewportCaptureFnRef.current = fn; }}
+                    onContentAreaReady={setPdfContentEl}
+                  />
+                </Suspense>
+              )}
+
+              {/* OcrSelectionBox 截圖選取框 */}
+              <Suspense fallback={null}>
+                <OcrSelectionBox
+                  visible={isOcrMode}
+                  containerWidth={ocrContentOffset.width || ocrBoxSize.width}
+                  containerHeight={ocrContentOffset.height || ocrBoxSize.height}
+                  offsetTop={ocrContentOffset.offsetTop}
+                  offsetLeft={ocrContentOffset.offsetLeft}
+                  onConfirm={handleOcrConfirm}
+                  onCancel={() => setIsOcrMode(false)}
+                  onFullPage={handleFullPageScreenshot}
+                />
+              </Suspense>
+            </div>
+          </div>
+        </div>
+
+        {/* ── 截圖問 AI 對話框 ─────────────────────────────────── */}
+        {showAiDialog && screenshotDataUrl && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="bg-card rounded-2xl shadow-2xl w-full max-w-lg flex flex-col" style={{maxHeight:'90vh'}}>
+              <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">
+                <p className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+                  <Camera className="w-4 h-4 text-violet-600" />
+                  截圖問 AI
+                </p>
+                <button onClick={() => setShowAiDialog(false)} className="text-muted-foreground hover:text-foreground">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-4 space-y-3 overflow-y-auto flex-1">
+                {/* 截圖預覽 */}
+                <div className="rounded-xl overflow-hidden border border-border bg-gray-50 dark:bg-gray-900">
+                  <img src={screenshotDataUrl} alt="截圖" className="w-full object-contain" style={{maxHeight:'120px'}} />
+                </div>
+
+                {/* 解析 Prompt 區 */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-medium text-foreground shrink-0">📋 解析 Prompt</p>
+                    <div className="flex rounded border border-border overflow-hidden text-xs font-medium">
+                      {([
+                        { key: 'brief' as const, label: '精簡' },
+                        { key: 'detail' as const, label: '詳細' },
+                        { key: 'plain' as const, label: '🔁 白話' },
+                        { key: 'keypoints' as const, label: '🎯 考點' },
+                      ]).map(opt => (
+                        <button
+                          key={opt.key}
+                          onClick={() => setPromptMode(opt.key)}
+                          className={`px-2 py-1 transition-colors border-r border-border last:border-r-0 ${
+                            promptMode === opt.key ? 'bg-blue-500 text-white' : 'bg-muted text-muted-foreground hover:bg-muted/80'
+                          }`}
+                        >{opt.label}</button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="bg-muted rounded-lg p-2.5 text-[10px] leading-relaxed font-mono whitespace-pre-wrap break-all select-all overflow-y-auto" style={{maxHeight:'60px'}}>
+                    {promptText}
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      className="flex-1 flex items-center justify-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-600 text-white font-medium transition-colors"
+                      onClick={async () => {
+                        try {
+                          const res = await fetch(screenshotDataUrl);
+                          const blob = await res.blob();
+                          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                          toast.success('截圖已複製！直接貼到 AI 對話框即可 📋', { duration: 2500 });
+                        } catch {
+                          toast.error('複製失敗，請改用下方 AI 按鈕開新視窗');
+                        }
+                      }}
+                    >
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                      複製圖片
+                    </button>
+                    <button
+                      className="flex-1 flex items-center justify-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-white dark:bg-black/20 border border-border hover:bg-gray-50 dark:hover:bg-black/30 font-medium transition-colors"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(promptText);
+                          toast.success('Prompt 已複製！貼到 AI 輸入框後，再貼上圖片送出 ✅', { duration: 2500 });
+                        } catch {
+                          toast.error('複製失敗，請手動複製');
+                        }
+                      }}
+                    >
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" /></svg>
+                      複製 Prompt
+                    </button>
+                  </div>
+                </div>
+
+                {/* AI 按鈕列 */}
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-foreground">🤖 選擇 AI 開啟並提問</p>
+                  <div className="flex flex-wrap gap-2">
+                    {allAIs.map(ai => (
+                      <button
+                        key={ai.key}
+                        className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg text-white font-medium transition-opacity hover:opacity-90 ${ai.color}`}
+                        onClick={async () => {
+                          const openUrl = ai.url(promptText);
+                          let clipboardCopied = false;
+                          try {
+                            const res = await fetch(screenshotDataUrl!);
+                            const blob = await res.blob();
+                            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                            clipboardCopied = true;
+                          } catch { /* 静默失敗 */ }
+                          const sw = window.screen.availWidth;
+                          const sh = window.screen.availHeight;
+                          const halfW = Math.floor(sw / 2);
+                          try { window.moveTo(0, 0); window.resizeTo(halfW, sh); } catch { /* 部分瀏覽器禁止 */ }
+                          const newWin = window.open(
+                            openUrl,
+                            `ai_split_${ai.key}`,
+                            `width=${halfW},height=${sh},left=${halfW},top=0,menubar=0,toolbar=0,location=1,status=0`
+                          );
+                          if (clipboardCopied) {
+                            toast.success(`✅ 截圖已複製！${ai.label} 已在右側開啟，直接 Ctrl+V 貼上送出！`, { duration: 5000 });
+                          } else {
+                            toast.warning(`開啟 ${ai.label}，請手動貼上截圖圖片`, { duration: 2500 });
+                          }
+                          setTimeout(() => {
+                            toast('💡 提示：請手動將此視窗拖到左半螢幕，即可左右並排使用', {
+                              duration: 5000,
+                              icon: '↔️',
+                            });
+                          }, 1500);
+                          if (!newWin) { window.location.href = openUrl; }
+                        }}
+                      >
+                        <svg className="w-3.5 h-3.5 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                          <path d={ai.icon} />
+                        </svg>
+                        {ai.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-muted-foreground">
+                    📸 先「複製 Prompt」貼到 AI 輸入框，再「複製圖片」貼到 AI 對話框一起送出。
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ─────────────────────────────────────────────────────────
+  // 入口頁模式
+  // ─────────────────────────────────────────────────────────
+  return (
+    <div className="min-h-screen bg-gradient-to-b from-blue-50 to-white">
+      <div className="max-w-2xl mx-auto px-4 py-8">
+
+        <button
+          onClick={() => navigate("/")}
+          className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground mb-6 transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          返回首頁
+        </button>
+
+        <div className="text-center mb-8">
+          <div className="w-16 h-16 rounded-2xl bg-blue-100 flex items-center justify-center mx-auto mb-4">
+            <BookOpen className="w-8 h-8 text-blue-600" />
+          </div>
+          <h1 className="text-2xl font-bold text-foreground mb-2">📚 課業答疑</h1>
+          <p className="text-muted-foreground text-sm">
+            開啟 PDF、圖片或 Word 文件，框選題目截圖後交給 AI 解析
+          </p>
+        </div>
+
+        {/* 貼網址開啟 PDF */}
+        <div className="bg-white rounded-2xl border border-blue-200 shadow-sm p-5 mb-4">
+          <div className="flex items-start gap-3">
+            <div className="w-7 h-7 rounded-full bg-blue-500 text-white flex items-center justify-center text-sm font-bold flex-shrink-0 mt-0.5">1</div>
+            <div className="flex-1">
+              <h3 className="font-semibold text-foreground mb-1">貼上 PDF 網址開啟</h3>
+              <p className="text-sm text-muted-foreground mb-3">
+                將線上 PDF 的直連網址貼入下方，即可在 iBrain 內直接閱讀並截圖問 AI（免費）
+              </p>
+              <Input
+                value={pdfUrl}
+                onChange={(e) => setPdfUrl(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleOpenReader()}
+                placeholder="貼上 PDF 網址，例如：https://example.com/doc.pdf"
+                className="text-sm font-mono mb-3"
+              />
+              <Button
+                onClick={handleOpenReader}
+                disabled={!pdfUrl.trim()}
+                className="w-full gap-2 bg-blue-600 hover:bg-blue-700 text-white"
+              >
+                <FileText className="w-4 h-4" />
+                開啟 PDF 閱讀器（免費）
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        {/* 開啟本機檔案 */}
+        <div className="bg-white rounded-2xl border border-blue-200 shadow-sm p-5 mb-4">
+          <div className="flex items-start gap-3">
+            <div className="w-7 h-7 rounded-full bg-blue-500 text-white flex items-center justify-center text-sm font-bold flex-shrink-0 mt-0.5">2</div>
+            <div className="flex-1">
+              <h3 className="font-semibold text-foreground mb-1">開啟本機檔案</h3>
+              <p className="text-sm text-muted-foreground mb-3">
+                直接從電腦開啟 PDF、圖片或 Word 文件（各扣 1 點，關閉後失效）
+              </p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <Button
+                  onClick={() => localFileInputRef.current?.click()}
+                  variant="outline"
+                  className="gap-1.5 border-violet-300 text-violet-700 hover:bg-violet-50 text-xs"
+                >
+                  <FolderOpen className="w-3.5 h-3.5" />
+                  本機 PDF
+                  <span className="text-[10px] text-violet-400">-1點</span>
+                </Button>
+                <Button
+                  onClick={() => localImageInputRef.current?.click()}
+                  variant="outline"
+                  className="gap-1.5 border-emerald-300 text-emerald-700 hover:bg-emerald-50 text-xs"
+                >
+                  <ImageIcon className="w-3.5 h-3.5" />
+                  本機圖片
+                  <span className="text-[10px] text-emerald-400">-1點</span>
+                </Button>
+                <Button
+                  onClick={() => localWordInputRef.current?.click()}
+                  variant="outline"
+                  className="gap-1.5 border-blue-300 text-blue-700 hover:bg-blue-50 text-xs"
+                >
+                  <FileType2 className="w-3.5 h-3.5" />
+                  本機 Word
+                  <span className="text-[10px] text-blue-400">-1點</span>
+                </Button>
+                <Button
+                  onClick={handlePptHint}
+                  variant="outline"
+                  className="gap-1.5 border-orange-300 text-orange-700 hover:bg-orange-50 text-xs"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  PPT 說明
+                  <span className="text-[10px] text-orange-400">提示</span>
+                </Button>
+              </div>
+              {/* hidden file inputs */}
+              <input ref={localFileInputRef} type="file" accept=".pdf" className="hidden" onChange={handleLocalFileSelect} />
+              <input ref={localImageInputRef} type="file" accept="image/*" className="hidden" onChange={handleLocalImageSelect} />
+              <input ref={localWordInputRef} type="file" accept=".docx,.doc" className="hidden" onChange={handleLocalWordSelect} />
+            </div>
+          </div>
+        </div>
+
+        {/* 功能說明 */}
+        <div className="bg-gradient-to-r from-blue-50 to-violet-50 rounded-2xl border border-blue-100 p-5">
+          <h3 className="font-semibold text-foreground mb-3">📖 使用說明</h3>
+          <div className="space-y-2">
+            <div className="flex items-start gap-2">
+              <Camera className="w-4 h-4 text-violet-600 flex-shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-medium text-foreground">截圖問 AI（完全免費）</p>
+                <p className="text-xs text-muted-foreground">開啟文件後，點「截圖問 AI」拖拉選取題目範圍，或點「整頁截圖」，彈出解析 Prompt 和 AI 按鈕列</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2">
+              <FileType2 className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-medium text-foreground">Word 純前端轉換</p>
+                <p className="text-xs text-muted-foreground">Word 檔案在瀏覽器本地轉換，不上傳伺服器，保護隱私</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2">
+              <FileText className="w-4 h-4 text-orange-500 flex-shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-medium text-foreground">PPT 使用方式</p>
+                <p className="text-xs text-muted-foreground">在 PowerPoint 中選「另存新檔」→「PDF」，再用「開啟本機 PDF」開啟</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  );
+}
