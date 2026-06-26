@@ -1034,10 +1034,12 @@ function CreateBankModal({
 function SystemBankPracticeView({
   bankSetId,
   bankTitle,
+  settings,
   onClose,
 }: {
   bankSetId: number;
   bankTitle: string;
+  settings: QuizSettings;
   onClose: () => void;
 }) {
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -1052,8 +1054,25 @@ function SystemBankPracticeView({
     { bankSetId, limit: 999 },
     { staleTime: 60000 }
   );
-  const qs = questions || [];
-  const q = qs[currentIndex];
+
+  // 根據設定處理題目清單
+  const allQs = questions || [];
+  const qs = (() => {
+    let list = [...allQs];
+    if (settings.randomOrder) {
+      for (let i = list.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [list[i], list[j]] = [list[j], list[i]];
+      }
+    }
+    if (settings.questionCount > 0 && settings.questionCount < list.length) {
+      list = list.slice(0, settings.questionCount);
+    }
+    return list;
+  })();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const [finalQs] = useState(() => qs);
+  const q = finalQs[currentIndex];
 
   const handleSelect = (idx: number) => {
     if (selected !== null) return;
@@ -1071,7 +1090,7 @@ function SystemBankPracticeView({
   };
 
   const handleNext = () => {
-    if (currentIndex + 1 >= qs.length) {
+    if (currentIndex + 1 >= finalQs.length) {
       setFinished(true);
     } else {
       setCurrentIndex(i => i + 1);
@@ -1083,7 +1102,7 @@ function SystemBankPracticeView({
   if (isLoading) return (
     <div className="flex items-center justify-center py-16 text-muted-foreground text-sm">載入題目中...</div>
   );
-  if (qs.length === 0) return (
+  if (finalQs.length === 0) return (
     <div className="p-6 text-center">
       <div className="text-4xl mb-3">📭</div>
       <p className="text-muted-foreground text-sm">此題庫目前沒有可練習的選擇題</p>
@@ -1096,8 +1115,8 @@ function SystemBankPracticeView({
       <div className="text-5xl mb-4">🎉</div>
       <h3 className="text-xl font-bold text-foreground mb-2">練習完成！</h3>
       <p className="text-muted-foreground text-sm mb-6">
-        共 {qs.length} 題，答對 <span className="text-green-600 font-bold">{correctCount}</span> 題，
-        正確率 <span className="text-primary font-bold">{Math.round(correctCount / qs.length * 100)}%</span>
+        共 {finalQs.length} 題，答對 <span className="text-green-600 font-bold">{correctCount}</span> 題，
+        正確率 <span className="text-primary font-bold">{Math.round(correctCount / finalQs.length * 100)}%</span>
       </p>
       <div className="flex gap-3 justify-center">
         <button onClick={() => { setCurrentIndex(0); setSelected(null); setShowResult(false); setCorrectCount(0); setWrongIds([]); setFinished(false); }}
@@ -1113,11 +1132,11 @@ function SystemBankPracticeView({
       <div className="flex items-center gap-3 mb-4">
         <button onClick={onClose} className="text-sm text-muted-foreground hover:text-foreground">← 返回</button>
         <span className="text-sm font-medium text-foreground flex-1 truncate">{bankTitle}</span>
-        <span className="text-xs text-muted-foreground">{currentIndex + 1} / {qs.length}</span>
+        <span className="text-xs text-muted-foreground">{currentIndex + 1} / {finalQs.length}</span>
       </div>
       {/* 進度條 */}
       <div className="w-full bg-muted rounded-full h-1.5 mb-5">
-        <div className="bg-primary h-1.5 rounded-full transition-all" style={{ width: `${(currentIndex / qs.length) * 100}%` }} />
+        <div className="bg-primary h-1.5 rounded-full transition-all" style={{ width: `${(currentIndex / finalQs.length) * 100}%` }} />
       </div>
       {/* 題目 */}
       <div className="bg-card border border-border rounded-xl p-5 mb-4">
@@ -1154,7 +1173,7 @@ function SystemBankPracticeView({
           )}
           <button onClick={handleNext}
             className="w-full py-3 rounded-xl bg-primary text-primary-foreground text-sm font-medium">
-            {currentIndex + 1 >= qs.length ? '查看結果' : '下一題 →'}
+            {currentIndex + 1 >= finalQs.length ? '查看結果' : '下一題 →'}
           </button>
         </div>
       )}
@@ -1184,6 +1203,25 @@ export function MyQuestionBankTab({ bookId, source }: { bookId?: number; source?
   const { data: systemSetsData } = trpc.questionBankCenter.listPublishedSets.useQuery(systemBankInput);
   const systemSets = systemSetsData || [];
   const [playingSystemSet, setPlayingSystemSet] = useState<{ id: number; title: string } | null>(null);
+  const [systemSetSettings, setSystemSetSettings] = useState<{ id: number; title: string; totalCount: number } | null>(null);
+  const [pendingSystemSettings, setPendingSystemSettings] = useState<QuizSettings | null>(null);
+
+  // 系統題庫搜尋條件
+  const [sysKeyword, setSysKeyword] = useState('');
+  const [sysYear, setSysYear] = useState('');
+  const [sysSubject, setSysSubject] = useState('');
+
+  // 過濾後的系統題庫
+  const filteredSystemSets = systemSets.filter((set: any) => {
+    if (sysKeyword && !set.title.toLowerCase().includes(sysKeyword.toLowerCase())) return false;
+    if (sysYear && String(set.examYear) !== sysYear) return false;
+    if (sysSubject && set.subject !== sysSubject) return false;
+    return true;
+  });
+
+  // 取得所有可用年度和科目選項
+  const sysYearOptions = Array.from(new Set(systemSets.map((s: any) => s.examYear).filter(Boolean))).sort((a: any, b: any) => b - a);
+  const sysSubjectOptions = Array.from(new Set(systemSets.map((s: any) => s.subject).filter(Boolean))).sort();
 
   const [showCreate, setShowCreate] = useState(false);
   const [appendBank, setAppendBank] = useState<QuestionBank | null>(null);
@@ -1231,13 +1269,30 @@ export function MyQuestionBankTab({ bookId, source }: { bookId?: number; source?
     );
   }
 
+  // 系統題庫：練習設定畫面
+  if (systemSetSettings) {
+    return (
+      <QuizSettingsScreen
+        totalCount={systemSetSettings.totalCount}
+        onStart={(s) => {
+          setPlayingSystemSet({ id: systemSetSettings.id, title: systemSetSettings.title });
+          setSystemSetSettings(null);
+          // 將設定存入 ref 供 SystemBankPracticeView 使用
+          setPendingSystemSettings(s);
+        }}
+        onClose={() => setSystemSetSettings(null)}
+      />
+    );
+  }
+
   // 系統題庫練習介面
   if (playingSystemSet) {
     return (
       <SystemBankPracticeView
         bankSetId={playingSystemSet.id}
         bankTitle={playingSystemSet.title}
-        onClose={() => setPlayingSystemSet(null)}
+        settings={pendingSystemSettings || { questionCount: 0, randomOrder: false, shuffleOptions: false, timerMinutes: 0 }}
+        onClose={() => { setPlayingSystemSet(null); setPendingSystemSettings(null); }}
       />
     );
   }
@@ -1266,33 +1321,6 @@ export function MyQuestionBankTab({ bookId, source }: { bookId?: number; source?
 
   return (
     <div className="p-4 max-w-4xl mx-auto">
-      {/* 標題列 */}
-      <div className="flex items-center justify-between mb-5">
-        <div className="flex items-center gap-2">
-          <span className="text-lg font-bold text-foreground">🗂 我的題庫</span>
-          {banks.length > 0 && (
-            <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-medium">
-              {banks.length} 個
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          {choiceBanks.length >= 2 && (
-            <button
-              className="flex items-center gap-1.5 bg-amber-500 text-white text-sm font-medium px-4 py-2 rounded-xl hover:bg-amber-600 transition-colors"
-              onClick={() => setShowCombined(true)}
-            >
-              🎯 綜合練習
-            </button>
-          )}
-          <button
-            className="flex items-center gap-1.5 bg-primary text-primary-foreground text-sm font-medium px-4 py-2 rounded-xl hover:bg-primary/90 transition-colors"
-            onClick={() => setShowCreate(true)}
-          >
-            + 新增題庫
-          </button>
-        </div>
-      </div>
 
       {/* 系統題庫區塊（後台管理者發布） */}
       {systemSets.length > 0 && (
@@ -1303,38 +1331,108 @@ export function MyQuestionBankTab({ bookId, source }: { bookId?: number; source?
               管理者提供
             </span>
           </div>
+
+          {/* 搜尋列 */}
+          <div className="flex flex-wrap gap-2 mb-3">
+            <input
+              type="text"
+              placeholder="搜尋題庫名稱..."
+              value={sysKeyword}
+              onChange={e => setSysKeyword(e.target.value)}
+              className="flex-1 min-w-[140px] px-3 py-1.5 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
+            />
+            <select
+              value={sysYear}
+              onChange={e => setSysYear(e.target.value)}
+              className="px-3 py-1.5 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
+            >
+              <option value="">全部年度</option>
+              {(sysYearOptions as any[]).map((y: any) => (
+                <option key={y} value={String(y)}>{y} 年</option>
+              ))}
+            </select>
+            <select
+              value={sysSubject}
+              onChange={e => setSysSubject(e.target.value)}
+              className="px-3 py-1.5 text-sm rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
+            >
+              <option value="">全部科目</option>
+              {(sysSubjectOptions as any[]).map((s: any) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+            {(sysKeyword || sysYear || sysSubject) && (
+              <button
+                onClick={() => { setSysKeyword(''); setSysYear(''); setSysSubject(''); }}
+                className="px-3 py-1.5 text-xs rounded-lg border border-border text-muted-foreground hover:bg-muted transition-colors"
+              >清除篩選</button>
+            )}
+          </div>
+
           <div className="space-y-2">
-            {systemSets.map((set: any) => (
-              <div key={set.id} className="flex items-center justify-between bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-xl px-4 py-3">
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-foreground truncate">{set.title}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    {set.subject && <span className="mr-2">{set.subject}</span>}
-                    {set.examYear && <span className="mr-2">{set.examYear} 年</span>}
-                    <span>{set.questionCount} 題</span>
-                  </p>
+            {filteredSystemSets.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-4">沒有符合條件的題庫</p>
+            ) : (
+              filteredSystemSets.map((set: any) => (
+                <div key={set.id} className="flex items-center justify-between bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-xl px-4 py-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-foreground truncate">{set.title}</p>
+                    <div className="flex items-center flex-wrap gap-1.5 mt-1">
+                      {set.subject && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300">
+                          {set.subject}
+                        </span>
+                      )}
+                      {set.examYear && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+                          {set.examYear} 年
+                        </span>
+                      )}
+                      <span className="text-xs text-muted-foreground">{set.questionCount} 題</span>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setSystemSetSettings({ id: set.id, title: set.title, totalCount: set.questionCount })}
+                    disabled={set.questionCount === 0}
+                    className="ml-3 flex-shrink-0 px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  >
+                    {set.questionCount === 0 ? '尚無題目' : '開始練習'}
+                  </button>
                 </div>
-                <button
-                  onClick={() => setPlayingSystemSet({ id: set.id, title: set.title })}
-                  disabled={set.questionCount === 0}
-                  className="ml-3 flex-shrink-0 px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                >
-                  {set.questionCount === 0 ? '尚無題目' : '開始練習'}
-                </button>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       )}
 
-      {/* 分隔線 */}
-      {systemSets.length > 0 && (
-        <div className="flex items-center gap-3 mb-5">
-          <div className="flex-1 h-px bg-border" />
-          <span className="text-xs text-muted-foreground">🗂 我的題庫</span>
-          <div className="flex-1 h-px bg-border" />
+      {/* 分隔線 + 我的題庫標題列 */}
+      <div className="flex items-center gap-3 mb-5">
+        <div className="flex-1 h-px bg-border" />
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground font-medium">🗂 我的題庫</span>
+          {banks.length > 0 && (
+            <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-medium">{banks.length} 個</span>
+          )}
         </div>
-      )}
+        <div className="flex-1 h-px bg-border" />
+      </div>
+      {/* 按鈕列 */}
+      <div className="flex items-center justify-end gap-2 mb-5">
+        {choiceBanks.length >= 2 && (
+          <button
+            className="flex items-center gap-1.5 bg-amber-500 text-white text-sm font-medium px-4 py-2 rounded-xl hover:bg-amber-600 transition-colors"
+            onClick={() => setShowCombined(true)}
+          >
+            🎯 綜合練習
+          </button>
+        )}
+        <button
+          className="flex items-center gap-1.5 bg-primary text-primary-foreground text-sm font-medium px-4 py-2 rounded-xl hover:bg-primary/90 transition-colors"
+          onClick={() => setShowCreate(true)}
+        >
+          + 新增題庫
+        </button>
+      </div>
 
       {/* 空狀態 */}
       {!isLoading && banks.length === 0 && (
