@@ -32,14 +32,37 @@ type LocalQuestion = {
   raw_text?: string;
 };
 
-function extractQuestions(payload: unknown): LocalQuestion[] {
-  if (Array.isArray(payload)) return payload as LocalQuestion[];
-  if (payload && typeof payload === "object") {
-    const record = payload as Record<string, unknown>;
-    if (Array.isArray(record.questions)) return record.questions as LocalQuestion[];
-    if (Array.isArray(record.items)) return record.items as LocalQuestion[];
+function normalizeQuestion(raw: Record<string, unknown>): LocalQuestion {
+  // 支援舊格式 q/opts/ans/explain 和新格式 question/options/answer/explanation
+  const question = (raw.question ?? raw.q ?? '') as string;
+  const answer = (raw.answer ?? raw.ans ?? null) as string | null;
+  const explanation = (raw.explanation ?? raw.explain ?? null) as string | null;
+  let options = raw.options ?? raw.opts ?? undefined;
+  // 若 options 是物件格式 {A:'...', B:'...'} 轉成陣列 ['A. ...', 'B. ...']
+  if (options && !Array.isArray(options) && typeof options === 'object') {
+    const obj = options as Record<string, unknown>;
+    options = Object.entries(obj).map(([k, v]) => `${k}. ${v}`);
   }
-  return [];
+  return {
+    ...raw,
+    question,
+    answer,
+    explanation,
+    options: options as LocalQuestion['options'],
+    source_page: (raw.source_page ?? raw.sourcePage ?? undefined) as number | undefined,
+    warnings: (raw.warnings ?? []) as string[],
+  };
+}
+
+function extractQuestions(payload: unknown): LocalQuestion[] {
+  let arr: unknown[] = [];
+  if (Array.isArray(payload)) arr = payload;
+  else if (payload && typeof payload === "object") {
+    const record = payload as Record<string, unknown>;
+    if (Array.isArray(record.questions)) arr = record.questions;
+    else if (Array.isArray(record.items)) arr = record.items;
+  }
+  return arr.map((item) => normalizeQuestion(item as Record<string, unknown>));
 }
 
 function countOptions(options: LocalQuestion["options"]): number {
