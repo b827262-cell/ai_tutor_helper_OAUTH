@@ -206,8 +206,65 @@ export default function AdminQuestionBankImport() {
         <div className="space-y-6">
           <Card>
             <CardHeader>
+              <CardTitle>匯入位置</CardTitle>
+              <CardDescription>可以建立新題庫，也可以匯進既有題庫。</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Select value={mode} onValueChange={(value) => setMode(value as "new" | "existing")}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="new">建立新題庫</SelectItem>
+                  <SelectItem value="existing">匯入既有題庫</SelectItem>
+                </SelectContent>
+              </Select>
+
+              {mode === "existing" ? (
+                <Select value={selectedSetId} onValueChange={setSelectedSetId}>
+                  <SelectTrigger><SelectValue placeholder="選擇題庫" /></SelectTrigger>
+                  <SelectContent>
+                    {sets.map((set) => (
+                      <SelectItem key={set.id} value={String(set.id)}>{set.title}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <div className="space-y-3">
+                  <div>
+                    <Label>題庫名稱</Label>
+                    <Input value={form.title} onChange={(e) => setForm((current) => ({ ...current, title: e.target.value }))} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <Label>科目</Label>
+                      <Input value={form.subject} onChange={(e) => setForm((current) => ({ ...current, subject: e.target.value }))} />
+                    </div>
+                    <div>
+                      <Label>年度</Label>
+                      <Input type="number" value={form.examYear} onChange={(e) => setForm((current) => ({ ...current, examYear: e.target.value }))} />
+                    </div>
+                  </div>
+                  <div>
+                    <Label>考試名稱</Label>
+                    <Input value={form.examName} onChange={(e) => setForm((current) => ({ ...current, examName: e.target.value }))} />
+                  </div>
+                  <div>
+                    <Label>備註</Label>
+                    <Textarea value={form.description} onChange={(e) => setForm((current) => ({ ...current, description: e.target.value }))} rows={2} />
+                  </div>
+                </div>
+              )}
+
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox checked={replaceExisting} onCheckedChange={(checked) => setReplaceExisting(Boolean(checked))} />
+                匯入前清空目標題庫既有題目
+              </label>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
               <div className="flex items-center justify-between">
-                <CardTitle className="flex items-center gap-2"><FileJson className="w-5 h-5" /> 選擇檔案</CardTitle>
+                <CardTitle className="flex items-center gap-2"><FileJson className="w-5 h-5" /> 選擇檔案 / 貼上 JSON</CardTitle>
                 <Button
                   variant="outline"
                   size="sm"
@@ -270,62 +327,6 @@ export default function AdminQuestionBankImport() {
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>匯入位置</CardTitle>
-              <CardDescription>可以建立新題庫，也可以匯進既有題庫。</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <Select value={mode} onValueChange={(value) => setMode(value as "new" | "existing")}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="new">建立新題庫</SelectItem>
-                  <SelectItem value="existing">匯入既有題庫</SelectItem>
-                </SelectContent>
-              </Select>
-
-              {mode === "existing" ? (
-                <Select value={selectedSetId} onValueChange={setSelectedSetId}>
-                  <SelectTrigger><SelectValue placeholder="選擇題庫" /></SelectTrigger>
-                  <SelectContent>
-                    {sets.map((set) => (
-                      <SelectItem key={set.id} value={String(set.id)}>{set.title}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : (
-                <div className="space-y-3">
-                  <div>
-                    <Label>題庫名稱</Label>
-                    <Input value={form.title} onChange={(e) => setForm((current) => ({ ...current, title: e.target.value }))} />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <Label>科目</Label>
-                      <Input value={form.subject} onChange={(e) => setForm((current) => ({ ...current, subject: e.target.value }))} />
-                    </div>
-                    <div>
-                      <Label>年度</Label>
-                      <Input type="number" value={form.examYear} onChange={(e) => setForm((current) => ({ ...current, examYear: e.target.value }))} />
-                    </div>
-                  </div>
-                  <div>
-                    <Label>考試名稱</Label>
-                    <Input value={form.examName} onChange={(e) => setForm((current) => ({ ...current, examName: e.target.value }))} />
-                  </div>
-                  <div>
-                    <Label>備註</Label>
-                    <Textarea value={form.description} onChange={(e) => setForm((current) => ({ ...current, description: e.target.value }))} rows={3} />
-                  </div>
-                </div>
-              )}
-
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox checked={replaceExisting} onCheckedChange={(checked) => setReplaceExisting(Boolean(checked))} />
-                匯入前清空目標題庫既有題目
-              </label>
-            </CardContent>
-          </Card>
         </div>
 
         <Card>
