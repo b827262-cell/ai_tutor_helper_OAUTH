@@ -834,6 +834,8 @@ export default function GetExamPaper() {
                           }, 'image/png');
                         });
                         setScreenshotDataUrl(fullDataUrl);
+                        setBaseScreenshotDataUrl(fullDataUrl); // 保存原始截圖（合併前）
+                        setMergedExtraPages(0); // 重置合併頁數
                         setShowAiDialog(true);
                         if (clipboardCopied) toast.success('整頁已複製到剪貼簿 ✂️，選擇 AI 後直接貼上圖片提問！', { duration: 3000 });
                         else toast.success('整頁截圖完成！選擇 AI 後手動貼上圖片提問', { duration: 3000 });
@@ -864,6 +866,8 @@ export default function GetExamPaper() {
                         });
                       } catch { /* 静默失敗 */ }
                       setScreenshotDataUrl(fullDataUrl);
+                      setBaseScreenshotDataUrl(fullDataUrl); // 保存原始截圖（合併前）
+                      setMergedExtraPages(0); // 重置合併頁數
                       setShowAiDialog(true);
                       if (clipboardCopied) toast.success('整頁已複製到剪貼簿 ✂️，選擇 AI 後直接貼上圖片提問！', { duration: 3000 });
                       else toast.success('整頁截圖完成！選擇 AI 後手動貼上圖片提問', { duration: 3000 });

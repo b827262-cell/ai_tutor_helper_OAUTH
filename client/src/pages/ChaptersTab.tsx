@@ -2830,6 +2830,8 @@ ${base}`;
                 } catch { /* 静默失敗 */ }
                 setOcrScreenshotDataUrl(fullDataUrl);
                 setLastOcrScreenshotDataUrl(fullDataUrl);
+                setBaseOcrScreenshotDataUrl(fullDataUrl); // 保存原始截圖（合併前）
+                setMergedExtraPages(0); // 重置合併頁數
                 setIsOcrScreenshot(true);
                 setEditedPageText('');
                 setPageTextNextPageAdded(false);
