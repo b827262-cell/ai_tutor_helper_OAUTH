@@ -638,33 +638,17 @@ export default function AdminSmartBooks() {
             <FolderOpen className="w-4 h-4 mr-1" />
             分類管理
           </Button>
+          {/* 合併多 PDF 按鈕（隱藏）
           <Button variant="outline" onClick={() => setShowMerge(true)}>
             <Plus className="w-4 h-4 mr-1" />
             合併多 PDF
           </Button>
+          */}
           <Button variant="outline" onClick={() => setShowBatchUpload(true)}>
             <Upload className="w-4 h-4 mr-1" />
             批次上傳
           </Button>
-          {/* 批次全自動一條龍按鈕：對所有就緒書本觸發全流程 */}
-          {books && books.some(b => b.processingStatus === 'ready' && !(b as any).batchQaProgress?.status?.includes('running')) && (
-            <Button
-              variant="outline"
-              className="text-indigo-600 border-indigo-300 hover:bg-indigo-50"
-              onClick={() => {
-                const readyIds = (books || []).filter(b => b.processingStatus === 'ready').map(b => b.id);
-                if (readyIds.length === 0) { toast.error('沒有就緒的書本'); return; }
-                setGenStatusBookId(readyIds[0]);
-                setGenStages({ qa: true, quiz: true });
-                setGenMode('fill');
-                setGenStatusDialog({ open: true, bookIds: readyIds, mode: 'batch' });
-              }}
-              disabled={batchAutoProcess.isPending}
-            >
-              <Zap className="w-4 h-4 mr-1" />
-              批次全自動（{(books || []).filter(b => b.processingStatus === 'ready').length}本）
-            </Button>
-          )}
+          {/* 批次全自動按鈕（隱藏）*/}
           <Button onClick={() => setShowUpload(true)}>
             <Plus className="w-4 h-4 mr-1" />
             上傳書本
