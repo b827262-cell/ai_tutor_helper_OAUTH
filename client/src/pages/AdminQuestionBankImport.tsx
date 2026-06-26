@@ -94,7 +94,7 @@ export default function AdminQuestionBankImport() {
   });
 
   const utils = trpc.useUtils();
-  const { data: sets = [], isLoading: setsLoading } = trpc.questionBankAdmin.listSets.useQuery({ status: "all" });
+  const { data: sets = [], isLoading: setsLoading } = trpc.questionBankAdmin.listSets.useQuery({ status: "all", noBookLink: true });
 
   const importMutation = trpc.questionBankAdmin.importLocalQuestions.useMutation({
     onSuccess: (result) => {

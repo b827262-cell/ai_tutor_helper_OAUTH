@@ -284,6 +284,7 @@ export const questionBankAdminRouter = {
     .input(z.object({
       status: z.enum(['draft', 'published', 'all']).default('all'),
       bookId: z.number().optional(), // 如果指定 bookId，只回傳關聯到該書本的題庫集
+      noBookLink: z.boolean().optional(), // 只回傳沒有關聯書本的題庫集（考古題庫管理用）
     }))
     .query(async ({ input }) => {
       const db = await getDb();
@@ -311,7 +312,7 @@ export const questionBankAdminRouter = {
         return linkedRows;
       }
 
-      const rows = await db.select({
+      const baseSelect = {
         id: questionBankSets.id,
         title: questionBankSets.title,
         subject: questionBankSets.subject,
@@ -323,9 +324,20 @@ export const questionBankAdminRouter = {
         createdAt: questionBankSets.createdAt,
         questionCount: sql<number>`(SELECT COUNT(*) FROM question_bank_questions WHERE bank_set_id = ${questionBankSets.id} AND status = 'approved')`,
         pendingCount: sql<number>`(SELECT COUNT(*) FROM question_bank_questions WHERE bank_set_id = ${questionBankSets.id} AND status = 'pending')`,
-      })
-        .from(questionBankSets)
-        .orderBy(desc(questionBankSets.createdAt));
+      };
+
+      let rows;
+      if (input.noBookLink) {
+        // 只回傳沒有書本關聯的題庫集（考古題）
+        rows = await db.select(baseSelect)
+          .from(questionBankSets)
+          .where(sql`NOT EXISTS (SELECT 1 FROM question_bank_book_links WHERE bank_set_id = ${questionBankSets.id})`)
+          .orderBy(desc(questionBankSets.createdAt));
+      } else {
+        rows = await db.select(baseSelect)
+          .from(questionBankSets)
+          .orderBy(desc(questionBankSets.createdAt));
+      }
 
       if (input.status !== 'all') {
         return rows.filter(r => r.status === input.status);
