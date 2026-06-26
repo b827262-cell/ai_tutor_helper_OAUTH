@@ -1322,7 +1322,7 @@ export function MyQuestionBankTab({ bookId, source }: { bookId?: number; source?
   }
 
   return (
-    <div className="p-4 max-w-4xl mx-auto">
+    <div className="p-4 max-w-4xl mx-auto overflow-y-auto h-full">
 
       {/* 系統題庫區塊（後台管理者發布） */}
       {systemSets.length > 0 && (
@@ -1391,6 +1391,7 @@ export function MyQuestionBankTab({ bookId, source }: { bookId?: number; source?
                         </span>
                       )}
                       <span className="text-xs text-muted-foreground">{set.questionCount} 題</span>
+                      <span className="text-xs bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300 px-1.5 py-0.5 rounded-full font-medium">選擇題</span>
                     </div>
                   </div>
                   <button
