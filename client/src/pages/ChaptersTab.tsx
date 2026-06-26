@@ -17,7 +17,7 @@ import {
   NotebookPen, Highlighter, AlertTriangle, Sparkles,
   Lock, Unlock, ChevronLeft,
   Brain, Upload, ZoomIn, ZoomOut, Zap, Undo2, Hand, PenLine,
-  HelpCircle, MessageCircleQuestion, Bell, Circle, StickyNote, MousePointer2,
+  HelpCircle, MessageCircleQuestion, Bell, Circle, StickyNote, MousePointer2, TextCursorInput,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { useIsTouchDevice } from "@/hooks/useMobile";
@@ -147,6 +147,8 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [eraserSize, setEraserSize] = useState(30);
   // 顏色橡皮擦：null = 擦除全部，字串 = 只擦該顏色
   const [eraserColor, setEraserColor] = useState<string | null>(null);
+  // 文字框選模式（關閉所有書寫工具，開啟 PDF 文字層選取）
+  const [textSelectMode, setTextSelectMode] = useState(false);
   // Undo stack：儲存每次筆劃前的 highlights 快照
   const undoStackRef = React.useRef<Record<number, HighlightMark[]>[]>([]);
   // undoCount 跟蹤 stack 長度（用於觸發重新渲染）
@@ -2214,9 +2216,30 @@ ${base}`;
                   <span className="hidden sm:inline">{isPanMode ? '拖曳' : '拖曳'}</span>
                 </button>
               )}
+              {/* 框選文字按鈕 */}
+              <button
+                onClick={() => {
+                  if (textSelectMode) {
+                    setTextSelectMode(false);
+                  } else {
+                    setTextSelectMode(true);
+                    setHighlightMode(false);
+                    setIsPanMode(false);
+                  }
+                }}
+                className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
+                  textSelectMode
+                    ? 'bg-blue-500 text-white shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                }`}
+                title="框選文字（可複製 PDF 文字）"
+              >
+                <TextCursorInput className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">框選文字</span>
+              </button>
               {/* 螢光筆按鈕 */}
               <button
-                onClick={() => { setHighlightMode(true); setAnnotationMode("highlighter"); setIsPanMode(false); }}
+                onClick={() => { setTextSelectMode(false); setHighlightMode(true); setAnnotationMode("highlighter"); setIsPanMode(false); }}
                 className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
                   highlightMode && annotationMode === "highlighter"
                     ? 'bg-yellow-400 text-yellow-900 shadow-sm'
@@ -2229,7 +2252,7 @@ ${base}`;
               </button>
               {/* 一般筆按鈕 */}
               <button
-                onClick={() => { setHighlightMode(true); setAnnotationMode("pen"); setIsPanMode(false); }}
+                onClick={() => { setTextSelectMode(false); setHighlightMode(true); setAnnotationMode("pen"); setIsPanMode(false); }}
                 className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
                   highlightMode && annotationMode === "pen"
                     ? 'bg-primary text-primary-foreground shadow-sm'
@@ -2312,7 +2335,7 @@ ${base}`;
               )}
               {/* 橡皮擦按鈕 */}
               <button
-                onClick={() => { setHighlightMode(true); setAnnotationMode("eraser"); setIsPanMode(false); }}
+                onClick={() => { setTextSelectMode(false); setHighlightMode(true); setAnnotationMode("eraser"); setIsPanMode(false); }}
                 className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
                   highlightMode && annotationMode === "eraser"
                     ? 'bg-gray-400 text-white shadow-sm'
@@ -2635,7 +2658,8 @@ ${base}`;
             voucherCode={studentWatermarkCode}
             captureTs={bookCaptureTs}
             onCapture={handleBookCapture}
-            highlightMode={highlightMode}
+            allowTextSelection={textSelectMode}
+            highlightMode={highlightMode && !textSelectMode}
             highlightColor={highlightColor}
             highlightLineWidth={highlightLineWidth}
             annotationMode={annotationMode}

@@ -539,3 +539,21 @@ pre.shiki span {
 [data-streamdown="table"] {
   border-color: hsl(var(--border)) !important;
 }
+
+/* ==================== react-pdf TextLayer 文字框選樣式 ==================== */
+/* 文字層預設透明，啟用 allowTextSelection 後可精準框選 */
+.react-pdf__Page__textContent {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.react-pdf__Page__textContent span {
+  cursor: text;
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  transform-origin: 0% 0%;
+}
+.react-pdf__Page__textContent span::selection {
+  background: rgba(59, 130, 246, 0.35);
+  color: transparent;
+}
