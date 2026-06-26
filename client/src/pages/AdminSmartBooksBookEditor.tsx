@@ -2689,6 +2689,169 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
 }
 
 // ===== 書本題庫管理面板 =====
+function PromptSection({ pageFrom, setPageFrom, pageTo, setPageTo }: {
+  pageFrom: string; setPageFrom: (v: string) => void;
+  pageTo: string; setPageTo: (v: string) => void;
+}) {
+  const [mode, setMode] = useState<'gemini' | 'chatgpt' | 'aistudio'>('gemini');
+
+  const BASE_PROMPT = `請閱讀這份 PDF 中的所有選擇題，將每一道題目完整提取，輸出為 JSON 陣列格式，不要加任何說明文字。
+
+輸出格式：
+[{"question_number":1,"question":"題目內容","options":{"A":"選項一","B":"選項二","C":"選項三","D":"選項四"},"answer":"A","explanation":"解析","source_page":頁碼}]
+
+注意：
+- 每選項不要加 A. B. C. D. 前綴
+- answer 填寫正確答案的字母（A/B/C/D）
+- explanation 填寫解析，若無則填空字串
+- source_page 填寫題目所在頁碼
+- 不要遗漏任何選擇題，包括內嵌在文章中的題目`;
+
+  const GEMINI_PROMPT_1 = `我會上傳一份 PDF，請先確認你已經收到並能閱讀它。我將在下一步告訴你要提取的頁碼範圍。`;
+  const GEMINI_PROMPT_2 = `${BASE_PROMPT}\n\n請處理整份 PDF 的所有頁面。`;
+  const GEMINI_PROMPT_2_PAGES = `${BASE_PROMPT}\n\n請只處理第 ${pageFrom} 頁到第 ${pageTo} 頁的內容。`;
+
+  const CHATGPT_PROMPT_1 = `我會上傳一份 PDF，請先確認你已經收到並能閱讀它。我將在下一步告訴你要提取的頁碼範圍。`;
+  const CHATGPT_PROMPT_2 = `${BASE_PROMPT}\n\n請只處理第 ${pageFrom || '?'} 頁到第 ${pageTo || '?'} 頁的內容。請確保 JSON 完整輸出，不要截斷。`;
+
+  const AISTUDIO_PROMPT = `${BASE_PROMPT}${(pageFrom || pageTo) ? `\n\n請只處理第 ${pageFrom || '?'} 頁到第 ${pageTo || '?'} 頁的內容。` : ''}`;
+
+  const modeConfig = {
+    gemini: {
+      label: '🟢 Gemini Advanced',
+      color: 'bg-green-600 hover:bg-green-700',
+      border: 'border-green-200 bg-green-50',
+      text: 'text-green-800',
+      subtext: 'text-green-600',
+      tip: 'Gemini 1.5 Pro 支援超長 PDF，可一次處理整本書，效果最佳！',
+      showPages: false,
+    },
+    chatgpt: {
+      label: '🔵 ChatGPT Plus',
+      color: 'bg-blue-600 hover:bg-blue-700',
+      border: 'border-blue-200 bg-blue-50',
+      text: 'text-blue-800',
+      subtext: 'text-blue-600',
+      tip: '建議每次處理 15~20 頁，分兩段 Prompt 送出效果更穩定。',
+      showPages: true,
+    },
+    aistudio: {
+      label: '🔵 Google AI Studio',
+      color: 'bg-indigo-600 hover:bg-indigo-700',
+      border: 'border-indigo-200 bg-indigo-50',
+      text: 'text-indigo-800',
+      subtext: 'text-indigo-600',
+      tip: '建議每次處理 20~30 頁，避免漏題。',
+      showPages: true,
+    },
+  };
+  const cfg = modeConfig[mode];
+
+  function copy(text: string, label: string) {
+    navigator.clipboard.writeText(text).then(() => toast.success(`已複製 ${label}！`));
+  }
+
+  return (
+    <div className={`rounded-xl border p-4 space-y-3 ${cfg.border}`}>
+      <div className={`font-medium text-sm ${cfg.text}`}>① 選擇 AI 工具並複製 Prompt</div>
+
+      {/* 工具切換 */}
+      <div className="flex gap-2 flex-wrap">
+        {(['gemini', 'chatgpt', 'aistudio'] as const).map(m => (
+          <button key={m} onClick={() => setMode(m)}
+            className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+              mode === m ? `${modeConfig[m].color} text-white border-transparent` : 'bg-white border-gray-200 text-gray-600 hover:border-gray-300'
+            }`}>
+            {modeConfig[m].label}
+          </button>
+        ))}
+      </div>
+
+      <p className={`text-xs ${cfg.subtext}`}>{cfg.tip}</p>
+
+      {/* Gemini 模式：兩段 Prompt */}
+      {mode === 'gemini' && (
+        <div className="space-y-2">
+          <div className="flex gap-2">
+            <button onClick={() => copy(GEMINI_PROMPT_1, 'Prompt 第一段')}
+              className={`flex-1 h-9 rounded-md text-white text-sm font-medium transition-colors ${cfg.color}`}>
+              📋 複製第一段 Prompt（先送）
+            </button>
+            <button onClick={() => copy(GEMINI_PROMPT_2, 'Prompt 第二段（全書）')}
+              className={`flex-1 h-9 rounded-md text-white text-sm font-medium transition-colors ${cfg.color}`}>
+              📋 複製第二段 Prompt（全書）
+            </button>
+          </div>
+          <div className={`text-xs ${cfg.subtext} bg-white rounded-md p-2 border border-green-100`}>
+            <strong>使用步驟：</strong>① 上傳 PDF → ② 送第一段 → ③ 收到確認後送第二段 → ④ 複製 JSON
+          </div>
+        </div>
+      )}
+
+      {/* ChatGPT 模式：兩段 Prompt + 頁碼 */}
+      {mode === 'chatgpt' && (
+        <div className="space-y-2">
+          <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-2">
+            <div>
+              <Label className={`text-xs mb-1 block ${cfg.text}`}>起始頁</Label>
+              <input type="number" placeholder="如：1" value={pageFrom}
+                onChange={e => setPageFrom(e.target.value)}
+                className="w-full h-9 rounded-md border border-blue-200 bg-white px-2 text-sm" />
+            </div>
+            <div className="pb-2 text-blue-400 text-sm">~</div>
+            <div>
+              <Label className={`text-xs mb-1 block ${cfg.text}`}>結束頁</Label>
+              <input type="number" placeholder="如：20" value={pageTo}
+                onChange={e => setPageTo(e.target.value)}
+                className="w-full h-9 rounded-md border border-blue-200 bg-white px-2 text-sm" />
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <button onClick={() => copy(CHATGPT_PROMPT_1, 'Prompt 第一段')}
+              className={`flex-1 h-9 rounded-md text-white text-sm font-medium transition-colors ${cfg.color}`}>
+              📋 複製第一段（先送）
+            </button>
+            <button onClick={() => copy(CHATGPT_PROMPT_2, `Prompt 第二段 P${pageFrom||'?'}-${pageTo||'?'}`)}
+              className={`flex-1 h-9 rounded-md text-white text-sm font-medium transition-colors ${cfg.color}`}>
+              📋 複製第二段（P{pageFrom||'?'}-{pageTo||'?'}）
+            </button>
+          </div>
+          <div className={`text-xs ${cfg.subtext} bg-white rounded-md p-2 border border-blue-100`}>
+            <strong>使用步驟：</strong>① 上傳 PDF → ② 送第一段 → ③ 收到確認後送第二段（含頁碼）→ ④ 複製 JSON
+          </div>
+        </div>
+      )}
+
+      {/* AI Studio 模式：單一 Prompt + 頁碼 */}
+      {mode === 'aistudio' && (
+        <div className="space-y-2">
+          <div className="grid grid-cols-[1fr_auto_1fr_2fr] items-end gap-2">
+            <div>
+              <Label className={`text-xs mb-1 block ${cfg.text}`}>起始頁</Label>
+              <input type="number" placeholder="如：1" value={pageFrom}
+                onChange={e => setPageFrom(e.target.value)}
+                className="w-full h-9 rounded-md border border-indigo-200 bg-white px-2 text-sm" />
+            </div>
+            <div className="pb-2 text-indigo-400 text-sm">~</div>
+            <div>
+              <Label className={`text-xs mb-1 block ${cfg.text}`}>結束頁</Label>
+              <input type="number" placeholder="如：30" value={pageTo}
+                onChange={e => setPageTo(e.target.value)}
+                className="w-full h-9 rounded-md border border-indigo-200 bg-white px-2 text-sm" />
+            </div>
+            <div>
+              <button onClick={() => copy(AISTUDIO_PROMPT, `Prompt${(pageFrom||pageTo)?` P${pageFrom||'?'}-${pageTo||'?'}`:''}`)}
+                className={`w-full h-9 rounded-md text-white text-sm font-medium transition-colors whitespace-nowrap ${cfg.color}`}>
+                📋 複製 Prompt{(pageFrom||pageTo) ? ` (P${pageFrom||'?'}-${pageTo||'?'})` : ''}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function BookQuestionBankPanel({ bookId }: { bookId: number; bookTitle: string }) {
   const [selectedSetId, setSelectedSetId] = useState<number | null>(null);
   const [showCreateSet, setShowCreateSet] = useState(false);
@@ -2927,42 +3090,11 @@ function BookQuestionBankPanel({ bookId }: { bookId: number; bookTitle: string }
             </DialogHeader>
             <div className="space-y-4 py-2">
 
-              {/* ② 指定頁碼 + 複製 Prompt */}
-              <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 space-y-3">
-                <div className="font-medium text-blue-800 text-sm">① 複製 Prompt 給 Google AI 拆題</div>
-                <div className="grid grid-cols-[1fr_auto_1fr_2fr] items-end gap-3">
-                  <div>
-                    <Label className="text-xs text-blue-700 mb-1 block">起始頁</Label>
-                    <input type="number" placeholder="如：1" value={pageFrom}
-                      onChange={e => setPageFrom(e.target.value)}
-                      className="w-full h-9 rounded-md border border-blue-200 bg-white px-2 text-sm" />
-                  </div>
-                  <div className="pb-2 text-blue-400 text-sm">~</div>
-                  <div>
-                    <Label className="text-xs text-blue-700 mb-1 block">結束頁</Label>
-                    <input type="number" placeholder="如：30" value={pageTo}
-                      onChange={e => setPageTo(e.target.value)}
-                      className="w-full h-9 rounded-md border border-blue-200 bg-white px-2 text-sm" />
-                  </div>
-                  <div>
-                    <button
-                      className="w-full h-9 rounded-md bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors px-4 whitespace-nowrap"
-                      onClick={() => {
-                        const pageInfo = (pageFrom || pageTo)
-                          ? `\n\n請只處理第 ${pageFrom || '?'} 頁到第 ${pageTo || '?'} 頁的內容。`
-                          : '';
-                        const prompt = `請閱讀這份 PDF 中的所有選擇題，將每一道題目完整提取，輸出為 JSON 陣列格式，不要加說明文字。${pageInfo}\n\n格式：\n[{"question_number":1,"question":"題目內容","options":{"A":"選項一","B":"選項二","C":"選項三","D":"選項四"},"answer":"A","explanation":"解析","source_page":頁碼}]\n\n注意：\n- 每選項不要加 A. B. C. D. 前綴\n- answer 填寫正確答案的字母（A/B/C/D）\n- explanation 填寫解析，若無則填空字串\n- source_page 填寫題目所在頁碼`;
-                        navigator.clipboard.writeText(prompt).then(() =>
-                          toast.success(`已複製 Prompt${(pageFrom || pageTo) ? ` (P${pageFrom || '?'}-${pageTo || '?'})` : ''}！請上傳 PDF 給 Google AI 並貼上此 Prompt`)
-                        );
-                      }}
-                    >
-                      📋 複製 Prompt{(pageFrom || pageTo) ? ` (P${pageFrom||'?'}-${pageTo||'?'})` : ''}
-                    </button>
-                  </div>
-                </div>
-                <p className="text-xs text-blue-600">小提示：建議每次處理 20~30 頁，避免 Google AI 漏題。</p>
-              </div>
+              {/* ① AI 工具選擇 + Prompt */}
+              <PromptSection
+                pageFrom={pageFrom} setPageFrom={setPageFrom}
+                pageTo={pageTo} setPageTo={setPageTo}
+              />
 
               {/* ③ 上傳檔案 */}
               <div>
