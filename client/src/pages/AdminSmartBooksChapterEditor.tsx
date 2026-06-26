@@ -875,6 +875,9 @@ export function ChapterEditor({
   const [editTitle, setEditTitle] = useState("");
   const [editStart, setEditStart] = useState(1);
   const [editEnd, setEditEnd] = useState(1);
+  // 主章節順序快速編輯
+  const [editingOrderId, setEditingOrderId] = useState<number | null>(null);
+  const [editingOrderValue, setEditingOrderValue] = useState(1);
   // 主章節起始頁快速編輯
   const [editingStartPageId, setEditingStartPageId] = useState<number | null>(null);
   const [editingStartPageValue, setEditingStartPageValue] = useState(1);
@@ -1019,6 +1022,17 @@ export function ChapterEditor({
       endPage: editEnd,
     });
     setEditingId(null);
+  };
+
+  const moveChapterToPosition = (fromIdx: number, toPosition: number) => {
+    // toPosition 是 1-based 目標位置
+    const toIdx = Math.max(0, Math.min(mainChapters.length - 1, toPosition - 1));
+    if (toIdx === fromIdx) return;
+    const newOrder = [...mainChapters];
+    const [removed] = newOrder.splice(fromIdx, 1);
+    newOrder.splice(toIdx, 0, removed);
+    const orders = newOrder.map((ch: any, i: number) => ({ id: ch.id, sortOrder: i, chapterNumber: i + 1 }));
+    reorderChapters.mutate({ bookId, orders });
   };
 
   const moveChapter = (idx: number, dir: -1 | 1) => {
@@ -1635,6 +1649,38 @@ export function ChapterEditor({
                           >
                             <ArrowUp className="w-3.5 h-3.5" />
                           </Button>
+                          {editingOrderId === ch.id ? (
+                            <input
+                              autoFocus
+                              type="number"
+                              min={1}
+                              max={mainChapters.length}
+                              value={editingOrderValue}
+                              onChange={e => setEditingOrderValue(Number(e.target.value))}
+                              onBlur={() => {
+                                moveChapterToPosition(mainChapters.indexOf(ch), editingOrderValue);
+                                setEditingOrderId(null);
+                              }}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter') {
+                                  moveChapterToPosition(mainChapters.indexOf(ch), editingOrderValue);
+                                  setEditingOrderId(null);
+                                } else if (e.key === 'Escape') {
+                                  setEditingOrderId(null);
+                                }
+                              }}
+                              className="w-10 h-7 text-xs border border-violet-300 rounded px-1 text-center focus:outline-none focus:ring-1 focus:ring-violet-400"
+                            />
+                          ) : (
+                            <button
+                              type="button"
+                              className="w-7 h-7 text-xs text-gray-400 hover:text-violet-600 hover:bg-violet-50 rounded transition-colors"
+                              title="點擊直接輸入目標順序"
+                              onClick={() => { setEditingOrderId(ch.id); setEditingOrderValue(mainChapters.indexOf(ch) + 1); }}
+                            >
+                              {mainChapters.indexOf(ch) + 1}
+                            </button>
+                          )}
                           <Button
                             variant="ghost" size="icon"
                             className="h-7 w-7 text-gray-400 hover:text-gray-600"
