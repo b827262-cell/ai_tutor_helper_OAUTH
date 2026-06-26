@@ -659,10 +659,15 @@ export const questionBankAdminRouter = {
       const rows = await db.select().from(questionBankQuestions)
         .where(and(...conditions))
         .orderBy(asc(questionBankQuestions.sortOrder), asc(questionBankQuestions.id));
-      return rows.map(r => ({
-        ...r,
-        options: Array.isArray(r.options) ? r.options : JSON.parse(r.options as any),
-      }));
+      return rows.map(r => {
+        const opts: string[] = Array.isArray(r.options) ? r.options as string[] : JSON.parse(r.options as any);
+        const answerLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+        return {
+          ...r,
+          options: opts,
+          answer: answerLetters[r.correctIndex] || 'A', // 轉換 correctIndex -> A/B/C/D
+        };
+      });
     }),
 
   // 審核題目（approve / reject）
@@ -1097,7 +1102,7 @@ export const questionBankAdminRouter = {
               sourceLabel: q.sourceLabel || currentExamName || '',
               questionType: 'choice',
               hasTable: q.hasTable ? 1 : 0,
-              sortOrder: q.questionNo,
+              sortOrder: page * 1000 + (q.questionNo || 0), // 跨頁排序：頁碼*1000+題號
               status: input.autoApprove ? 'approved' : 'pending',
             });
             saved++;

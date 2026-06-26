@@ -2776,9 +2776,18 @@ function QuestionList({ questions, onDelete, onBatchDelete, onEdit, onJumpPage }
       </div>
       {questions.map((q: any, i: number) => {
         const isOpen = expandedId === q.id;
-        let opts: Record<string, string> = {};
-        try { opts = typeof q.options === 'string' ? JSON.parse(q.options) : (q.options || {}); } catch {}
-        const optKeys = Object.keys(opts);
+        // 支援陣列格式 ["A選項", "B選項"] 和物件格式 {A: '...', B: '...'}
+        let optsArr: string[] = [];
+        try {
+          const raw = typeof q.options === 'string' ? JSON.parse(q.options) : q.options;
+          if (Array.isArray(raw)) {
+            optsArr = raw;
+          } else if (raw && typeof raw === 'object') {
+            optsArr = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map(k => raw[k] || '').filter(Boolean);
+          }
+        } catch {}
+        const answerLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+        const correctLetter = q.answer || (q.correctIndex !== undefined ? answerLetters[q.correctIndex] : 'A');
         const isSelected = selectedIds.has(q.id);
         return (
           <div key={q.id} className={`border rounded-lg bg-white transition-all ${isSelected ? 'border-red-200 bg-red-50/30' : isOpen ? 'border-emerald-300 shadow-sm' : 'border-gray-100 hover:border-gray-200'}`}>
@@ -2790,9 +2799,9 @@ function QuestionList({ questions, onDelete, onBatchDelete, onEdit, onJumpPage }
                   <div className="flex-1 min-w-0">
                     <div className="text-sm text-gray-800 font-medium leading-snug">{q.question}</div>
                     <div className="flex items-center gap-2 mt-1 flex-wrap">
-                      {q.answer && <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5">✔ 答案：{q.answer}</span>}
+                      {correctLetter && <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5">✔ 答案：{correctLetter}</span>}
                       {q.sourcePage && <button className="text-xs text-blue-500 hover:text-blue-700 hover:underline" onClick={e => { e.stopPropagation(); if (onJumpPage) onJumpPage(q.sourcePage); }}>📄 第 {q.sourcePage} 頁</button>}
-                      <span className="text-xs text-gray-400">{optKeys.length} 選項</span>
+                      <span className="text-xs text-gray-400">{optsArr.length} 選項</span>
                     </div>
                   </div>
                 </div>
@@ -2805,15 +2814,19 @@ function QuestionList({ questions, onDelete, onBatchDelete, onEdit, onJumpPage }
             </div>
             {isOpen && (
               <div className="px-3 pb-3 space-y-2 border-t border-gray-50 pt-2">
-                {optKeys.length > 0 && (
+                {optsArr.length > 0 && (
                   <div className="grid grid-cols-1 gap-1">
-                    {optKeys.map((k: string) => (
-                      <div key={k} className={`flex gap-2 items-start rounded px-2 py-1 text-xs ${q.answer === k ? 'bg-emerald-50 border border-emerald-200' : 'bg-gray-50'}`}>
-                        <span className={`shrink-0 font-bold w-4 ${q.answer === k ? 'text-emerald-600' : 'text-gray-500'}`}>{k}.</span>
-                        <span className={q.answer === k ? 'text-emerald-700 font-medium' : 'text-gray-700'}>{opts[k]}</span>
-                        {q.answer === k && <span className="ml-auto shrink-0 text-emerald-500">✔</span>}
-                      </div>
-                    ))}
+                    {optsArr.map((optText: string, idx: number) => {
+                      const letter = answerLetters[idx] || String(idx);
+                      const isCorrect = letter === correctLetter;
+                      return (
+                        <div key={idx} className={`flex gap-2 items-start rounded px-2 py-1 text-xs ${isCorrect ? 'bg-emerald-50 border border-emerald-200' : 'bg-gray-50'}`}>
+                          <span className={`shrink-0 font-bold w-4 ${isCorrect ? 'text-emerald-600' : 'text-gray-500'}`}>{letter}.</span>
+                          <span className={isCorrect ? 'text-emerald-700 font-medium' : 'text-gray-700'}>{optText}</span>
+                          {isCorrect && <span className="ml-auto shrink-0 text-emerald-500">✔</span>}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
                 {q.explanation && (
@@ -3078,10 +3091,19 @@ function BookQuestionBankPanel({ bookId, pdfUrl, onJumpPage }: { bookId: number;
     if (!editingQuestion) return;
     setEditQuestion(editingQuestion.question || '');
     setEditExplanation(editingQuestion.explanation || '');
-    let opts: Record<string, string> = {};
-    try { opts = typeof editingQuestion.options === 'string' ? JSON.parse(editingQuestion.options) : (editingQuestion.options || {}); } catch {}
-    setEditOptions(['A', 'B', 'C', 'D'].map(k => opts[k] || ''));
-    setEditAnswer(editingQuestion.answer || 'A');
+    // 支援陣列格式 ["A選項", "B選項"] 和物件格式 {A: '...', B: '...'}
+    let optsForEdit: string[] = ['', '', '', ''];
+    try {
+      const rawOpts = typeof editingQuestion.options === 'string' ? JSON.parse(editingQuestion.options) : editingQuestion.options;
+      if (Array.isArray(rawOpts)) {
+        optsForEdit = ['', '', '', ''].map((_, i) => rawOpts[i] || '');
+      } else if (rawOpts && typeof rawOpts === 'object') {
+        optsForEdit = ['A', 'B', 'C', 'D'].map(k => rawOpts[k] || '');
+      }
+    } catch {}
+    setEditOptions(optsForEdit);
+    const ansLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+    setEditAnswer(editingQuestion.answer || (editingQuestion.correctIndex !== undefined ? ansLetters[editingQuestion.correctIndex] : 'A'));
   }, [editingQuestion?.id]);
 
   function tryRepairJson(raw: string): { arr: any[]; warning?: string } | null {
