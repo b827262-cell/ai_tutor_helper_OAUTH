@@ -1760,10 +1760,23 @@ export default function PdfViewer({
 
         {/* 錯誤狀態 */}
         {error && (
-          <div className="flex flex-col items-center justify-center h-full text-muted-foreground py-12">
+          <div className="flex flex-col items-center justify-center h-full text-muted-foreground py-12 px-4 text-center">
             <AlertCircle className="w-12 h-12 mb-2 text-destructive" />
-            <p className="mb-2">{error}</p>
-            <p className="text-xs text-muted-foreground">請聯繫管理員</p>
+            <p className="mb-2 font-medium">{error}</p>
+            <p className="text-xs text-muted-foreground mb-4">
+              此 PDF 來源伺服器限制了雲端代理存取（IP 封鎖），請直接在瀏覽器開啟原始連結。
+            </p>
+            {url && !url.startsWith('blob:') && !url.startsWith('data:') && !url.startsWith('/') && (
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                在新分頁開啟 PDF
+              </a>
+            )}
           </div>
         )}
 

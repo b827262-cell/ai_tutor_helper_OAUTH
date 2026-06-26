@@ -293,8 +293,22 @@ export default function PdfViewerWithCrop({
 
         {error && (
           <div className="flex items-center justify-center h-full">
-            <div className="text-center">
-              <p className="text-sm text-destructive">{error}</p>
+            <div className="text-center px-4">
+              <p className="text-sm text-destructive mb-2">{error}</p>
+              <p className="text-xs text-muted-foreground mb-4">
+                此 PDF 來源伺服器可能限制了雲端代理存取，請直接在瀏覽器開啟原始連結。
+              </p>
+              {url && !url.startsWith('blob:') && !url.startsWith('data:') && !url.startsWith('/') && (
+                <a
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  在新分頁開啟 PDF
+                </a>
+              )}
             </div>
           </div>
         )}
