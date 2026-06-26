@@ -2689,6 +2689,79 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
 }
 
 // ===== 書本題庫管理面板 =====
+function QuestionList({ questions, onDelete }: { questions: any[]; onDelete: (id: number) => void }) {
+  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const optionColors: Record<string, string> = { A: 'text-blue-700 bg-blue-50', B: 'text-purple-700 bg-purple-50', C: 'text-orange-700 bg-orange-50', D: 'text-teal-700 bg-teal-50', E: 'text-pink-700 bg-pink-50' };
+
+  return (
+    <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+      {questions.map((q, i) => {
+        const isOpen = expandedId === q.id;
+        let opts: Record<string, string> = {};
+        try { opts = typeof q.options === 'string' ? JSON.parse(q.options) : (q.options || {}); } catch {}
+        const optKeys = Object.keys(opts);
+        return (
+          <div key={q.id} className={`border rounded-lg bg-white transition-all ${isOpen ? 'border-emerald-300 shadow-sm' : 'border-gray-100 hover:border-gray-200'}`}>
+            {/* 題目標題列 */}
+            <div className="flex items-start gap-2 p-3 cursor-pointer" onClick={() => setExpandedId(isOpen ? null : q.id)}>
+              <span className="shrink-0 w-6 h-6 rounded-full bg-gray-100 text-gray-600 text-xs font-bold flex items-center justify-center mt-0.5">{i + 1}</span>
+              <div className="flex-1 min-w-0">
+                <div className="text-sm text-gray-800 font-medium leading-snug">{q.question}</div>
+                <div className="flex items-center gap-2 mt-1 flex-wrap">
+                  {q.answer && (
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5">
+                      ✔ 答案：{q.answer}
+                    </span>
+                  )}
+                  {q.sourcePage && (
+                    <span className="text-xs text-gray-400">第 {q.sourcePage} 頁</span>
+                  )}
+                  <span className="text-xs text-gray-400">{optKeys.length} 個選項</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button className="text-xs text-gray-400 hover:text-gray-600 px-2 py-1 rounded hover:bg-gray-100">
+                  {isOpen ? '▲ 收合' : '▼ 展開'}
+                </button>
+                <button className="text-red-400 hover:text-red-600 hover:bg-red-50 p-1.5 rounded"
+                  onClick={e => { e.stopPropagation(); onDelete(q.id); }}>
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+            {/* 展開內容 */}
+            {isOpen && (
+              <div className="px-3 pb-3 space-y-2 border-t border-gray-50 pt-2">
+                {/* 選項 */}
+                {optKeys.length > 0 && (
+                  <div className="grid grid-cols-1 gap-1">
+                    {optKeys.map(k => (
+                      <div key={k} className={`flex gap-2 items-start rounded px-2 py-1 text-xs ${
+                        q.answer === k ? 'bg-emerald-50 border border-emerald-200' : 'bg-gray-50'
+                      }`}>
+                        <span className={`shrink-0 font-bold w-4 ${q.answer === k ? 'text-emerald-600' : 'text-gray-500'}`}>{k}.</span>
+                        <span className={q.answer === k ? 'text-emerald-700 font-medium' : 'text-gray-700'}>{opts[k]}</span>
+                        {q.answer === k && <span className="ml-auto shrink-0 text-emerald-500">✔</span>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {/* 解析 */}
+                {q.explanation && (
+                  <div className="bg-amber-50 border border-amber-100 rounded px-2 py-1.5">
+                    <span className="text-xs font-semibold text-amber-700">💡 解析：</span>
+                    <span className="text-xs text-amber-800 ml-1">{q.explanation}</span>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function PromptSection({ pageFrom, setPageFrom, pageTo, setPageTo }: {
   pageFrom: string; setPageFrom: (v: string) => void;
   pageTo: string; setPageTo: (v: string) => void;
@@ -3057,22 +3130,7 @@ function BookQuestionBankPanel({ bookId }: { bookId: number; bookTitle: string }
             ) : filteredQuestions.length === 0 ? (
               <div className="text-center py-8 text-gray-400 text-sm">尚無題目，點擊「上傳 JSON」匯入</div>
             ) : (
-              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-                {filteredQuestions.map((q, i) => (
-                  <div key={q.id} className="border border-gray-100 rounded-lg p-3 bg-white hover:bg-gray-50">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex-1 min-w-0">
-                        <div className="text-sm text-gray-800 font-medium">{i + 1}. {q.question.slice(0, 80)}{q.question.length > 80 ? '...' : ''}</div>
-                        <div className="text-xs text-gray-500 mt-1">答案：{q.answer} {q.sourcePage ? `· 第 ${q.sourcePage} 頁` : ''}</div>
-                      </div>
-                      <Button size="sm" variant="ghost" className="text-red-400 hover:text-red-600 h-7 w-7 p-0 shrink-0"
-                        onClick={() => { if (confirm('確定刪除此題目？')) deleteQuestion.mutate({ id: q.id }); }}>
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <QuestionList questions={filteredQuestions} onDelete={(id) => { if (confirm('確定刪除此題目？')) deleteQuestion.mutate({ id }); }} />
             )}
           </div>
         </>
