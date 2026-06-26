@@ -206,6 +206,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [isOcrMode, setIsOcrMode] = useState(false); // 是否進入 OCR 框選截圖模式
   const [isOcrLoading, setIsOcrLoading] = useState(false); // OCR 辨識中
   const [isOcrScreenshot, setIsOcrScreenshot] = useState(false); // 截圖模式（圖片已複製到剪貼簿）
+  const [isTextSelectDialog, setIsTextSelectDialog] = useState(false); // 框選文字問 AI 模式（隱藏截圖專用功能）
   const [ocrScreenshotDataUrl, setOcrScreenshotDataUrl] = useState<string>(''); // 截圖 dataUrl
   const [isQuizPromptMode, setIsQuizPromptMode] = useState<false | 'choice' | 'essay' | 'draw' | 'mindmap' | 'generate'>(false); // false=解析模式, 'choice'=選擇題測驗, 'essay'=申論題文字辨識, 'draw'=畫圖模式, 'generate'=出選擇題
   const [analyzePromptDetail, setAnalyzePromptDetail] = useState<'brief' | 'detail' | 'plain' | 'keypoints' | 'manga' | 'cute' | 'illustration' | 'realistic' | 'sketch' | 'mindmap_manga' | 'mindmap_cute' | 'mindmap_illustration' | 'mindmap_realistic' | 'mindmap_sketch'>('detail'); // 解析模式：精簡 or 詳細；畫圖模式：風格選擇
@@ -2622,16 +2623,13 @@ ${base}`;
                       const text = pdfSelectionPopup.text;
                       setPdfSelectionPopup(null);
                       window.getSelection()?.removeAllRanges();
-                      // 直接送出，不依賴 chatInput state 的非同步更新
-                      if (isAskingRef.current) return;
-                      isAskingRef.current = true;
-                      setChatMessages(prev => [...prev,
-                        { role: 'user', content: text, createdAt: Date.now() },
-                        { role: 'assistant', content: '__loading__', createdAt: Date.now() }
-                      ]);
-                      setIsAsking(true);
-                      const history = chatMessages.filter(m => m.content !== '__loading__').slice(-6).map(m => ({ role: m.role, content: m.content }));
-                      splitAskMutation.mutate({ bookId, question: text, sessionId: chatSessionId, history, chapterId: selectedChapterId, currentPage });
+                      // 開啟截圖問 AI 視窗（文字模式）
+                      setEditedPageText(text);
+                      setIsOcrScreenshot(false);
+                      setIsTextSelectDialog(true);
+                      setIsQuizPromptMode(false);
+                      setPageTextNextPageAdded(false);
+                      setShowPageTextDialog(true);
                     }}
                   >
                     <Sparkles className="w-3.5 h-3.5" />
@@ -4483,12 +4481,12 @@ ${base}`;
             {/* 標題列 */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">
               <div className="flex items-center gap-2">
-                <svg className="w-4 h-4 text-violet-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={isOcrScreenshot ? "M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z M15 13a3 3 0 11-6 0 3 3 0 016 0z" : "M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"} /></svg>
-                <span className="font-medium text-sm">{isOcrScreenshot ? '截圖問 AI' : isOcrLoading ? 'OCR 截圖辨識' : `第 ${currentPage} 頁文字擷取`}</span>
+                <svg className="w-4 h-4 text-violet-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={isOcrScreenshot ? "M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z M15 13a3 3 0 11-6 0 3 3 0 016 0z" : isTextSelectDialog ? "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" : "M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"} /></svg>
+                <span className="font-medium text-sm">{isOcrScreenshot ? '截圖問 AI' : isTextSelectDialog ? '框選文字問 AI' : isOcrLoading ? 'OCR 截圖辨識' : `第 ${currentPage} 頁文字擷取`}</span>
                 {(isFetchingPageText || isOcrLoading) && <span className="text-xs text-muted-foreground animate-pulse">{isOcrLoading ? 'AI 辨識中...' : '擷取中...'}</span>}
               </div>
               <div className="flex items-center gap-2">
-                {!isOcrScreenshot && <button
+                {!isOcrScreenshot && !isTextSelectDialog && <button
                   className="text-xs px-3 py-1.5 rounded-lg bg-violet-500 text-white hover:bg-violet-600 font-medium flex items-center gap-1"
                   onClick={() => {
                     const prevText = editedPageText; // 保留原本文字
@@ -4511,7 +4509,7 @@ ${base}`;
                   <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
                   重新擷取
                 </button>}
-                <button className="text-muted-foreground hover:text-foreground" onClick={() => { if (editedPageText) setLastOcrText(editedPageText); setShowPageTextDialog(false); setIsOcrScreenshot(false); setOcrScreenshotDataUrl(''); setIsQuizPromptMode(false); }}>
+                <button className="text-muted-foreground hover:text-foreground" onClick={() => { if (editedPageText && !isTextSelectDialog) setLastOcrText(editedPageText); setShowPageTextDialog(false); setIsOcrScreenshot(false); setOcrScreenshotDataUrl(''); setIsQuizPromptMode(false); setIsTextSelectDialog(false); }}>
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
               </div>
@@ -4519,16 +4517,16 @@ ${base}`;
 
             {/* 可編輯文字區 */}
             <div className="flex-1 overflow-y-auto p-4">
-              {isOcrScreenshot ? (
+              {(isOcrScreenshot || isTextSelectDialog) ? (
                 <div className="flex flex-col items-center gap-3">
-                  <div className="relative group cursor-zoom-in w-full" onClick={() => setShowChapterScreenshotZoom(true)} title="點擊放大">
+                  {isOcrScreenshot && <div className="relative group cursor-zoom-in w-full" onClick={() => setShowChapterScreenshotZoom(true)} title="點擊放大">
                     <img src={ocrScreenshotDataUrl} alt="截圖預覽" className="max-w-full max-h-48 rounded-lg border border-border object-contain w-full" />
                     <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/20 rounded-lg">
                       <span className="text-white text-xs bg-black/50 px-2 py-1 rounded-full">🔍 點擊放大</span>
                     </div>
-                  </div>
-                  {/* 跨頁合併按鈕 */}
-                  <div className="flex gap-2 w-full">
+                  </div>}
+                  {/* 跨頁合併按鈕（截圖模式專用） */}
+                  {isOcrScreenshot && <div className="flex gap-2 w-full">
                     <button
                       className={`flex-1 flex items-center justify-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors ${
                         mergedExtraPages === 1
@@ -4678,14 +4676,14 @@ ${base}`;
                         <svg className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
                       ) : mergedExtraPages === 2 ? '✓ +2頁 (點擊還原)' : '+2頁'}
                     </button>
-                  </div>
-                  <p className="text-xs text-muted-foreground text-center">
+                  </div>}
+                  {isOcrScreenshot && <p className="text-xs text-muted-foreground text-center">
                     {mergedExtraPages > 0 ? `✅ 已合併 ${mergedExtraPages} 頁，圖片已更新到剪貼簿` : '📸 點任一 AI 按鈕，圖片自動複製到剪貼簿並開啟 AI，貼上圖片後送出即可！'}
-                  </p>
-                  <div className="w-full rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 px-3 py-2 text-xs text-blue-700 dark:text-blue-300 flex items-start gap-2">
+                  </p>}
+                  {isOcrScreenshot && <div className="w-full rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 px-3 py-2 text-xs text-blue-700 dark:text-blue-300 flex items-start gap-2">
                     <span className="text-base leading-none mt-0.5">💡</span>
                     <span><strong>小技巧：</strong>建議使用瀏覽器的<strong>分割畫面功能</strong>，左邊開 iBrain 學習，右邊開 AI 問答，截圖後點「複製圖片」直接貼到右邊 AI，不需要切換視窗！</span>
-                  </div>
+                  </div>}
                   {/* Prompt 模式切換按鈕 */}
                   <div className="flex gap-2 w-full">
                     <button
@@ -5040,6 +5038,16 @@ ${base}`;
                     );
                   })()}
 
+                  {/* 框選文字模式：顯示可編輯的文字內容 */}
+                  {isTextSelectDialog && (
+                    <textarea
+                      className="w-full h-32 text-sm p-3 rounded-lg border border-border bg-muted/30 resize-none focus:outline-none focus:ring-2 focus:ring-violet-400/50 font-mono leading-relaxed"
+                      value={editedPageText}
+                      onChange={e => setEditedPageText(e.target.value)}
+                      placeholder="框選的文字內容..."
+                    />
+                  )}
+
                 </div>
               ) : (isFetchingPageText || isOcrLoading) ? (
                 <div className="flex items-center justify-center h-40 text-muted-foreground text-sm">
@@ -5062,7 +5070,7 @@ ${base}`;
             </div>
 
             {/* 加入下一頁按鈕 */}
-            {!isOcrScreenshot && <div className="px-4 pb-2 flex-shrink-0">
+            {!isOcrScreenshot && !isTextSelectDialog && <div className="px-4 pb-2 flex-shrink-0">
               <button
                 className={`text-xs px-3 py-1.5 rounded-lg font-medium flex items-center gap-1 transition-colors ${
                   pageTextNextPageAdded || isFetchingNextPage
@@ -5223,20 +5231,42 @@ ${base}`;
                         // 截圖模式：不關閉視窗，讓使用者可繼續複製 prompt 或選其他 AI
                         return;
                       }
-                      const text = editedPageText.trim();
-                      if (!text) { toast.error('沒有文字可複製'); return; }
-                      // 先同步開視窗（iOS Safari 不攔截）
-                      const newWin = window.open(ai.url(text), '_blank');
-                      // 再 async 複製文字
+                      // 框選文字模式：用 Prompt 模式建構文字 Prompt
+                      const selectedText = editedPageText.trim();
+                      if (!selectedText) { toast.error('沒有文字可複製'); return; }
+                      const tokenStr2 = importToken ? importToken : '';
+                      const textPrompt = isQuizPromptMode === 'choice'
+                        ? `請根據以下文字出選擇題，只處理題目和四個選項都完整的題目。請回傳 JSON 陣列格式（不要有其他說明文字）：\n[{"q":"題目文字（不含選項），如有表格用 HTML <table> 輸出","opts":["選項一的內容","選項二的內容","選項三的內容","選項四的內容"],"ans":"A","explain":"解析說明","_token":"${tokenStr2}"}]\n注意：1) opts 陣列中每個選項只寫選項內容，不要包含 A. B. C. D. 前綴。 2) ans 只填選項字母（A/B/C/D），explain 請給出詳細解析。3) 每一題都必須包含 _token 欄位，內容不變。\n\n文字內容：\n${selectedText}`
+                        : isQuizPromptMode === 'generate'
+                        ? `請根據以下文字出一道選擇題。只呈現「題目」和「四個選項（A/B/C/D）」，不要附上答案和解析（讓學生先作答）。所有文字使用繁體中文。\n\n文字內容：\n${selectedText}`
+                        : isQuizPromptMode === 'draw' || isQuizPromptMode === 'mindmap'
+                        ? (() => {
+                            const styleMap: Record<string, string> = {
+                              manga: '漫畫', cute: '可愛', illustration: '插畫', realistic: '寫實', sketch: '簡筆',
+                              mindmap_manga: '漫畫心智圖', mindmap_cute: '可愛心智圖', mindmap_illustration: '插畫心智圖',
+                              mindmap_realistic: '寫實心智圖', mindmap_sketch: '簡筆心智圖',
+                            };
+                            const style = styleMap[analyzePromptDetail] ?? '插畫';
+                            return `本內容為教育學術教材，嚴禁生成任何暴力、色情或敏感內容。請根據以下文字，提取核心概念與層級關係，用${style}風格生成一張視覺化${isQuizPromptMode === 'mindmap' ? '心智圖' : '資訊圖表'}，圖片比例 16:9 橫式。所有文字必須使用繁體中文。\n\n文字內容：\n${selectedText}`;
+                          })()
+                        : analyzePromptDetail === 'brief'
+                        ? `請精簡給出解答或觀念重點，不需要長篇說明，直接條列關鍵步驟或結論。回答格式：《解析》：（精簡條列解答）\n\n文字內容：\n${selectedText}`
+                        : analyzePromptDetail === 'plain'
+                        ? `請用白話文重新解釋每個概念，讓初學者也能理解，並舉一個生活中的實際例子說明。所有文字必須使用繁體中文。\n\n文字內容：\n${selectedText}`
+                        : analyzePromptDetail === 'keypoints'
+                        ? `請分析這段內容在考試中最可能出現的考點，列出：1.高頻考點 2.常見題型 3.答題關鍵字 4.易混淆概念提醒。所有文字必須使用繁體中文。\n\n文字內容：\n${selectedText}`
+                        : `請判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。所有文字使用繁體中文。\n\n文字內容：\n${selectedText}`;
+                      // draw/mindmap 模式用 baseUrl，其他用 url(textPrompt)
+                      const openUrlText = (isQuizPromptMode === 'draw' || isQuizPromptMode === 'mindmap') ? ai.baseUrl : ai.url(textPrompt);
+                      const newWin = window.open(openUrlText, '_blank');
                       try {
-                        await navigator.clipboard.writeText(text);
-                        toast.success(`已複製文字！開啟 ${ai.label}...`, { duration: 2000 });
+                        await navigator.clipboard.writeText(textPrompt);
+                        toast.success(`Prompt 已複製！開啟 ${ai.label}，貼上即可 ✅`, { duration: 2500 });
                       } catch {
                         toast.error('複製失敗，請手動選取文字');
                       }
                       if (!newWin) {
-                        // 視窗被攔截，改用 location.href
-                        window.location.href = ai.url(text);
+                        window.location.href = openUrlText;
                       }
                     }}
                   >
@@ -5252,7 +5282,7 @@ ${base}`;
                   ⚠️ 若 ChatGPT 顯示「可能違反使用政策」，請改用 <strong>Claude</strong> 或 <strong>Gemini</strong>，對考試題目截圖不會攔截。
                 </p>
               )}
-              <p className="text-[10px] text-muted-foreground mt-2">{isOcrScreenshot ? isQuizPromptMode === 'draw' ? <>🎨 <b>Gemini</b>：輸入框點「🖐 生成」tag 再貼 Prompt｜<b>ChatGPT</b>：貼 Prompt 後再貼圖片一起送出</> : <>📸 先「複製 Prompt」貼到 AI 輸入框，再「複製圖片」貼到 AI 對話框一起送出。選擇題回傳 JSON 後複製，到「我的題庫」貼入儲存！</> : <>ℹ️ 文字已複製到剪貼簿，在 AI 話框直接貼上（Ctrl+V / 長按貼上）即可。</>}</p>
+              <p className="text-[10px] text-muted-foreground mt-2">{isOcrScreenshot ? isQuizPromptMode === 'draw' ? <>🎨 <b>Gemini</b>：輸入框點「🖐 生成」tag 再貼 Prompt｜<b>ChatGPT</b>：貼 Prompt 後再貼圖片一起送出</> : <>📸 先「複製 Prompt」貼到 AI 輸入框，再「複製圖片」貼到 AI 對話框一起送出。選擇題回傳 JSON 後複製，到「我的題庫」貼入儲存！</> : isTextSelectDialog ? <>📝 點 AI 按鈕，自動複製 Prompt 並開啟 AI，貼上即可！選擇題回傳 JSON 後複製，到「我的題庫」貼入儲存！</> : <>ℹ️ 文字已複製到剪貼簿，在 AI 話框直接貼上（Ctrl+V / 長按貼上）即可。</>}</p>
 
               {/* ── AI 工具箱 ─────────────────────────────────────── */}
               {false && <div className="mt-3 border-t border-border pt-3">
