@@ -196,6 +196,33 @@ export default function AdminQuestionBankImport() {
                 }}
               />
               {fileName && <div className="text-sm text-muted-foreground break-all">{fileName}</div>}
+              <div className="relative">
+                <div className="absolute inset-x-0 -top-2 flex items-center justify-center">
+                  <span className="bg-white px-2 text-xs text-muted-foreground">或直接貼上 JSON 文字</span>
+                </div>
+                <div className="border rounded-md pt-3">
+                  <Textarea
+                    placeholder='貼上 Google AI / ChatGPT 回傳的 JSON 陣列...'
+                    rows={5}
+                    className="border-0 focus-visible:ring-0 resize-none text-xs font-mono"
+                    onChange={(e) => {
+                      const text = e.target.value.trim();
+                      if (!text) return;
+                      try {
+                        const parsed = JSON.parse(text);
+                        const extracted = extractQuestions(parsed);
+                        if (extracted.length > 0) {
+                          setFileName('（貼上文字）');
+                          setQuestions(extracted);
+                          toast.success(`已讀取 ${extracted.length} 題`);
+                        }
+                      } catch {
+                        // 還在輸入中，忽略錯誤
+                      }
+                    }}
+                  />
+                </div>
+              </div>
               <div className="grid grid-cols-2 gap-2 text-sm">
                 <div className="rounded-md border p-3"><div className="text-muted-foreground">題數</div><div className="text-xl font-semibold">{stats.total}</div></div>
                 <div className="rounded-md border p-3"><div className="text-muted-foreground">頁數</div><div className="text-xl font-semibold">{stats.maxPage || "-"}</div></div>
