@@ -1167,7 +1167,7 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
         </Button>
         )}
         {/* ④ 換算節頁碼 */}
-        {false && book.pdfUrl && (
+        {book.pdfUrl && (
           <Button variant="outline" size="sm" className="text-violet-600 border-violet-200 hover:bg-violet-50 hover:text-violet-700"
             onClick={() => {
               setRecalcContentStartPage('');
