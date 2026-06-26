@@ -1127,6 +1127,7 @@ function SystemBankPracticeView({
   );
 
   return (
+    <div className="overflow-y-auto h-full">
     <div className="p-4 max-w-3xl mx-auto">
       {/* 標題列 */}
       <div className="flex items-center gap-3 mb-4">
@@ -1177,6 +1178,7 @@ function SystemBankPracticeView({
           </button>
         </div>
       )}
+    </div>
     </div>
   );
 }
