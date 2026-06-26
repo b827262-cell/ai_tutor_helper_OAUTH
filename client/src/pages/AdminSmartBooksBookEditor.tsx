@@ -1024,6 +1024,7 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
   if (!book) return null;
 
   return (
+    <>
     <div className="flex flex-col fixed inset-0 z-50 bg-white">
       <ChapterJsonImportDialog
         open={showChapterImportDialog}
@@ -2683,12 +2684,12 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
         </DialogContent>
       </Dialog>
     )}
+    </>
   );
 }
 
 // ===== 書本題庫管理面板 =====
-function BookQuestionBankPanel({ bookId, bookTitle }: { bookId: number; bookTitle: string }) {
-  const utils = trpc.useUtils();
+function BookQuestionBankPanel({ bookId }: { bookId: number; bookTitle: string }) {
   const [selectedSetId, setSelectedSetId] = useState<number | null>(null);
   const [showCreateSet, setShowCreateSet] = useState(false);
   const [newSetTitle, setNewSetTitle] = useState('');
