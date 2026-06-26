@@ -206,8 +206,23 @@ export default function AdminQuestionBankImport() {
         <div className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2"><FileJson className="w-5 h-5" /> 選擇檔案</CardTitle>
-              <CardDescription>支援本地分析輸出的 questions.json。</CardDescription>
+              <div className="flex items-center justify-between">
+                <CardTitle className="flex items-center gap-2"><FileJson className="w-5 h-5" /> 選擇檔案</CardTitle>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    const prompt = `請閱讀這份 PDF 中的所有選擇題，將每一道題目完整提取，輸出為 JSON 陣列格式，不要加說明文字。
+
+格式：
+[{"question_number":1,"question":"題目內容","options":{"A":"選項一","B":"選項二","C":"選項三","D":"選項四"},"answer":"A","explanation":"解析（若無填空）","source_page":頁碼}]`;
+                    navigator.clipboard.writeText(prompt).then(() => toast.success('已複製拆題 Prompt！去 Google AI / ChatGPT 貼上並上傳 PDF'));
+                  }}
+                >
+                  📋 複製拆題 Prompt
+                </Button>
+              </div>
+              <CardDescription>上傳 .json 檔案，或直接貼上 AI 回傳的 JSON 文字。</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <Input
