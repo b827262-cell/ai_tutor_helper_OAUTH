@@ -4953,6 +4953,28 @@ ${base}`;
                           </div>
                         </div>
                         <div className="font-mono text-[10px] leading-relaxed bg-white/50 dark:bg-black/20 rounded p-2 max-h-20 overflow-y-auto whitespace-pre-wrap break-all select-all">{promptText}</div>
+                        {/* 選擇題模式：貼入我的題庫按鈕 */}
+                        {isQuizPromptMode === 'choice' && (
+                          <button
+                            className="mt-2 w-full flex items-center justify-center gap-2 text-xs px-3 py-2 rounded-lg font-medium bg-emerald-500 hover:bg-emerald-600 text-white transition-colors"
+                            onClick={async () => {
+                              let clipText = '';
+                              try { clipText = await navigator.clipboard.readText(); } catch {}
+                              setPasteJsonText(clipText);
+                              setPasteMode(myBanks.filter(b => b.questionType === 'choice').length > 0 ? 'existing' : 'new');
+                              const firstChoiceBank = myBanks.find(b => b.questionType === 'choice');
+                              setPasteToBankId(firstChoiceBank ? firstChoiceBank.id : null);
+                              const defaultTitle = selectedBook?.title
+                                ? `${selectedBook.title}${selectedChapterTitle ? ` - ${selectedChapterTitle}` : ''} 選擇題`
+                                : 'AI 截圖選擇題';
+                              setPasteNewBankTitle(defaultTitle);
+                              setShowPasteToBank(true);
+                            }}
+                          >
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>
+                            📥 貼入我的題庫
+                          </button>
+                        )}
                       </div>
                     );
                   })()}
