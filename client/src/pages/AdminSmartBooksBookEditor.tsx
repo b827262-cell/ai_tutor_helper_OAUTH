@@ -2700,6 +2700,9 @@ function BookQuestionBankPanel({ bookId }: { bookId: number; bookTitle: string }
   const [importPreview, setImportPreview] = useState<{ count: number; firstFew: any[] } | null>(null);
   const [showImportDialog, setShowImportDialog] = useState(false);
   const [questionFilter, setQuestionFilter] = useState('');
+  const [pageFrom, setPageFrom] = useState('');
+  const [pageTo, setPageTo] = useState('');
+  const [batchLog, setBatchLog] = useState<{ pages: string; count: number; time: string }[]>([]);
 
   const { data: sets, refetch: refetchSets } = trpc.questionBankAdmin.listSets.useQuery({ bookId });
   const { data: questions, refetch: refetchQuestions } = trpc.questionBankAdmin.listQuestions.useQuery(
@@ -2722,12 +2725,16 @@ function BookQuestionBankPanel({ bookId }: { bookId: number; bookTitle: string }
   });
   const importQuestions = trpc.questionBankAdmin.importLocalQuestions.useMutation({
     onSuccess: (data) => {
-      toast.success(`已匯入 ${data.imported} 道題目`);
+      const pagesLabel = (pageFrom || pageTo) ? `P${pageFrom || '?'}-${pageTo || '?'}` : '未指定頁碼';
+      setBatchLog(prev => [{ pages: pagesLabel, count: data.imported, time: new Date().toLocaleTimeString() }, ...prev]);
+      toast.success(`已將 ${data.imported} 題追加到題庫！`);
       refetchQuestions();
-      setShowImportDialog(false);
+      // 清空 JSON，保留頁碼（下次起始頁自動設為上次結束頁+1）
       setJsonInput('');
       setJsonFile(null);
       setImportPreview(null);
+      setPageFrom(pageTo ? String(Number(pageTo) + 1) : '');
+      setPageTo('');
     },
     onError: (err) => toast.error('匯入失敗：' + err.message),
   });
@@ -2879,28 +2886,68 @@ function BookQuestionBankPanel({ bookId }: { bookId: number; bookTitle: string }
       {/* 上傳 JSON Dialog */}
       {showImportDialog && (
         <Dialog open onOpenChange={(open) => { if (!open) { setShowImportDialog(false); setImportPreview(null); setJsonInput(''); setJsonFile(null); } }}>
-          <DialogContent className="max-w-2xl">
+          <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-emerald-700">
-                <Upload className="w-5 h-5" />上傳選擇題 JSON
+                <Upload className="w-5 h-5" />分批匯入選擇題 JSON
               </DialogTitle>
-              <DialogDescription>支援 Google AI / ChatGPT / Claude 回傳的 JSON 格式</DialogDescription>
+              <DialogDescription>PDF 題目很多時可分批處理，每次指定頁碼範圍。</DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-2">
-              {/* 上傳檔案 */}
+
+              {/* ② 指定頁碼 + 複製 Prompt */}
+              <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 space-y-3">
+                <div className="font-medium text-blue-800 text-sm">① 複製 Prompt 給 Google AI 拆題</div>
+                <div className="flex items-center gap-2">
+                  <div className="flex-1">
+                    <Label className="text-xs text-blue-700 mb-1 block">起始頁</Label>
+                    <input type="number" placeholder="如：1" value={pageFrom}
+                      onChange={e => setPageFrom(e.target.value)}
+                      className="w-full h-8 rounded-md border border-blue-200 bg-white px-2 text-sm" />
+                  </div>
+                  <div className="pt-5 text-blue-400 text-sm">~</div>
+                  <div className="flex-1">
+                    <Label className="text-xs text-blue-700 mb-1 block">結束頁</Label>
+                    <input type="number" placeholder="如：30" value={pageTo}
+                      onChange={e => setPageTo(e.target.value)}
+                      className="w-full h-8 rounded-md border border-blue-200 bg-white px-2 text-sm" />
+                  </div>
+                  <div className="flex-1 pt-5">
+                    <button
+                      className="w-full h-8 rounded-md bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 transition-colors px-2"
+                      onClick={() => {
+                        const pageInfo = (pageFrom || pageTo)
+                          ? `\n\n請只處理第 ${pageFrom || '?'} 頁到第 ${pageTo || '?'} 頁的內容。`
+                          : '';
+                        const prompt = `請閱讀這份 PDF 中的所有選擇題，將每一道題目完整提取，輸出為 JSON 陣列格式，不要加說明文字。${pageInfo}\n\n格式：\n[{"question_number":1,"question":"題目內容","options":{"A":"選項一","B":"選項二","C":"選項三","D":"選項四"},"answer":"A","explanation":"解析","source_page":頁碼}]\n\n注意：\n- 每選項不要加 A. B. C. D. 前綴\n- answer 填寫正確答案的字母（A/B/C/D）\n- explanation 填寫解析，若無則填空字串\n- source_page 填寫題目所在頁碼`;
+                        navigator.clipboard.writeText(prompt).then(() =>
+                          toast.success(`已複製 Prompt${(pageFrom || pageTo) ? ` (P${pageFrom || '?'}-${pageTo || '?'})` : ''}！請上傳 PDF 給 Google AI 並貼上此 Prompt`)
+                        );
+                      }}
+                    >
+                      📋 複製 Prompt{(pageFrom || pageTo) ? ` (P${pageFrom||'?'}-${pageTo||'?'})` : ''}
+                    </button>
+                  </div>
+                </div>
+                <p className="text-xs text-blue-600">小提示：建議每次處理 20~30 頁，避免 Google AI 漏題。</p>
+              </div>
+
+              {/* ③ 上傳檔案 */}
               <div>
-                <Label className="text-sm font-medium mb-1.5 block">選擇 JSON 檔案</Label>
+                <Label className="text-sm font-medium mb-1.5 block">② 選擇 JSON 檔案</Label>
                 <input type="file" accept=".json" className="block w-full text-sm text-gray-600 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-sm file:font-medium file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer border border-gray-200 rounded-md p-1"
                   onChange={e => { const f = e.target.files?.[0]; if (f) handleFileChange(f); }} />
               </div>
-              {/* 或貼上 JSON */}
+
+              {/* ④ 貼上 JSON */}
               <div>
-                <Label className="text-sm font-medium mb-1.5 block">或直接貼上 JSON</Label>
+                <Label className="text-sm font-medium mb-1.5 block">③ 貼入 AI 回傳的 JSON</Label>
                 <Textarea placeholder='[{"question_number":1,"question":"題目...","options":{"A":"...","B":"...","C":"...","D":"..."},"answer":"A","explanation":"解析","source_page":1}]'
                   value={jsonInput}
                   onChange={e => { setJsonInput(e.target.value); if (e.target.value.length > 10) parseJsonInput(e.target.value); }}
-                  className="h-32 text-xs font-mono" />
+                  className="h-28 text-xs font-mono" />
               </div>
+
               {/* 預覽 */}
               {importPreview && (
                 <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3">
@@ -2910,13 +2957,28 @@ function BookQuestionBankPanel({ bookId }: { bookId: number; bookTitle: string }
                   ))}
                 </div>
               )}
+
+              {/* 分批記錄 */}
+              {batchLog.length > 0 && (
+                <div className="rounded-xl border border-green-200 bg-green-50 p-3 space-y-2">
+                  <div className="text-sm font-medium text-green-700">✅ 分批匯入記錄</div>
+                  {batchLog.map((log, i) => (
+                    <div key={i} className="flex items-center justify-between text-xs rounded-md bg-white border border-green-100 px-3 py-1.5">
+                      <span className="font-medium text-green-800">{log.pages}</span>
+                      <span className="text-gray-500">+{log.count} 題</span>
+                      <span className="text-gray-400">{log.time}</span>
+                    </div>
+                  ))}
+                  <div className="text-xs text-gray-500 text-right">本次共追加 {batchLog.reduce((s, l) => s + l.count, 0)} 題</div>
+                </div>
+              )}
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => { setShowImportDialog(false); setImportPreview(null); setJsonInput(''); setJsonFile(null); }}>取消</Button>
+              <Button variant="outline" onClick={() => { setShowImportDialog(false); setImportPreview(null); setJsonInput(''); setJsonFile(null); setBatchLog([]); }}>關閉</Button>
               <Button className="bg-emerald-600 hover:bg-emerald-700 text-white"
                 disabled={!jsonInput || !importPreview || importQuestions.isPending}
                 onClick={handleImport}>
-                {importQuestions.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />匯入中...</> : `匯入 ${importPreview?.count ?? 0} 道題目`}
+                {importQuestions.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />匯入中...</> : `✓ 將 ${importPreview?.count ?? 0} 題追加到題庫`}
               </Button>
             </DialogFooter>
           </DialogContent>
