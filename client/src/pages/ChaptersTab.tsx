@@ -5472,9 +5472,16 @@ ${base}`;
                     const rawParsed = JSON.parse(pasteJsonText.trim());
                     if (!Array.isArray(rawParsed) || rawParsed.length === 0) throw new Error('JSON 必須是陣列');
                     const stripOptPrefix = (s: string) => s.replace(/^\s*[A-Da-d][.)\uff09]\s*/, '').trim();
+                    const normalizeOptions = (opts: any): string[] => {
+                      if (Array.isArray(opts)) return opts.map(stripOptPrefix);
+                      if (opts && typeof opts === 'object') {
+                        return ['A','B','C','D'].map(k => opts[k] || opts[k.toLowerCase()] || '').filter(Boolean);
+                      }
+                      return [];
+                    };
                     const questions = rawParsed.map((item: any, i: number) => ({
                       questionText: item.q || item.question || item.questionText || `第 ${i + 1} 題`,
-                      optionsJson: (item.opts || item.options || item.choices || []).map(stripOptPrefix),
+                      optionsJson: normalizeOptions(item.opts || item.options || item.choices),
                       answer: item.ans || item.answer || '',
                       explanation: item.explain || item.explanation || item.analysis || '',
                     }));

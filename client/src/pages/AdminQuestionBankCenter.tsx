@@ -25,7 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ArrowLeft, Plus, Upload, Eye, CheckCircle, XCircle, BookOpen, Loader2, Trash2, Link2, ChevronRight, FileText, Columns } from "lucide-react";
+import { ArrowLeft, Plus, Upload, Eye, CheckCircle, XCircle, BookOpen, Loader2, Trash2, Link2, ChevronRight, FileText, Columns, Copy, ExternalLink } from "lucide-react";
 const PdfViewer = React.lazy(() => import("@/components/PdfViewer"));
 import RichTextEditor from "@/components/RichTextEditor";
 import { RichTextRenderer } from "@/components/RichTextRenderer";
@@ -591,6 +591,68 @@ function SetDetail({ setId, onBack }: { setId: number; onBack: () => void }) {
       {/* AI 辨識頁 */}
       {activeTab === "recognize" && (
         <div className="space-y-6">
+
+          {/* Google AI Studio 拆題 Prompt */}
+          <div className="border rounded-lg p-4 bg-gradient-to-br from-blue-50 to-indigo-50 border-blue-200">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="font-medium text-blue-800">🤖 Google AI Studio 整本拆題 Prompt</h3>
+              <a
+                href="https://aistudio.google.com"
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center gap-1 text-xs text-blue-600 hover:underline"
+              >
+                <ExternalLink className="w-3 h-3" /> 開啟 AI Studio
+              </a>
+            </div>
+            <p className="text-xs text-blue-600 mb-3">
+              上傳整本 PDF 到 Google AI Studio，貼上以下 Prompt，AI 會一次辨識所有選擇題並輸出 JSON，再用「匯入 JSON」功能存入題庫。
+            </p>
+            <div className="relative">
+              <pre className="text-xs bg-white border border-blue-200 rounded-md p-3 overflow-x-auto whitespace-pre-wrap text-gray-700 leading-relaxed max-h-48 overflow-y-auto">{`你是一位專業的考試題目辨識系統。請仔細閱讀這份 PDF 中的所有選擇題，將每一道題目完整提取出來，輸出為 JSON 陣列格式。
+
+規則：
+1. 只提取選擇題（有 A B C D 選項的題目），不要提取申論題或其他題型
+2. 每道題目必須包含：題號、題目內容、四個選項（A/B/C/D）、正確答案、解析（若有）
+3. 題目內容和選項請完整保留原文，不要省略或修改
+4. 若某頁有多道題目，全部提取；若題目跨頁，請合併為完整題目
+5. 若題目包含表格或特殊符號，請盡量保留原始格式
+
+輸出格式（JSON 陣列，直接輸出不要加說明文字）：
+[
+  {
+    "question_number": 1,
+    "question": "題目內容（完整）",
+    "options": {"A": "選項一", "B": "選項二", "C": "選項三", "D": "選項四"},
+    "answer": "A",
+    "explanation": "解析內容（若無則填空字串）",
+    "source_page": 頁碼數字
+  }
+]`}</pre>
+              <Button
+                size="sm"
+                variant="outline"
+                className="absolute top-2 right-2 h-7 text-xs bg-white border-blue-300 text-blue-700 hover:bg-blue-50"
+                onClick={() => {
+                  const prompt = `你是一位專業的考試題目辨識系統。請仔細閱讀這份 PDF 中的所有選擇題，將每一道題目完整提取出來，輸出為 JSON 陣列格式。\n\n規則：\n1. 只提取選擇題（有 A B C D 選項的題目），不要提取申論題或其他題型\n2. 每道題目必須包含：題號、題目內容、四個選項（A/B/C/D）、正確答案、解析（若有）\n3. 題目內容和選項請完整保留原文，不要省略或修改\n4. 若某頁有多道題目，全部提取；若題目跨頁，請合併為完整題目\n5. 若題目包含表格或特殊符號，請盡量保留原始格式\n\n輸出格式（JSON 陣列，直接輸出不要加說明文字）：\n[\n  {\n    "question_number": 1,\n    "question": "題目內容（完整）",\n    "options": {"A": "選項一", "B": "選項二", "C": "選項三", "D": "選項四"},\n    "answer": "A",\n    "explanation": "解析內容（若無則填空字串）",\n    "source_page": 頁碼數字\n  }\n]`;
+                  navigator.clipboard.writeText(prompt).then(() => toast.success('✅ Prompt 已複製到剪貼簿！'));
+                }}
+              >
+                <Copy className="w-3 h-3 mr-1" /> 複製 Prompt
+              </Button>
+            </div>
+            <div className="mt-3 flex items-center gap-2 text-xs text-blue-600">
+              <span className="font-medium">步驟：</span>
+              <span>① 開啟 AI Studio</span>
+              <span>→</span>
+              <span>② 上傳 PDF</span>
+              <span>→</span>
+              <span>③ 貼上 Prompt 送出</span>
+              <span>→</span>
+              <span>④ 複製 JSON 回來用「匯入 JSON」存入題庫</span>
+            </div>
+          </div>
+
           {/* PDF 上傳 */}
           <div className="border rounded-lg p-4">
             <h3 className="font-medium mb-3">📄 PDF 來源</h3>

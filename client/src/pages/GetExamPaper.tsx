@@ -1419,10 +1419,15 @@ export default function GetExamPaper() {
                   try {
                     const parsed = JSON.parse(pasteJsonText.trim());
                     if (!Array.isArray(parsed)) return <p className="text-[10px] text-red-500 mt-1">✖ JSON 必須是陣列格式</p>;
+                    const normalizeOptsPreview = (opts: any): string[] => {
+                      if (Array.isArray(opts)) return opts;
+                      if (opts && typeof opts === 'object') return ['A','B','C','D'].map(k => opts[k] || opts[k.toLowerCase()] || '').filter(Boolean);
+                      return [];
+                    };
                     const valid = parsed.filter((q: any) => {
-                      const opts = q.opts || q.optionsJson || [];
+                      const opts = normalizeOptsPreview(q.opts || q.options || q.optionsJson);
                       const ans = q.ans || q.answer || '';
-                      return Array.isArray(opts) && opts.length >= 4 && ans.trim();
+                      return opts.length >= 4 && ans.trim();
                     });
                     const invalid = parsed.length - valid.length;
                     return (
@@ -1444,11 +1449,17 @@ export default function GetExamPaper() {
                   let allQuestions: any[] = [];
                   try { allQuestions = JSON.parse(pasteJsonText.trim()); } catch { toast.error('JSON 格式錯誤，請確認 AI 回傳的是正確 JSON'); return; }
                   if (!Array.isArray(allQuestions) || allQuestions.length === 0) { toast.error('沒有有效的題目資料'); return; }
+                  // 支援 options 物件格式 {"A":"...","B":"..."} 或陣列格式
+                  const normalizeOpts = (opts: any): string[] => {
+                    if (Array.isArray(opts)) return opts;
+                    if (opts && typeof opts === 'object') return ['A','B','C','D'].map(k => opts[k] || opts[k.toLowerCase()] || '').filter(Boolean);
+                    return [];
+                  };
                   // 過濾非標準選擇題（選項不足4個、缺少答案）
                   const validQuestions = allQuestions.filter((q: any) => {
-                    const opts = q.opts || q.optionsJson || [];
+                    const opts = normalizeOpts(q.opts || q.options || q.optionsJson);
                     const ans = q.ans || q.answer || '';
-                    return Array.isArray(opts) && opts.length >= 4 && ans.trim();
+                    return opts.length >= 4 && ans.trim();
                   });
                   const skipped = allQuestions.length - validQuestions.length;
                   if (validQuestions.length === 0) { toast.error(`所有 ${allQuestions.length} 題均為非標準選擇題（選項不足4個或缺少答案），無法創建`); return; }
@@ -1457,8 +1468,8 @@ export default function GetExamPaper() {
                     ...(pasteMode === 'new' ? { newBankTitle: pasteNewBankTitle || '考古題 AI 選擇題' } : { bankId: pasteToBankId! }),
                     source: 'exam',
                     questions: validQuestions.map((q: any) => ({
-                      questionText: q.q || q.questionText || '',
-                      optionsJson: q.opts || q.optionsJson,
+                      questionText: q.q || q.question || q.questionText || '',
+                      optionsJson: normalizeOpts(q.opts || q.options || q.optionsJson),
                       answer: q.ans || q.answer,
                       explanation: q.explain || q.explanation,
                       importToken: q._token || importToken || undefined,
