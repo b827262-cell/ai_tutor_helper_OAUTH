@@ -2721,7 +2721,7 @@ function BookQuestionBankFullscreen({
               <button className="text-xs text-gray-500 hover:text-gray-700 px-2 py-0.5 rounded hover:bg-gray-100" onClick={() => jumpToPdfPage(pdfPage + 1)}>下頁 →</button>
             </div>
           </div>
-          <div style={{ flex: 1, overflow: 'hidden' }}>
+          <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
             {pdfUrl ? (
               <Suspense fallback={<div className="flex items-center justify-center h-full"><Loader2 className="w-8 h-8 animate-spin text-gray-400" /></div>}>
                 <PdfViewer url={pdfUrl} externalPage={pdfPage} externalPageTs={pdfPageTs} onPageChange={setPdfPage} splitPageMode={splitPageMode} bookId={bookId} />
@@ -2733,7 +2733,7 @@ function BookQuestionBankFullscreen({
         </div>
         {/* 右側題庫管理 */}
         <div className="flex flex-col" style={{ width: '42%', overflow: 'hidden' }}>
-          <BookQuestionBankPanel bookId={bookId} bookTitle={bookTitle} onJumpPage={jumpToPdfPage} />
+          <BookQuestionBankPanel bookId={bookId} bookTitle={bookTitle} pdfUrl={pdfUrl} onJumpPage={jumpToPdfPage} />
         </div>
       </div>
     </div>
@@ -2993,7 +2993,7 @@ function PromptSection({ pageFrom, setPageFrom, pageTo, setPageTo }: {
   );
 }
 
-function BookQuestionBankPanel({ bookId, onJumpPage }: { bookId: number; bookTitle: string; onJumpPage?: (page: number) => void }) {
+function BookQuestionBankPanel({ bookId, pdfUrl, onJumpPage }: { bookId: number; bookTitle: string; pdfUrl?: string; onJumpPage?: (page: number) => void }) {
   const [selectedSetId, setSelectedSetId] = useState<number | null>(null);
   const [showCreateSet, setShowCreateSet] = useState(false);
   const [newSetTitle, setNewSetTitle] = useState('');
@@ -3008,6 +3008,10 @@ function BookQuestionBankPanel({ bookId, onJumpPage }: { bookId: number; bookTit
   const [pageTo, setPageTo] = useState('');
   const [batchLog, setBatchLog] = useState<{ pages: string; count: number; time: string }[]>([]);
   const [editingQuestion, setEditingQuestion] = useState<any | null>(null);
+  const [showAiScanDialog, setShowAiScanDialog] = useState(false);
+  const [aiScanFrom, setAiScanFrom] = useState('');
+  const [aiScanTo, setAiScanTo] = useState('');
+  const [aiScanProgress, setAiScanProgress] = useState<{ current: number; total: number; results: Array<{ page: number; saved: number; error?: string }> } | null>(null);
   const [editQuestion, setEditQuestion] = useState('');
   const [editOptions, setEditOptions] = useState<string[]>(['', '', '', '']);
   const [editAnswer, setEditAnswer] = useState('A');
@@ -3051,6 +3055,18 @@ function BookQuestionBankPanel({ bookId, onJumpPage }: { bookId: number; bookTit
     onSuccess: () => { toast.success('題目已刪除'); refetchQuestions(); },
     onError: (err) => toast.error('刪除失敗：' + err.message),
   });
+  const batchRecognize = trpc.questionBankAdmin.batchRecognizeAndSaveByImages.useMutation({
+    onSuccess: (data) => {
+      const pagesLabel = `P${aiScanFrom}-${aiScanTo}`;
+      setBatchLog(prev => [{ pages: pagesLabel, count: data.totalSaved, time: new Date().toLocaleTimeString() }, ...prev]);
+      toast.success(`AI 截圖辨識完成！共辨識 ${data.totalSaved} 題`);
+      refetchQuestions();
+      setAiScanProgress(null);
+      setShowAiScanDialog(false);
+    },
+    onError: (err) => { toast.error('AI 辨識失敗：' + err.message); setAiScanProgress(null); },
+  });
+
   const updateQuestion = trpc.questionBankAdmin.updateQuestion.useMutation({
     onSuccess: () => { toast.success('題目已更新'); refetchQuestions(); setEditingQuestion(null); },
     onError: (err) => toast.error('更新失敗：' + err.message),
@@ -3127,7 +3143,7 @@ function BookQuestionBankPanel({ bookId, onJumpPage }: { bookId: number; bookTit
 
   const filteredQuestions = (questions || []).filter(q =>
     !questionFilter || q.question.includes(questionFilter)
-  );
+  ).sort((a, b) => (a.sortOrder ?? a.questionNo ?? 0) - (b.sortOrder ?? b.questionNo ?? 0));
 
   return (
     <div className="flex flex-col h-full overflow-y-auto p-4 space-y-4">
@@ -3204,8 +3220,12 @@ function BookQuestionBankPanel({ bookId, onJumpPage }: { bookId: number; bookTit
           <div className="border-t pt-4">
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-semibold text-gray-800">📝 題目列表</h3>
-              <div className="flex gap-2">
-                <Input placeholder="搜尋題目..." value={questionFilter} onChange={e => setQuestionFilter(e.target.value)} className="h-8 text-sm w-40" />
+              <div className="flex gap-2 flex-wrap">
+                <Input placeholder="搜尋題目..." value={questionFilter} onChange={e => setQuestionFilter(e.target.value)} className="h-8 text-sm w-36" />
+                <Button size="sm" variant="outline" className="text-purple-700 border-purple-300 hover:bg-purple-50"
+                  onClick={() => setShowAiScanDialog(true)} disabled={!selectedSetId}>
+                  <Sparkles className="w-4 h-4 mr-1" />AI 截圖辨識
+                </Button>
                 <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white"
                   onClick={() => setShowImportDialog(true)}>
                   <Upload className="w-4 h-4 mr-1" />上傳 JSON
@@ -3351,6 +3371,65 @@ function BookQuestionBankPanel({ bookId, onJumpPage }: { bookId: number; bookTit
                   updateQuestion.mutate({ id: editingQuestion.id, question: editQuestion, options: Object.values(opts), correctIndex: correctIndex >= 0 ? correctIndex : 0, explanation: editExplanation || null });
                 }}>
                 {updateQuestion.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />儲存中...</> : '✓ 儲存變更'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* AI 截圖辨識 Dialog */}
+      {showAiScanDialog && (
+        <Dialog open onOpenChange={(open) => { if (!open) setShowAiScanDialog(false); }}>
+          <DialogContent className="!max-w-none w-[min(600px,96vw)]">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-purple-700">
+                <Sparkles className="w-5 h-5" />AI 截圖辨識
+              </DialogTitle>
+              <DialogDescription>系統自動將 PDF 頁面轉成截圖，送 AI 辨識選擇題，直接存入題庫。不需手動複製 Prompt！</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-2">
+              <div className="bg-purple-50 border border-purple-200 rounded-lg p-4 space-y-3">
+                <div className="text-sm font-medium text-purple-800">📄 指定辨識頁碼範圍</div>
+                <div className="grid grid-cols-3 gap-3 items-center">
+                  <div>
+                    <Label className="text-xs text-gray-600 mb-1 block">起始頁</Label>
+                    <Input type="number" min={1} placeholder="如：1" value={aiScanFrom} onChange={e => setAiScanFrom(e.target.value)} className="h-9" />
+                  </div>
+                  <div className="text-center text-gray-400 mt-4">～</div>
+                  <div>
+                    <Label className="text-xs text-gray-600 mb-1 block">結束頁</Label>
+                    <Input type="number" min={1} placeholder="如：30" value={aiScanTo} onChange={e => setAiScanTo(e.target.value)} className="h-9" />
+                  </div>
+                </div>
+                <div className="text-xs text-purple-600">💡 建議每次 10~20 頁，系統逐頁截圖辨識，速度約每頁 5~10 秒</div>
+              </div>
+
+              {/* 進度顯示 */}
+              {batchRecognize.isPending && (
+                <div className="bg-gray-50 border rounded-lg p-4 space-y-2">
+                  <div className="flex items-center gap-2 text-sm text-gray-600">
+                    <Loader2 className="w-4 h-4 animate-spin text-purple-600" />
+                    AI 辨識中，請稍候...
+                  </div>
+                  <div className="text-xs text-gray-400">每頁約需 5~10 秒，請勿關閉此視窗</div>
+                </div>
+              )}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowAiScanDialog(false)} disabled={batchRecognize.isPending}>取消</Button>
+              <Button
+                className="bg-purple-600 hover:bg-purple-700 text-white"
+                disabled={!aiScanFrom || !aiScanTo || !selectedSetId || !pdfUrl || batchRecognize.isPending}
+                onClick={() => {
+                  if (!selectedSetId || !pdfUrl) return;
+                  const from = parseInt(aiScanFrom);
+                  const to = parseInt(aiScanTo);
+                  if (isNaN(from) || isNaN(to) || from > to) return toast.error('頁碼範圍有誤');
+                  if (to - from > 30) return toast.error('一次最多辨識 30 頁，請縮小範圍');
+                  batchRecognize.mutate({ bankSetId: selectedSetId, bookId, pdfUrl, startPage: from, endPage: to, examName: '', autoApprove: true });
+                }}
+              >
+                {batchRecognize.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />辨識中...</> : <><Sparkles className="w-4 h-4 mr-1" />開始 AI 辨識</>}
               </Button>
             </DialogFooter>
           </DialogContent>

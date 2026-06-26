@@ -9,6 +9,7 @@ import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
 import { invokeLLM } from "../_core/llm";
 import { storagePut } from "../storage";
+import { renderPdfPageRange } from "../pdfToImage";
 import {
   questionBankSets,
   questionBankQuestions,
@@ -1238,6 +1239,150 @@ export const questionBankStudentRouter = {
         answeredAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
       });
       return { isCorrect: isCorrect === 1 };
+    }),
+
+  // 批次截圖辨識並直接存入題庫（不需手動上傳 PDF 給 AI）
+  batchRecognizeAndSaveByImages: adminProcedure
+    .input(z.object({
+      bankSetId: z.number(),
+      bookId: z.number(),
+      pdfUrl: z.string(),
+      startPage: z.number().min(1),
+      endPage: z.number().min(1),
+      examName: z.string().default(''),
+      autoApprove: z.boolean().optional().default(false),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+      const results: Array<{ page: number; saved: number; skipped: number; error?: string }> = [];
+      let totalSaved = 0;
+      let currentExamName = input.examName;
+
+      for (let page = input.startPage; page <= input.endPage; page++) {
+        try {
+          // 1. 把 PDF 該頁轉成截圖（使用 pdftoppm + S3 快取）
+          const imageUrls = await renderPdfPageRange(input.pdfUrl, input.bookId, page, page);
+          if (!imageUrls || imageUrls.length === 0) {
+            results.push({ page, saved: 0, skipped: 0, error: '截圖失敗' });
+            continue;
+          }
+          const imageUrl = imageUrls[0];
+
+          // 2. 用截圖辨識題目（image/png 模式，不受 PDF 大小限制）
+          const inheritedExam = currentExamName || input.examName;
+          const prompt = `你是一位考古題辨識助手。我會傳給你一張 PDF 頁面截圖，請辨識第 ${page} 頁的所有選擇題，以 JSON 格式輸出。
+
+【步驟一：偵測章節大標題】
+- 仔細檢查頁首、頁尾、或題目上方是否有章節標題文字
+- 如果有章節標題，填入 detectedChapterTitle（例如「第十四章 所得稅」）
+- 如果沒有章節標題，detectedChapterTitle 填 null
+
+【步驟二：辨識所有選擇題】
+1. 只辨識有 (A)(B)(C)(D) 選項的選擇題
+2. 題幹和選項文字必須完整照抄
+3. 選項文字去掉 (A)(B)(C)(D) 前綴，只保留內容
+4. 正確答案從題目旁邊的標記中提取，轉換為 0-based 索引（A=0, B=1, C=2, D=3）
+5. 如果沒有答案標示，correctIndex 填 0
+6. 解析從「解析：...」、「解：...」中提取，沒有則填 null
+7. sourceLabel = 章節標題（或繼承的考試名稱）+ " 第[題號]題"
+8. 如果本頁沒有任何選擇題，questions 回傳空陣列 []
+
+目前繼承的考試名稱：${inheritedExam}
+請辨識本頁截圖中的所有選擇題。`;
+
+          const llmResult = await invokeLLM({
+            messages: [{
+              role: 'user',
+              content: [
+                { type: 'image_url', image_url: { url: imageUrl, detail: 'high' } },
+                { type: 'text', text: prompt },
+              ],
+            }],
+            response_format: {
+              type: 'json_schema',
+              json_schema: {
+                name: 'page_questions',
+                strict: true,
+                schema: {
+                  type: 'object',
+                  properties: {
+                    detectedChapterTitle: { type: ['string', 'null'] },
+                    questions: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          questionNo: { type: 'integer' },
+                          question: { type: 'string' },
+                          options: { type: 'array', items: { type: 'string' } },
+                          correctIndex: { type: 'integer' },
+                          explanation: { type: ['string', 'null'] },
+                          sourceLabel: { type: 'string' },
+                          hasTable: { type: 'boolean' },
+                        },
+                        required: ['questionNo', 'question', 'options', 'correctIndex', 'explanation', 'sourceLabel', 'hasTable'],
+                        additionalProperties: false,
+                      },
+                    },
+                  },
+                  required: ['detectedChapterTitle', 'questions'],
+                  additionalProperties: false,
+                },
+              },
+            },
+          });
+
+          const content = llmResult.choices[0]?.message?.content;
+          if (!content) { results.push({ page, saved: 0, skipped: 0, error: 'AI 無回應' }); continue; }
+          const parsed = JSON.parse(content);
+          if (parsed.detectedChapterTitle) currentExamName = parsed.detectedChapterTitle;
+
+          const pageQuestions: any[] = parsed.questions || [];
+          if (pageQuestions.length === 0) { results.push({ page, saved: 0, skipped: 0 }); continue; }
+
+          // 3. 防重複：刪除同一題庫集同一頁的舊題目
+          await db.delete(questionBankQuestions).where(
+            and(eq(questionBankQuestions.bankSetId, input.bankSetId), eq(questionBankQuestions.sourcePage, page))
+          );
+
+          // 4. 存入資料庫
+          let saved = 0;
+          let skipped = 0;
+          for (const q of pageQuestions) {
+            if (!q.question || q.options.length < 2) { skipped++; continue; }
+            await db.insert(questionBankQuestions).values({
+              bankSetId: input.bankSetId,
+              questionNo: q.questionNo,
+              sourcePage: page,
+              pageImageUrl: imageUrl,
+              question: q.question,
+              options: q.options,
+              correctIndex: q.correctIndex ?? 0,
+              explanation: q.explanation || null,
+              sourceLabel: q.sourceLabel || currentExamName || '',
+              questionType: 'choice',
+              hasTable: q.hasTable ? 1 : 0,
+              sortOrder: q.questionNo,
+              status: input.autoApprove ? 'approved' : 'pending',
+            });
+            saved++;
+          }
+          totalSaved += saved;
+          results.push({ page, saved, skipped });
+        } catch (err: any) {
+          results.push({ page, saved: 0, skipped: 0, error: err?.message || '未知錯誤' });
+        }
+      }
+
+      // 更新題庫集的題目數量
+      const countRows = await db.select({ count: sql`COUNT(*)` }).from(questionBankQuestions)
+        .where(eq(questionBankQuestions.bankSetId, input.bankSetId));
+      const totalCount = Number((countRows[0] as any)?.count ?? 0);
+      await db.update(questionBankSets).set({ totalPages: input.endPage }).where(eq(questionBankSets.id, input.bankSetId));
+
+      return { totalSaved, totalCount, results };
     }),
 
   // AI 出變化題（基於完整原題）
