@@ -4495,8 +4495,14 @@ ${base}`;
                           const proxyPdfUrl = pdfUrl.startsWith('/') || pdfUrl.includes('/api/pdf-proxy') ? pdfUrl : `/api/pdf-proxy?url=${encodeURIComponent(pdfUrl)}`;
                           const loadingTask = pdfjs.getDocument({ url: proxyPdfUrl });
                           const doc = await loadingTask.promise;
+                          // 先載入原始截圖取得寬度，以此計算後面頁面的 scale（確保解析度一致）
+                          const baseImg = new Image(); baseImg.src = baseOcrScreenshotDataUrl;
+                          await new Promise(r => { baseImg.onload = r; });
+                          const targetWidth = baseImg.width;
                           const page = await doc.getPage(targetPage);
-                          const viewport = page.getViewport({ scale: 2.0 });
+                          const viewport1x = page.getViewport({ scale: 1.0 });
+                          const sc = targetWidth / viewport1x.width;
+                          const viewport = page.getViewport({ scale: sc });
                           const offCanvas = document.createElement('canvas');
                           offCanvas.width = viewport.width;
                           offCanvas.height = viewport.height;
@@ -4506,10 +4512,9 @@ ${base}`;
                           await page.render({ canvasContext: offCtx, viewport }).promise;
                           const nextPageDataUrl = offCanvas.toDataURL('image/png');
                           // 合併原始截圖 + 下一頁
-                          const baseImg = new Image(); baseImg.src = baseOcrScreenshotDataUrl;
                           const nextImg = new Image(); nextImg.src = nextPageDataUrl;
-                          await Promise.all([new Promise(r => { baseImg.onload = r; }), new Promise(r => { nextImg.onload = r; })]);
-                          const mergeW = Math.max(baseImg.width, nextImg.width);
+                          await new Promise(r => { nextImg.onload = r; });
+                          const mergeW = targetWidth;
                           const mergeH = baseImg.height + nextImg.height;
                           const mergeCanvas = document.createElement('canvas');
                           mergeCanvas.width = mergeW; mergeCanvas.height = mergeH;
@@ -4562,13 +4567,19 @@ ${base}`;
                           const proxyPdfUrl2 = pdfUrl.startsWith('/') || pdfUrl.includes('/api/pdf-proxy') ? pdfUrl : `/api/pdf-proxy?url=${encodeURIComponent(pdfUrl)}`;
                           const loadingTask = pdfjs.getDocument({ url: proxyPdfUrl2 });
                           const doc = await loadingTask.promise;
+                          // 先載入原始截圖取得寬度，以此計算後面頁面的 scale（確保解析度一致）
+                          const baseImg2 = new Image(); baseImg2.src = baseOcrScreenshotDataUrl;
+                          await new Promise(r => { baseImg2.onload = r; });
+                          const targetWidth2 = baseImg2.width;
                           const extraDataUrls: string[] = [];
                           for (let i = 1; i <= totalExtra; i++) {
                             const tp = currentPage + i;
                             if (tp > maxPage) break;
                             try {
                               const page = await doc.getPage(tp);
-                              const viewport = page.getViewport({ scale: 2.0 });
+                              const vp1x = page.getViewport({ scale: 1.0 });
+                              const sc2 = targetWidth2 / vp1x.width;
+                              const viewport = page.getViewport({ scale: sc2 });
                               const oc = document.createElement('canvas');
                               oc.width = viewport.width; oc.height = viewport.height;
                               const octx = oc.getContext('2d')!;
@@ -4579,8 +4590,9 @@ ${base}`;
                               console.error(`第 ${tp} 頁載入失敗:`, pageErr);
                             }
                           }
-                          const allImgs = await Promise.all([baseOcrScreenshotDataUrl, ...extraDataUrls].map(url => new Promise<HTMLImageElement>(r => { const img = new Image(); img.onload = () => r(img); img.src = url; })));
-                          const mergeW = Math.max(...allImgs.map(i => i.width));
+                          const extraImgs2 = await Promise.all(extraDataUrls.map(url => new Promise<HTMLImageElement>(r => { const img = new Image(); img.onload = () => r(img); img.src = url; })));
+                          const allImgs = [baseImg2, ...extraImgs2];
+                          const mergeW = targetWidth2;
                           const mergeH = allImgs.reduce((s, i) => s + i.height, 0);
                           const mc = document.createElement('canvas');
                           mc.width = mergeW; mc.height = mergeH;

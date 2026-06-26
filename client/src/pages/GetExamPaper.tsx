@@ -952,16 +952,21 @@ export default function GetExamPaper() {
                         const doc = await loadingTask.promise;
                         const targetPage = currentPage + 1;
                         if (targetPage > doc.numPages) { toast.error('已是最後一頁'); setIsMergingNextPage(false); return; }
+                        // 先載入原始截圖取得寬度，以此計算後面頁面的 scale（確保解析度一致）
+                        const baseImg = new Image(); baseImg.src = baseScreenshotDataUrl;
+                        await new Promise(r => { baseImg.onload = r; });
+                        const targetWidth = baseImg.width;
                         const page = await doc.getPage(targetPage);
-                        const viewport = page.getViewport({ scale: 2.0 });
+                        const viewport1x = page.getViewport({ scale: 1.0 });
+                        const scale = targetWidth / viewport1x.width;
+                        const viewport = page.getViewport({ scale });
                         const oc = document.createElement('canvas'); oc.width = viewport.width; oc.height = viewport.height;
                         const octx = oc.getContext('2d')!; octx.fillStyle = '#ffffff'; octx.fillRect(0, 0, oc.width, oc.height);
                         await page.render({ canvasContext: octx, viewport }).promise;
                         const nextUrl = oc.toDataURL('image/png');
-                        const baseImg = new Image(); baseImg.src = baseScreenshotDataUrl;
                         const nextImg = new Image(); nextImg.src = nextUrl;
-                        await Promise.all([new Promise(r => { baseImg.onload = r; }), new Promise(r => { nextImg.onload = r; })]);
-                        const mw = Math.max(baseImg.width, nextImg.width);
+                        await new Promise(r => { nextImg.onload = r; });
+                        const mw = targetWidth;
                         const mc = document.createElement('canvas'); mc.width = mw; mc.height = baseImg.height + nextImg.height;
                         const mctx = mc.getContext('2d')!; mctx.fillStyle = '#ffffff'; mctx.fillRect(0, 0, mc.width, mc.height);
                         mctx.drawImage(baseImg, 0, 0); mctx.drawImage(nextImg, 0, baseImg.height);
@@ -991,18 +996,27 @@ export default function GetExamPaper() {
                         const effectiveUrl2 = (readerUrl.startsWith('blob:') || readerUrl.startsWith('data:') || readerUrl.startsWith('/')) ? readerUrl : `/api/pdf-proxy?url=${encodeURIComponent(readerUrl)}`;
                         const loadingTask = pdfjs.getDocument({ url: effectiveUrl2 });
                         const doc = await loadingTask.promise;
+                        // 先載入原始截圖取得寬度，以此計算後面頁面的 scale（確保解析度一致）
+                        const baseImg2 = new Image(); baseImg2.src = baseScreenshotDataUrl;
+                        await new Promise(r => { baseImg2.onload = r; });
+                        const targetWidth2 = baseImg2.width;
                         const extraUrls: string[] = [];
                         for (let i = 1; i <= 2; i++) {
                           const tp = currentPage + i; if (tp > doc.numPages) break;
-                          const pg = await doc.getPage(tp);
-                          const vp = pg.getViewport({ scale: 2.0 });
-                          const oc2 = document.createElement('canvas'); oc2.width = vp.width; oc2.height = vp.height;
-                          const oc2ctx = oc2.getContext('2d')!; oc2ctx.fillStyle = '#ffffff'; oc2ctx.fillRect(0, 0, oc2.width, oc2.height);
-                          await pg.render({ canvasContext: oc2ctx, viewport: vp }).promise;
-                          extraUrls.push(oc2.toDataURL('image/png'));
+                          try {
+                            const pg = await doc.getPage(tp);
+                            const vp1x = pg.getViewport({ scale: 1.0 });
+                            const sc = targetWidth2 / vp1x.width;
+                            const vp = pg.getViewport({ scale: sc });
+                            const oc2 = document.createElement('canvas'); oc2.width = vp.width; oc2.height = vp.height;
+                            const oc2ctx = oc2.getContext('2d')!; oc2ctx.fillStyle = '#ffffff'; oc2ctx.fillRect(0, 0, oc2.width, oc2.height);
+                            await pg.render({ canvasContext: oc2ctx, viewport: vp }).promise;
+                            extraUrls.push(oc2.toDataURL('image/png'));
+                          } catch { /* 單頁失敗跳過 */ }
                         }
-                        const allImgs = await Promise.all([baseScreenshotDataUrl, ...extraUrls].map(url => new Promise<HTMLImageElement>(r => { const img = new Image(); img.onload = () => r(img); img.src = url; })));
-                        const mw2 = Math.max(...allImgs.map(i => i.width));
+                        const extraImgs = await Promise.all(extraUrls.map(url => new Promise<HTMLImageElement>(r => { const img = new Image(); img.onload = () => r(img); img.src = url; })));
+                        const allImgs = [baseImg2, ...extraImgs];
+                        const mw2 = targetWidth2;
                         const mc2 = document.createElement('canvas'); mc2.width = mw2; mc2.height = allImgs.reduce((s, i) => s + i.height, 0);
                         const mc2ctx = mc2.getContext('2d')!; mc2ctx.fillStyle = '#ffffff'; mc2ctx.fillRect(0, 0, mc2.width, mc2.height);
                         let y2 = 0; for (const img of allImgs) { mc2ctx.drawImage(img, 0, y2); y2 += img.height; }
