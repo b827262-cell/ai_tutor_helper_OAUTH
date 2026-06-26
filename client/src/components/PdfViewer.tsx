@@ -300,6 +300,9 @@ export default function PdfViewer({
   useEffect(() => { highlightsRef.current = highlights; }, [highlights]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  // 本機檔案覆寫：當遠端 PDF 載入失敗時，用戶可選擇本機檔案來載入
+  const [localBlobUrl, setLocalBlobUrl] = useState<string | null>(null);
+  const localFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // 容器寬度自適應
   const containerRef = useRef<HTMLDivElement>(null);
@@ -696,6 +699,8 @@ export default function PdfViewer({
 
   // 使用代理 API 來載入 PDF，繞過 CORS 限制
   const proxyUrl = useMemo(() => {
+    // 本機檔案覆寫：當用戶選擇本機檔案後，優先使用 blob URL
+    if (localBlobUrl) return localBlobUrl;
     if (!url) return null;
     // blob: / data: URL（本機檔案）直接使用，不走 proxy
     if (url.startsWith("blob:") || url.startsWith("data:")) {
@@ -705,7 +710,7 @@ export default function PdfViewer({
       return url;
     }
     return `/api/pdf-proxy?url=${encodeURIComponent(url)}`;
-  }, [url]);
+  }, [url, localBlobUrl]);
 
   // 單頁模式：載入當前頁的單頁 PDF URL
   // 單頁 URL 狀態
@@ -1764,19 +1769,42 @@ export default function PdfViewer({
             <AlertCircle className="w-12 h-12 mb-2 text-destructive" />
             <p className="mb-2 font-medium">{error}</p>
             <p className="text-xs text-muted-foreground mb-4">
-              此 PDF 來源伺服器限制了雲端代理存取（IP 封鎖），請直接在瀏覽器開啟原始連結。
+              此 PDF 來源伺服器限制了雲端代理存取（IP 封鎖），請先在瀏覽器開啟原始連結下載，再點「開啟本機 PDF」載入。
             </p>
-            {url && !url.startsWith('blob:') && !url.startsWith('data:') && !url.startsWith('/') && (
-              <a
-                href={url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors"
+            <div className="flex flex-col sm:flex-row gap-3 justify-center">
+              {url && !url.startsWith('blob:') && !url.startsWith('data:') && !url.startsWith('/') && (
+                <a
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                  在新分頁開啟 PDF
+                </a>
+              )}
+              <button
+                onClick={() => localFileInputRef.current?.click()}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-green-600 text-white text-sm font-medium hover:bg-green-700 transition-colors"
               >
-                <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-                在新分頁開啟 PDF
-              </a>
-            )}
+                <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                開啟本機 PDF
+              </button>
+            </div>
+            <input
+              ref={localFileInputRef}
+              type="file"
+              accept=".pdf,application/pdf"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const blobUrl = URL.createObjectURL(file);
+                setLocalBlobUrl(blobUrl);
+                setError(null);
+                setLoading(true);
+              }}
+            />
           </div>
         )}
 
