@@ -663,18 +663,34 @@ export default function StudyHelp() {
   };
 
   // ── 貼上截圖 ──
-  const handlePasteScreenshot = async () => {
-    try {
-      const items = await navigator.clipboard.read();
-      const imageItem = items.find(item =>
-        item.types.includes('image/png') || item.types.includes('image/jpeg')
-      );
+  // 使用隱藏 contenteditable + paste 事件，不需要 clipboard.read() 權限
+  const handlePasteScreenshot = () => {
+    // 建立一個隱藏的 contenteditable div
+    const pasteTarget = document.createElement('div');
+    pasteTarget.contentEditable = 'true';
+    pasteTarget.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;width:1px;height:1px;overflow:hidden;';
+    document.body.appendChild(pasteTarget);
+
+    const onPaste = async (e: ClipboardEvent) => {
+      e.preventDefault();
+      document.body.removeChild(pasteTarget);
+      document.removeEventListener('paste', onPaste, true);
+
+      const items = e.clipboardData?.items;
+      if (!items) {
+        toast.info('剪貼簿沒有圖片，請先截圖（Win+Shift+S）再點此按鈕', { duration: 4000 });
+        return;
+      }
+      const imageItem = Array.from(items).find(item => item.type.startsWith('image/'));
       if (!imageItem) {
         toast.info('剪貼簿沒有圖片，請先截圖（Win+Shift+S）再點此按鈕', { duration: 4000 });
         return;
       }
-      const mimeType = imageItem.types.find(t => t.startsWith('image/')) || 'image/png';
-      const blob = await imageItem.getType(mimeType);
+      const blob = imageItem.getAsFile();
+      if (!blob) {
+        toast.error('無法讀取剪貼簿圖片');
+        return;
+      }
       try {
         await deductCreditsMutation.mutateAsync({
           amount: 1,
@@ -697,9 +713,21 @@ export default function StudyHelp() {
       setShowAiDialog(false);
       setScreenshotDataUrl(null);
       toast.success('截圖已貼上（扣 1 點）');
-    } catch {
-      toast.info('請先截圖（Win+Shift+S）再點此按鈕，或直接按 Ctrl+V', { duration: 4000 });
-    }
+    };
+
+    // 監聽 paste 事件（capture 階段，最先捕獲）
+    document.addEventListener('paste', onPaste, true);
+    // 讓元素獲得焦點，觸發系統剪貼簿讀取
+    pasteTarget.focus();
+    // 提示使用者按 Ctrl+V
+    toast.info('請按 Ctrl+V 貼上截圖', { duration: 3000 });
+    // 5 秒後自動清除，避免元素殘留
+    setTimeout(() => {
+      if (document.body.contains(pasteTarget)) {
+        document.body.removeChild(pasteTarget);
+        document.removeEventListener('paste', onPaste, true);
+      }
+    }, 5000);
   };
 
   // ── 本機 Word（mammoth.js） ──
