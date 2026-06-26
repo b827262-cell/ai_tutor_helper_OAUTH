@@ -3027,6 +3027,9 @@ function BookQuestionBankPanel({ bookId, pdfUrl, onJumpPage }: { bookId: number;
   // 關聯書本 Dialog
   const [linkDialogSetId, setLinkDialogSetId] = useState<number | null>(null);
   const [linkSelectedBookIds, setLinkSelectedBookIds] = useState<number[]>([]);
+  // 引入其他題庫集 Dialog
+  const [showImportSetDialog, setShowImportSetDialog] = useState(false);
+  const [importSetSearch, setImportSetSearch] = useState('');
   const [aiScanFrom, setAiScanFrom] = useState('');
   const [aiScanTo, setAiScanTo] = useState('');
   const [aiScanProgress, setAiScanProgress] = useState<{ current: number; total: number; results: Array<{ page: number; saved: number; error?: string }> } | null>(null);
@@ -3036,8 +3039,23 @@ function BookQuestionBankPanel({ bookId, pdfUrl, onJumpPage }: { bookId: number;
   const [editExplanation, setEditExplanation] = useState('');
 
   const { data: sets, refetch: refetchSets } = trpc.questionBankAdmin.listSets.useQuery({ bookId });
+  // 所有題庫集（供引入其他題庫集使用）
+  const { data: allSets = [] } = trpc.questionBankAdmin.listSets.useQuery({});
   // 所有書本列表（供關聯書本選擇器使用）
   const { data: allBooks = [] } = trpc.smartBookAdmin.list.useQuery();
+  // 引入其他題庫集到此書本
+  const importSetToBookMutation = trpc.questionBankAdmin.addBookLink.useMutation({
+    onSuccess: (data) => {
+      if ((data as any).alreadyExists) {
+        toast.info('此題庫集已關聯到此書本');
+      } else {
+        toast.success('✅ 題庫集已引入此書本');
+      }
+      refetchSets();
+      setShowImportSetDialog(false);
+    },
+    onError: (err) => toast.error('引入失敗：' + err.message),
+  });
   // 目前選中題庫集的已關聯書本
   const { data: currentBookLinks = [], refetch: refetchBookLinks } = trpc.questionBankAdmin.getBookLinks.useQuery(
     { bankSetId: linkDialogSetId! },
@@ -3199,10 +3217,16 @@ function BookQuestionBankPanel({ bookId, pdfUrl, onJumpPage }: { bookId: number;
       {/* 題庫集列表 */}
       <div className="flex items-center justify-between">
         <h3 className="font-semibold text-gray-800">📂 題庫集</h3>
-        <Button size="sm" variant="outline" className="text-emerald-700 border-emerald-300"
-          onClick={() => setShowCreateSet(true)}>
-          <Plus className="w-4 h-4 mr-1" />建立新題庫
-        </Button>
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" className="text-blue-600 border-blue-300 hover:bg-blue-50"
+            onClick={() => { setShowImportSetDialog(true); setImportSetSearch(''); }}>
+            <Link2 className="w-4 h-4 mr-1" />引入其他題庫
+          </Button>
+          <Button size="sm" variant="outline" className="text-emerald-700 border-emerald-300"
+            onClick={() => setShowCreateSet(true)}>
+            <Plus className="w-4 h-4 mr-1" />建立新題庫
+          </Button>
+        </div>
       </div>
 
       {/* 建立新題庫表單 */}
@@ -3515,6 +3539,79 @@ function BookQuestionBankPanel({ bookId, pdfUrl, onJumpPage }: { bookId: number;
               >
                 {batchRecognize.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />辨識中...</> : <><Sparkles className="w-4 h-4 mr-1" />開始 AI 辨識</>}
               </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* 引入其他題庫集 Dialog */}
+      {showImportSetDialog && (
+        <Dialog open onOpenChange={(open) => { if (!open) setShowImportSetDialog(false); }}>
+          <DialogContent className="max-w-xl">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-blue-700">
+                <Link2 className="w-5 h-5" />引入其他題庫集
+              </DialogTitle>
+              <DialogDescription>
+                將其他書本已建立的題庫集關聯到此書本，學生在「我的題庫」 tab 即可看到並練習。
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3 py-2">
+              <Input
+                placeholder="搜尋題庫集名稱..."
+                value={importSetSearch}
+                onChange={e => setImportSetSearch(e.target.value)}
+                className="h-9"
+              />
+              {/* 已關聯的題庫集 */}
+              {(sets || []).length > 0 && (
+                <div className="text-xs text-muted-foreground mb-1">已關聯的題庫集：{(sets || []).map((s: any) => s.title).join('、')}</div>
+              )}
+              {/* 可引入的題庫集列表 */}
+              <div className="max-h-80 overflow-y-auto space-y-2">
+                {(() => {
+                  const linkedIds = new Set((sets || []).map((s: any) => s.id));
+                  const available = (allSets as any[]).filter((s: any) =>
+                    !linkedIds.has(s.id) &&
+                    (!importSetSearch || s.title.toLowerCase().includes(importSetSearch.toLowerCase()) ||
+                      (s.subject || '').toLowerCase().includes(importSetSearch.toLowerCase()))
+                  );
+                  if (available.length === 0) return (
+                    <p className="text-sm text-muted-foreground text-center py-4">
+                      {importSetSearch ? '沒有符合搜尋的題庫集' : '沒有其他可引入的題庫集'}
+                    </p>
+                  );
+                  return available.map((s: any) => (
+                    <div key={s.id} className="flex items-center justify-between border rounded-lg px-3 py-2.5 hover:bg-muted/50">
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium text-gray-800 truncate">{s.title}</div>
+                        <div className="text-xs text-gray-500 mt-0.5">
+                          {s.subject && <span className="mr-2">{s.subject}</span>}
+                          {s.examYear && <span className="mr-2">{s.examYear}年</span>}
+                          <span className="text-emerald-600">{s.questionCount ?? 0} 題</span>
+                          <span className={`ml-2 px-1.5 py-0.5 rounded-full text-xs ${
+                            s.status === 'published' ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-500'
+                          }`}>{s.status === 'published' ? '已發布' : '草稿'}</span>
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        className="ml-3 bg-blue-600 hover:bg-blue-700 text-white shrink-0"
+                        disabled={importSetToBookMutation.isPending}
+                        onClick={() => {
+                          importSetToBookMutation.mutate({
+                            bankSetId: s.id,
+                            bookId: bookId,
+                          });
+                        }}
+                      >引入</Button>
+                    </div>
+                  ));
+                })()}
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowImportSetDialog(false)}>關閉</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

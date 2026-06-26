@@ -857,6 +857,25 @@ export const questionBankAdminRouter = {
       return { success: true };
     }),
 
+  // 新增單一書本關聯（不刪除現有關聯）
+  addBookLink: adminProcedure
+    .input(z.object({
+      bankSetId: z.number(),
+      bookId: z.number(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      // 檢查是否已存在
+      const existing = await db.select({ id: questionBankBookLinks.id })
+        .from(questionBankBookLinks)
+        .where(and(eq(questionBankBookLinks.bankSetId, input.bankSetId), eq(questionBankBookLinks.bookId, input.bookId)))
+        .limit(1);
+      if (existing.length > 0) return { success: true, alreadyExists: true };
+      await db.insert(questionBankBookLinks).values({ bankSetId: input.bankSetId, bookId: input.bookId });
+      return { success: true, alreadyExists: false };
+    }),
+
   // 取得題庫集的書本關聯
   getBookLinks: adminProcedure
     .input(z.object({ bankSetId: z.number() }))
