@@ -1030,6 +1030,136 @@ function CreateBankModal({
 }
 
 // ─── 主元件 ─────────────────────────────────────────────────────────────────
+// ─── 系統題庫練習介面（包裝 questionBankCenter 的題目） ─────────────────────────
+function SystemBankPracticeView({
+  bankSetId,
+  bankTitle,
+  onClose,
+}: {
+  bankSetId: number;
+  bankTitle: string;
+  onClose: () => void;
+}) {
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [showResult, setShowResult] = useState(false);
+  const [correctCount, setCorrectCount] = useState(0);
+  const [wrongIds, setWrongIds] = useState<number[]>([]);
+  const [finished, setFinished] = useState(false);
+  const submitMutation = trpc.questionBankCenter.submitAnswer.useMutation();
+
+  const { data: questions, isLoading } = trpc.questionBankCenter.getLinkedSets.useQuery(
+    { bankSetId, limit: 999 },
+    { staleTime: 60000 }
+  );
+  const qs = questions || [];
+  const q = qs[currentIndex];
+
+  const handleSelect = (idx: number) => {
+    if (selected !== null) return;
+    setSelected(idx);
+    setShowResult(true);
+    const isCorrect = idx === q.shuffledCorrectIndex;
+    if (isCorrect) setCorrectCount(c => c + 1);
+    else setWrongIds(w => [...w, q.id]);
+    submitMutation.mutate({
+      questionId: q.id,
+      shuffledOptions: q.shuffledOptions,
+      shuffledCorrectIndex: q.shuffledCorrectIndex,
+      userAnswer: idx,
+    });
+  };
+
+  const handleNext = () => {
+    if (currentIndex + 1 >= qs.length) {
+      setFinished(true);
+    } else {
+      setCurrentIndex(i => i + 1);
+      setSelected(null);
+      setShowResult(false);
+    }
+  };
+
+  if (isLoading) return (
+    <div className="flex items-center justify-center py-16 text-muted-foreground text-sm">載入題目中...</div>
+  );
+  if (qs.length === 0) return (
+    <div className="p-6 text-center">
+      <div className="text-4xl mb-3">📭</div>
+      <p className="text-muted-foreground text-sm">此題庫目前沒有可練習的選擇題</p>
+      <button onClick={onClose} className="mt-4 px-4 py-2 rounded-xl bg-muted text-sm">返回</button>
+    </div>
+  );
+
+  if (finished) return (
+    <div className="p-6 text-center max-w-md mx-auto">
+      <div className="text-5xl mb-4">🎉</div>
+      <h3 className="text-xl font-bold text-foreground mb-2">練習完成！</h3>
+      <p className="text-muted-foreground text-sm mb-6">
+        共 {qs.length} 題，答對 <span className="text-green-600 font-bold">{correctCount}</span> 題，
+        正確率 <span className="text-primary font-bold">{Math.round(correctCount / qs.length * 100)}%</span>
+      </p>
+      <div className="flex gap-3 justify-center">
+        <button onClick={() => { setCurrentIndex(0); setSelected(null); setShowResult(false); setCorrectCount(0); setWrongIds([]); setFinished(false); }}
+          className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-medium">再做一次</button>
+        <button onClick={onClose} className="px-4 py-2 rounded-xl bg-muted text-sm">返回列表</button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="p-4 max-w-3xl mx-auto">
+      {/* 標題列 */}
+      <div className="flex items-center gap-3 mb-4">
+        <button onClick={onClose} className="text-sm text-muted-foreground hover:text-foreground">← 返回</button>
+        <span className="text-sm font-medium text-foreground flex-1 truncate">{bankTitle}</span>
+        <span className="text-xs text-muted-foreground">{currentIndex + 1} / {qs.length}</span>
+      </div>
+      {/* 進度條 */}
+      <div className="w-full bg-muted rounded-full h-1.5 mb-5">
+        <div className="bg-primary h-1.5 rounded-full transition-all" style={{ width: `${(currentIndex / qs.length) * 100}%` }} />
+      </div>
+      {/* 題目 */}
+      <div className="bg-card border border-border rounded-xl p-5 mb-4">
+        <div className="text-xs text-muted-foreground mb-2">{q.sourceLabel || `第 ${q.questionNo} 題`}</div>
+        <p className="text-foreground text-sm leading-relaxed whitespace-pre-wrap">{q.question}</p>
+      </div>
+      {/* 選項 */}
+      <div className="space-y-2 mb-4">
+        {q.shuffledOptions.map((opt, i) => {
+          const isCorrect = i === q.shuffledCorrectIndex;
+          const isSelected = selected === i;
+          let cls = 'w-full text-left px-4 py-3 rounded-xl border text-sm transition-colors ';
+          if (!showResult) cls += 'border-border hover:bg-muted/50 text-foreground';
+          else if (isCorrect) cls += 'border-green-500 bg-green-50 dark:bg-green-950/30 text-green-700 dark:text-green-300 font-medium';
+          else if (isSelected) cls += 'border-red-400 bg-red-50 dark:bg-red-950/30 text-red-600 dark:text-red-400';
+          else cls += 'border-border text-muted-foreground';
+          return (
+            <button key={i} className={cls} onClick={() => handleSelect(i)}>
+              <span className="font-medium mr-2">{['A','B','C','D'][i]}.</span>{opt}
+            </button>
+          );
+        })}
+      </div>
+      {/* 解析 + 下一題 */}
+      {showResult && (
+        <div className="space-y-3">
+          {q.explanation && (
+            <div className="bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-xl p-4">
+              <p className="text-xs font-semibold text-blue-700 dark:text-blue-300 mb-1">💡 解析</p>
+              <p className="text-sm text-blue-800 dark:text-blue-200 whitespace-pre-wrap">{q.explanation}</p>
+            </div>
+          )}
+          <button onClick={handleNext}
+            className="w-full py-3 rounded-xl bg-primary text-primary-foreground text-sm font-medium">
+            {currentIndex + 1 >= qs.length ? '查看結果' : '下一題 →'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function MyQuestionBankTab({ bookId, source }: { bookId?: number; source?: string }) {
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.questionBanks.list.useQuery(
@@ -1046,6 +1176,12 @@ export function MyQuestionBankTab({ bookId, source }: { bookId?: number; source?
     },
     onError: (e) => toast.error(e.message),
   });
+
+  // 系統題庫（後台管理者發布的）
+  const systemBankInput = bookId ? { bookId } : undefined;
+  const { data: systemSetsData } = trpc.questionBankCenter.listPublishedSets.useQuery(systemBankInput);
+  const systemSets = systemSetsData || [];
+  const [playingSystemSet, setPlayingSystemSet] = useState<{ id: number; title: string } | null>(null);
 
   const [showCreate, setShowCreate] = useState(false);
   const [appendBank, setAppendBank] = useState<QuestionBank | null>(null);
@@ -1089,6 +1225,17 @@ export function MyQuestionBankTab({ bookId, source }: { bookId?: number; source?
             explanation: q.explanation ?? undefined,
           })),
         })}
+      />
+    );
+  }
+
+  // 系統題庫練習介面
+  if (playingSystemSet) {
+    return (
+      <SystemBankPracticeView
+        bankSetId={playingSystemSet.id}
+        bankTitle={playingSystemSet.title}
+        onClose={() => setPlayingSystemSet(null)}
       />
     );
   }
@@ -1144,6 +1291,48 @@ export function MyQuestionBankTab({ bookId, source }: { bookId?: number; source?
           </button>
         </div>
       </div>
+
+      {/* 系統題庫區塊（後台管理者發布） */}
+      {systemSets.length > 0 && (
+        <div className="mb-6">
+          <div className="flex items-center gap-2 mb-3">
+            <span className="text-base font-bold text-foreground">🏢 系統題庫</span>
+            <span className="text-xs bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 px-2 py-0.5 rounded-full font-medium">
+              管理者提供
+            </span>
+          </div>
+          <div className="space-y-2">
+            {systemSets.map((set: any) => (
+              <div key={set.id} className="flex items-center justify-between bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-xl px-4 py-3">
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-foreground truncate">{set.title}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {set.subject && <span className="mr-2">{set.subject}</span>}
+                    {set.examYear && <span className="mr-2">{set.examYear} 年</span>}
+                    <span>{set.questionCount} 題</span>
+                  </p>
+                </div>
+                <button
+                  onClick={() => setPlayingSystemSet({ id: set.id, title: set.title })}
+                  disabled={set.questionCount === 0}
+                  className="ml-3 flex-shrink-0 px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  {set.questionCount === 0 ? '尚無題目' : '開始練習'}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 分隔線 */}
+      {systemSets.length > 0 && (
+        <div className="flex items-center gap-3 mb-5">
+          <div className="flex-1 h-px bg-border" />
+          <span className="text-xs text-muted-foreground">🗂 我的題庫</span>
+          <div className="flex-1 h-px bg-border" />
+        </div>
+      )}
 
       {/* 空狀態 */}
       {!isLoading && banks.length === 0 && (

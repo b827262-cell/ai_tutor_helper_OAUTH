@@ -980,6 +980,63 @@ export const questionBankStudentRouter = {
       return rows;
     }),
 
+  // 取得已發布的系統題庫集（學生用）
+  // - 不傳 bookId：回傳所有已發布且「未關聯任何書本」的題庫集（考古題庫用）
+  // - 傳 bookId：回傳關聯到該書本的已發布題庫集（智能書本用）
+  listPublishedSets: protectedProcedure
+    .input(z.object({
+      bookId: z.number().optional(), // 不傳=考古題庫，傳=書本專屬
+    }).optional())
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+      if (input?.bookId) {
+        // 書本專屬：回傳關聯到該書本的已發布題庫集
+        const rows = await db.select({
+          id: questionBankSets.id,
+          title: questionBankSets.title,
+          subject: questionBankSets.subject,
+          examYear: questionBankSets.examYear,
+          examName: questionBankSets.examName,
+          description: questionBankSets.description,
+          questionCount: sql<number>`(SELECT COUNT(*) FROM question_bank_questions WHERE bank_set_id = ${questionBankSets.id} AND status = 'approved' AND is_hidden = 0 AND (question_type = 'choice' OR question_type = 'unknown'))`,
+        })
+          .from(questionBankSets)
+          .innerJoin(questionBankBookLinks, eq(questionBankBookLinks.bankSetId, questionBankSets.id))
+          .where(and(
+            eq(questionBankSets.status, 'published'),
+            eq(questionBankBookLinks.bookId, input.bookId)
+          ))
+          .orderBy(desc(questionBankSets.examYear), questionBankSets.title);
+        return rows;
+      } else {
+        // 考古題庫：回傳所有已發布且「未關聯任何書本」的題庫集
+        const linkedSetIds = await db.select({ bankSetId: questionBankBookLinks.bankSetId })
+          .from(questionBankBookLinks);
+        const linkedIds = linkedSetIds.map(r => r.bankSetId);
+
+        const baseQuery = db.select({
+          id: questionBankSets.id,
+          title: questionBankSets.title,
+          subject: questionBankSets.subject,
+          examYear: questionBankSets.examYear,
+          examName: questionBankSets.examName,
+          description: questionBankSets.description,
+          questionCount: sql<number>`(SELECT COUNT(*) FROM question_bank_questions WHERE bank_set_id = ${questionBankSets.id} AND status = 'approved' AND is_hidden = 0 AND (question_type = 'choice' OR question_type = 'unknown'))`,
+        })
+          .from(questionBankSets)
+          .where(eq(questionBankSets.status, 'published'))
+          .orderBy(desc(questionBankSets.examYear), questionBankSets.title);
+
+        const rows = await baseQuery;
+        // 過濾掉關聯到書本的題庫集
+        return linkedIds.length > 0
+          ? rows.filter(r => !linkedIds.includes(r.id))
+          : rows;
+      }
+    }),
+
   // 取得題庫集內的考試類別（依 sourceLabel 自動分組）
   getExamCategoriesBySet: protectedProcedure
     .input(z.object({ bankSetId: z.number() }))
