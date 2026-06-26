@@ -3050,6 +3050,13 @@ function BookQuestionBankPanel({ bookId, pdfUrl, onJumpPage }: { bookId: number;
     onSuccess: () => { toast.success('題庫已刪除'); refetchSets(); setSelectedSetId(null); },
     onError: (err) => toast.error('刪除失敗：' + err.message),
   });
+  const updateSetStatus = trpc.questionBankAdmin.updateSet.useMutation({
+    onSuccess: (_, vars) => {
+      toast.success(vars.status === 'published' ? '✅ 題庫已發布！學生現在可以練習' : '題庫已設為草稿');
+      refetchSets();
+    },
+    onError: (err) => toast.error('更新失敗：' + err.message),
+  });
   const importQuestions = trpc.questionBankAdmin.importLocalQuestions.useMutation({
     onSuccess: (data) => {
       const pagesLabel = (pageFrom || pageTo) ? `P${pageFrom || '?'}-${pageTo || '?'}` : '未指定頁碼';
@@ -3219,15 +3226,39 @@ function BookQuestionBankPanel({ bookId, pdfUrl, onJumpPage }: { bookId: number;
               }`}
               onClick={() => setSelectedSetId(s.id)}>
               <div className="flex items-start justify-between">
-                <div>
-                  <div className="font-medium text-sm text-gray-800">{s.title}</div>
+                <div className="flex-1 min-w-0">
+                  <div className="font-medium text-sm text-gray-800 truncate">{s.title}</div>
                   <div className="text-xs text-gray-500 mt-0.5">
                     {s.subject && <span className="mr-2">{s.subject}</span>}
                     {s.examYear && <span className="mr-2">{s.examYear}年</span>}
                     <span className="text-emerald-600">{s.questionCount ?? 0} 題</span>
                   </div>
+                  {/* 發布狀態標籤 */}
+                  <div className="mt-1.5 flex items-center gap-1.5">
+                    <span className={`inline-flex items-center text-xs px-1.5 py-0.5 rounded-full font-medium ${
+                      s.status === 'published' ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-500'
+                    }`}>
+                      {s.status === 'published' ? '✅ 已發布' : '✏️ 草稿'}
+                    </span>
+                    <button
+                      className={`text-xs px-2 py-0.5 rounded border font-medium transition-colors ${
+                        s.status === 'published'
+                          ? 'border-gray-300 text-gray-500 hover:bg-gray-50'
+                          : 'border-emerald-400 text-emerald-700 hover:bg-emerald-50'
+                      }`}
+                      onClick={e => {
+                        e.stopPropagation();
+                        const newStatus = s.status === 'published' ? 'draft' : 'published';
+                        if (newStatus === 'draft' && !confirm('確定要取消發布？學生將無法練習此題庫')) return;
+                        updateSetStatus.mutate({ id: s.id, status: newStatus });
+                      }}
+                      disabled={updateSetStatus.isPending}
+                    >
+                      {s.status === 'published' ? '取消發布' : '發布'}
+                    </button>
+                  </div>
                 </div>
-                <Button size="sm" variant="ghost" className="text-red-400 hover:text-red-600 h-7 w-7 p-0"
+                <Button size="sm" variant="ghost" className="text-red-400 hover:text-red-600 h-7 w-7 p-0 shrink-0"
                   onClick={e => { e.stopPropagation(); if (confirm('確定刪除此題庫？')) deleteSet.mutate({ id: s.id }); }}>
                   <Trash2 className="w-3.5 h-3.5" />
                 </Button>
