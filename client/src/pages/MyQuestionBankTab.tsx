@@ -1134,9 +1134,11 @@ function SystemBankPracticeView({
           else if (isCorrect) cls += 'border-green-500 bg-green-50 dark:bg-green-950/30 text-green-700 dark:text-green-300 font-medium';
           else if (isSelected) cls += 'border-red-400 bg-red-50 dark:bg-red-950/30 text-red-600 dark:text-red-400';
           else cls += 'border-border text-muted-foreground';
+          // 移除選項中已有的字母前綴（如 "A. " "B."）
+          const cleanOpt = opt.replace(/^[A-Ha-h][.\uff0e、]\s*/, '');
           return (
             <button key={i} className={cls} onClick={() => handleSelect(i)}>
-              <span className="font-medium mr-2">{['A','B','C','D'][i]}.</span>{opt}
+              <span className="font-medium mr-2">{['A','B','C','D'][i]}.</span>{cleanOpt}
             </button>
           );
         })}
