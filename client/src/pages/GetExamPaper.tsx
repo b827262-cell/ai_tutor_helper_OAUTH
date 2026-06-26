@@ -939,9 +939,12 @@ export default function GetExamPaper() {
                       setIsMergingNextPage(true);
                       try {
                         const { pdfjs } = await import('react-pdf');
+                        if (!pdfjs.GlobalWorkerOptions.workerSrc) {
+                          pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+                        }
                         // 透過 proxy 路由解決 CORS
                         const effectiveUrl = (readerUrl.startsWith('blob:') || readerUrl.startsWith('data:') || readerUrl.startsWith('/')) ? readerUrl : `/api/pdf-proxy?url=${encodeURIComponent(readerUrl)}`;
-                        const loadingTask = pdfjs.getDocument({ url: effectiveUrl, withCredentials: true });
+                        const loadingTask = pdfjs.getDocument({ url: effectiveUrl });
                         const doc = await loadingTask.promise;
                         const targetPage = currentPage + 1;
                         if (targetPage > doc.numPages) { toast.error('已是最後一頁'); setIsMergingNextPage(false); return; }
@@ -978,8 +981,11 @@ export default function GetExamPaper() {
                       setIsMergingNextPage(true);
                       try {
                         const { pdfjs } = await import('react-pdf');
+                        if (!pdfjs.GlobalWorkerOptions.workerSrc) {
+                          pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+                        }
                         const effectiveUrl2 = (readerUrl.startsWith('blob:') || readerUrl.startsWith('data:') || readerUrl.startsWith('/')) ? readerUrl : `/api/pdf-proxy?url=${encodeURIComponent(readerUrl)}`;
-                        const loadingTask = pdfjs.getDocument({ url: effectiveUrl2, withCredentials: true });
+                        const loadingTask = pdfjs.getDocument({ url: effectiveUrl2 });
                         const doc = await loadingTask.promise;
                         const extraUrls: string[] = [];
                         for (let i = 1; i <= 2; i++) {

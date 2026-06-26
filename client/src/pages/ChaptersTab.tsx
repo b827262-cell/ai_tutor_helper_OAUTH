@@ -4487,6 +4487,9 @@ ${base}`;
                         setIsMergingNextPage(true);
                         try {
                           const { pdfjs } = await import('react-pdf');
+                          if (!pdfjs.GlobalWorkerOptions.workerSrc) {
+                            pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+                          }
                           const proxyPdfUrl = pdfUrl.startsWith('/') || pdfUrl.includes('/api/pdf-proxy') ? pdfUrl : `/api/pdf-proxy?url=${encodeURIComponent(pdfUrl)}`;
                           const loadingTask = pdfjs.getDocument({ url: proxyPdfUrl });
                           const doc = await loadingTask.promise;
@@ -4551,6 +4554,9 @@ ${base}`;
                         setIsMergingNextPage(true);
                         try {
                           const { pdfjs } = await import('react-pdf');
+                          if (!pdfjs.GlobalWorkerOptions.workerSrc) {
+                            pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+                          }
                           const proxyPdfUrl2 = pdfUrl.startsWith('/') || pdfUrl.includes('/api/pdf-proxy') ? pdfUrl : `/api/pdf-proxy?url=${encodeURIComponent(pdfUrl)}`;
                           const loadingTask = pdfjs.getDocument({ url: proxyPdfUrl2 });
                           const doc = await loadingTask.promise;
@@ -4558,14 +4564,18 @@ ${base}`;
                           for (let i = 1; i <= totalExtra; i++) {
                             const tp = currentPage + i;
                             if (tp > maxPage) break;
-                            const page = await doc.getPage(tp);
-                            const viewport = page.getViewport({ scale: 2.0 });
-                            const oc = document.createElement('canvas');
-                            oc.width = viewport.width; oc.height = viewport.height;
-                            const octx = oc.getContext('2d')!;
-                            octx.fillStyle = '#ffffff'; octx.fillRect(0, 0, oc.width, oc.height);
-                            await page.render({ canvasContext: octx, viewport }).promise;
-                            extraDataUrls.push(oc.toDataURL('image/png'));
+                            try {
+                              const page = await doc.getPage(tp);
+                              const viewport = page.getViewport({ scale: 2.0 });
+                              const oc = document.createElement('canvas');
+                              oc.width = viewport.width; oc.height = viewport.height;
+                              const octx = oc.getContext('2d')!;
+                              octx.fillStyle = '#ffffff'; octx.fillRect(0, 0, oc.width, oc.height);
+                              await page.render({ canvasContext: octx, viewport }).promise;
+                              extraDataUrls.push(oc.toDataURL('image/png'));
+                            } catch (pageErr) {
+                              console.error(`第 ${tp} 頁載入失敗:`, pageErr);
+                            }
                           }
                           const allImgs = await Promise.all([baseOcrScreenshotDataUrl, ...extraDataUrls].map(url => new Promise<HTMLImageElement>(r => { const img = new Image(); img.onload = () => r(img); img.src = url; })));
                           const mergeW = Math.max(...allImgs.map(i => i.width));
