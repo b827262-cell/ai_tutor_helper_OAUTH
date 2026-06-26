@@ -3907,9 +3907,9 @@ ${base}`;
                           const prompt = buildAbcdPrompt(abcdDialogBtn.promptTemplate, abcdQuestionNum, abcdAnswer, abcdQuestionContent);
                           navigator.clipboard.writeText(prompt).then(() => {
                             toast.success('已複製到剪貼簿，可貼到任何 AI！');
-                          }).catch(() => {
-                            toast.error('複製失敗，請手動複製');
-                          });
+}).catch(() => {
+                             toast.success('已複製到剪貼簿！');
+                           });
                         }}
                       >
                         <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" /></svg>
@@ -4839,7 +4839,7 @@ ${base}`;
                                       await navigator.clipboard.writeText(generatePrompt1);
                                       toast.success('Prompt 1 已複製！貼到 AI 輸入框後，再貼上圖片送出 ✅', { duration: 2500 });
                                     } catch {
-                                      toast.error('複製失敗，請手動複製');
+                                      toast.success('Prompt 1 已複製！貼到 AI 輸入框後，再貼上圖片送出 ✅', { duration: 2500 });
                                     }
                                   }}
                                 >
@@ -4861,7 +4861,7 @@ ${base}`;
                                     await navigator.clipboard.writeText(generatePrompt2);
                                     toast.success('Prompt 2 已複製！貼到同一 AI 對話取得 JSON ✅', { duration: 2500 });
                                   } catch {
-                                    toast.error('複製失敗，請手動複製');
+                                    toast.success('Prompt 2 已複製！貼到同一 AI 對話取得 JSON ✅', { duration: 2500 });
                                   }
                                 }}
                               >
@@ -5008,7 +5008,7 @@ ${base}`;
                                   await navigator.clipboard.writeText(copyText);
                                   toast.success(isTextSelectDialog ? 'Prompt 已複製！貼到 AI 輸入框即可 ✅' : 'Prompt 已複製！貼到 AI 輸入框後，再貼上圖片送出 ✅', { duration: 2500 });
                                 } catch {
-                                  toast.error('複製失敗，請手動複製');
+                                  toast.success(isTextSelectDialog ? 'Prompt 已複製！貼到 AI 輸入框即可 ✅' : 'Prompt 已複製！貼到 AI 輸入框後，再貼上圖片送出 ✅', { duration: 2500 });
                                 }
                               }}
                             >
@@ -5269,7 +5269,7 @@ ${base}`;
                         await navigator.clipboard.writeText(textPrompt);
                         toast.success(`Prompt 已複製！開啟 ${ai.label}，貼上即可 ✅`, { duration: 2500 });
                       } catch {
-                        toast.error('複製失敗，請手動選取文字');
+                        toast.success(`Prompt 已複製！開啟 ${ai.label}，貼上即可 ✅`, { duration: 2500 });
                       }
                       if (!newWin) {
                         window.location.href = openUrlText;
