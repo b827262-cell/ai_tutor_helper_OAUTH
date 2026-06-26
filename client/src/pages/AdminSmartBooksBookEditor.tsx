@@ -2697,7 +2697,7 @@ function BookQuestionBankPanel({ bookId }: { bookId: number; bookTitle: string }
   const [newSetYear, setNewSetYear] = useState('');
   const [jsonInput, setJsonInput] = useState('');
   const [jsonFile, setJsonFile] = useState<File | null>(null);
-  const [importPreview, setImportPreview] = useState<{ count: number; firstFew: any[] } | null>(null);
+  const [importPreview, setImportPreview] = useState<{ count: number; firstFew: any[]; truncatedWarning?: string } | null>(null);
   const [showImportDialog, setShowImportDialog] = useState(false);
   const [questionFilter, setQuestionFilter] = useState('');
   const [pageFrom, setPageFrom] = useState('');
@@ -2743,6 +2743,31 @@ function BookQuestionBankPanel({ bookId }: { bookId: number; bookTitle: string }
     onError: (err) => toast.error('刪除失敗：' + err.message),
   });
 
+  function tryRepairJson(raw: string): { arr: any[]; warning?: string } | null {
+    // 嘗試自動修復截斷的 JSON
+    let text = raw.trim();
+    // 移除尾部不完整的項目（找最後一個完整的 } 之後的內容）
+    const lastCompleteObj = text.lastIndexOf('},');
+    const lastCompleteObjEnd = text.lastIndexOf('}\n]');
+    const lastCompleteObjEnd2 = text.lastIndexOf('}]');
+    if (lastCompleteObjEnd >= 0 || lastCompleteObjEnd2 >= 0) {
+      // 已經有完整結尾，不需修復
+      return null;
+    }
+    if (lastCompleteObj >= 0) {
+      // 截斷了，修復為正確結尾
+      const repaired = text.slice(0, lastCompleteObj + 1) + '\n]';
+      try {
+        const parsed = JSON.parse(repaired);
+        const arr = Array.isArray(parsed) ? parsed : parsed.questions || parsed.items || [];
+        return { arr, warning: `偵測到 JSON 被截斷！已自動移除不完整的最後一題，成功讀取 ${arr.length} 題。建議小範圍重新拆題以取得完整資料。` };
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+
   function parseJsonInput(raw: string) {
     try {
       const parsed = JSON.parse(raw);
@@ -2750,6 +2775,13 @@ function BookQuestionBankPanel({ bookId }: { bookId: number; bookTitle: string }
       setImportPreview({ count: arr.length, firstFew: arr.slice(0, 3) });
       return arr;
     } catch {
+      // 嘗試自動修復
+      const repaired = tryRepairJson(raw);
+      if (repaired) {
+        setImportPreview({ count: repaired.arr.length, firstFew: repaired.arr.slice(0, 3), truncatedWarning: repaired.warning });
+        toast.warning('偵測到 JSON 被截斷，已自動修復');
+        return repaired.arr;
+      }
       toast.error('JSON 格式錯誤，請確認格式正確');
       return null;
     }
@@ -2886,7 +2918,7 @@ function BookQuestionBankPanel({ bookId }: { bookId: number; bookTitle: string }
       {/* 上傳 JSON Dialog */}
       {showImportDialog && (
         <Dialog open onOpenChange={(open) => { if (!open) { setShowImportDialog(false); setImportPreview(null); setJsonInput(''); setJsonFile(null); } }}>
-          <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+          <DialogContent className="!max-w-none w-[min(900px,96vw)] max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-emerald-700">
                 <Upload className="w-5 h-5" />分批匯入選擇題 JSON
@@ -2898,23 +2930,23 @@ function BookQuestionBankPanel({ bookId }: { bookId: number; bookTitle: string }
               {/* ② 指定頁碼 + 複製 Prompt */}
               <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 space-y-3">
                 <div className="font-medium text-blue-800 text-sm">① 複製 Prompt 給 Google AI 拆題</div>
-                <div className="flex items-center gap-2">
-                  <div className="flex-1">
+                <div className="grid grid-cols-[1fr_auto_1fr_2fr] items-end gap-3">
+                  <div>
                     <Label className="text-xs text-blue-700 mb-1 block">起始頁</Label>
                     <input type="number" placeholder="如：1" value={pageFrom}
                       onChange={e => setPageFrom(e.target.value)}
-                      className="w-full h-8 rounded-md border border-blue-200 bg-white px-2 text-sm" />
+                      className="w-full h-9 rounded-md border border-blue-200 bg-white px-2 text-sm" />
                   </div>
-                  <div className="pt-5 text-blue-400 text-sm">~</div>
-                  <div className="flex-1">
+                  <div className="pb-2 text-blue-400 text-sm">~</div>
+                  <div>
                     <Label className="text-xs text-blue-700 mb-1 block">結束頁</Label>
                     <input type="number" placeholder="如：30" value={pageTo}
                       onChange={e => setPageTo(e.target.value)}
-                      className="w-full h-8 rounded-md border border-blue-200 bg-white px-2 text-sm" />
+                      className="w-full h-9 rounded-md border border-blue-200 bg-white px-2 text-sm" />
                   </div>
-                  <div className="flex-1 pt-5">
+                  <div>
                     <button
-                      className="w-full h-8 rounded-md bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 transition-colors px-2"
+                      className="w-full h-9 rounded-md bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors px-4 whitespace-nowrap"
                       onClick={() => {
                         const pageInfo = (pageFrom || pageTo)
                           ? `\n\n請只處理第 ${pageFrom || '?'} 頁到第 ${pageTo || '?'} 頁的內容。`
@@ -2950,11 +2982,21 @@ function BookQuestionBankPanel({ bookId }: { bookId: number; bookTitle: string }
 
               {/* 預覽 */}
               {importPreview && (
-                <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3">
-                  <div className="text-sm font-medium text-emerald-700 mb-2">✅ 解析成功：共 {importPreview.count} 道題目</div>
-                  {importPreview.firstFew.map((q, i) => (
-                    <div key={i} className="text-xs text-gray-600 mb-1">{i + 1}. {(q.question || q.q || '').slice(0, 60)}...</div>
-                  ))}
+                <div className="space-y-2">
+                  {importPreview.truncatedWarning && (
+                    <div className="bg-amber-50 border border-amber-300 rounded-lg p-3">
+                      <div className="text-sm font-medium text-amber-700 mb-1">⚠️ JSON 被截斷，已自動修復</div>
+                      <div className="text-xs text-amber-600">{importPreview.truncatedWarning}</div>
+                    </div>
+                  )}
+                  <div className={`border rounded-lg p-3 ${importPreview.truncatedWarning ? 'bg-amber-50 border-amber-200' : 'bg-emerald-50 border-emerald-200'}`}>
+                    <div className={`text-sm font-medium mb-2 ${importPreview.truncatedWarning ? 'text-amber-700' : 'text-emerald-700'}`}>
+                      ✅ 解析成功：共 {importPreview.count} 道題目{importPreview.truncatedWarning ? '（已自動移除不完整的最後一題）' : ''}
+                    </div>
+                    {importPreview.firstFew.map((q, i) => (
+                      <div key={i} className="text-xs text-gray-600 mb-1">{i + 1}. {(q.question || q.q || '').slice(0, 60)}...</div>
+                    ))}
+                  </div>
                 </div>
               )}
 
