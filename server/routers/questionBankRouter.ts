@@ -969,6 +969,231 @@ export const questionBankAdminRouter = {
 
       return { success: true, affected: (result as any).affectedRows ?? 0 };
     }),
+
+  // =============================================
+  // 以下 procedures 屬於 questionBankAdminRouter（原本誤放在外部）
+  // =============================================
+
+  // 批次截圖辨識並直接存入題庫（不需手動上傳 PDF 給 AI）
+  batchRecognizeAndSaveByImages: adminProcedure
+    .input(z.object({
+      bankSetId: z.number(),
+      bookId: z.number(),
+      pdfUrl: z.string(),
+      startPage: z.number().min(1),
+      endPage: z.number().min(1),
+      examName: z.string().default(''),
+      autoApprove: z.boolean().optional().default(false),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+      const results: Array<{ page: number; saved: number; skipped: number; error?: string }> = [];
+      let totalSaved = 0;
+      let currentExamName = input.examName;
+
+      for (let page = input.startPage; page <= input.endPage; page++) {
+        try {
+          // 1. 把 PDF 該頁轉成截圖（使用 pdftoppm + S3 快取）
+          const imageUrls = await renderPdfPageRange(input.pdfUrl, input.bookId, page, page);
+          if (!imageUrls || imageUrls.length === 0) {
+            results.push({ page, saved: 0, skipped: 0, error: '截圖失敗' });
+            continue;
+          }
+          const imageUrl = imageUrls[0];
+
+          // 2. 用截圖辨識題目（image/png 模式，不受 PDF 大小限制）
+          const inheritedExam = currentExamName || input.examName;
+          const prompt = `你是一位考古題辨識助手。我會傳給你一張 PDF 頁面截圖，請辨識第 ${page} 頁的所有選擇題，以 JSON 格式輸出。
+
+【步驟一：偵測章節大標題】
+- 仔細檢查頁首、頁尾、或題目上方是否有章節標題文字
+- 如果有章節標題，填入 detectedChapterTitle（例如「第十四章 所得稅」）
+- 如果沒有章節標題，detectedChapterTitle 填 null
+
+【步驟二：辨識所有選擇題】
+1. 只辨識有 (A)(B)(C)(D) 選項的選擇題
+2. 題幹和選項文字必須完整照抄
+3. 選項文字去掉 (A)(B)(C)(D) 前綴，只保留內容
+4. 正確答案從題目旁邊的標記中提取，轉換為 0-based 索引（A=0, B=1, C=2, D=3）
+5. 如果沒有答案標示，correctIndex 填 0
+6. 解析從「解析：...」、「解：...」中提取，沒有則填 null
+7. sourceLabel = 章節標題（或繼承的考試名稱）+ " 第[題號]題"
+8. 如果本頁沒有任何選擇題，questions 回傳空陣列 []
+
+目前繼承的考試名稱：${inheritedExam}
+請辨識本頁截圖中的所有選擇題。`;
+
+          const llmResult = await invokeLLM({
+            messages: [{
+              role: 'user',
+              content: [
+                { type: 'image_url', image_url: { url: imageUrl, detail: 'high' } },
+                { type: 'text', text: prompt },
+              ],
+            }],
+            response_format: {
+              type: 'json_schema',
+              json_schema: {
+                name: 'page_questions',
+                strict: true,
+                schema: {
+                  type: 'object',
+                  properties: {
+                    detectedChapterTitle: { type: ['string', 'null'] },
+                    questions: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          questionNo: { type: 'integer' },
+                          question: { type: 'string' },
+                          options: { type: 'array', items: { type: 'string' } },
+                          correctIndex: { type: 'integer' },
+                          explanation: { type: ['string', 'null'] },
+                          sourceLabel: { type: 'string' },
+                          hasTable: { type: 'boolean' },
+                        },
+                        required: ['questionNo', 'question', 'options', 'correctIndex', 'explanation', 'sourceLabel', 'hasTable'],
+                        additionalProperties: false,
+                      },
+                    },
+                  },
+                  required: ['detectedChapterTitle', 'questions'],
+                  additionalProperties: false,
+                },
+              },
+            },
+          });
+
+          const content = llmResult.choices[0]?.message?.content;
+          if (!content) { results.push({ page, saved: 0, skipped: 0, error: 'AI 無回應' }); continue; }
+          const parsed = JSON.parse(content);
+          if (parsed.detectedChapterTitle) currentExamName = parsed.detectedChapterTitle;
+
+          const pageQuestions: any[] = parsed.questions || [];
+          if (pageQuestions.length === 0) { results.push({ page, saved: 0, skipped: 0 }); continue; }
+
+          // 3. 防重複：刪除同一題庫集同一頁的舊題目
+          await db.delete(questionBankQuestions).where(
+            and(eq(questionBankQuestions.bankSetId, input.bankSetId), eq(questionBankQuestions.sourcePage, page))
+          );
+
+          // 4. 存入資料庫
+          let saved = 0;
+          let skipped = 0;
+          for (const q of pageQuestions) {
+            if (!q.question || q.options.length < 2) { skipped++; continue; }
+            await db.insert(questionBankQuestions).values({
+              bankSetId: input.bankSetId,
+              questionNo: q.questionNo,
+              sourcePage: page,
+              pageImageUrl: imageUrl,
+              question: q.question,
+              options: q.options,
+              correctIndex: q.correctIndex ?? 0,
+              explanation: q.explanation || null,
+              sourceLabel: q.sourceLabel || currentExamName || '',
+              questionType: 'choice',
+              hasTable: q.hasTable ? 1 : 0,
+              sortOrder: q.questionNo,
+              status: input.autoApprove ? 'approved' : 'pending',
+            });
+            saved++;
+          }
+          totalSaved += saved;
+          results.push({ page, saved, skipped });
+        } catch (err: any) {
+          results.push({ page, saved: 0, skipped: 0, error: err?.message || '未知錯誤' });
+        }
+      }
+
+      // 更新題庫集的題目數量
+      const countRows = await db.select({ count: sql`COUNT(*)` }).from(questionBankQuestions)
+        .where(eq(questionBankQuestions.bankSetId, input.bankSetId));
+      const totalCount = Number((countRows[0] as any)?.count ?? 0);
+      await db.update(questionBankSets).set({ totalPages: input.endPage }).where(eq(questionBankSets.id, input.bankSetId));
+
+      return { totalSaved, totalCount, results };
+    }),
+
+  // AI 出變化題（基於完整原題）
+  generateVariation: protectedProcedure
+    .input(z.object({
+      questionId: z.number(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+      // 取得原題
+      const rows = await db.select().from(questionBankQuestions)
+        .where(eq(questionBankQuestions.id, input.questionId)).limit(1);
+      if (!rows[0]) throw new TRPCError({ code: 'NOT_FOUND', message: '找不到題目' });
+
+      const q = rows[0];
+      const options: string[] = Array.isArray(q.options) ? q.options : JSON.parse(q.options as any);
+      const optionLabels = ['A', 'B', 'C', 'D'];
+      const optionsText = options.map((o, i) => `(${optionLabels[i]}) ${o}`).join('\n');
+
+      const prompt = `你是一位專業的考試命題老師。請根據以下原題，出一道「變化題」。
+
+【原題】
+${q.question}
+
+【選項】
+${optionsText}
+
+【正確答案】${optionLabels[q.correctIndex]}
+
+【出題要求】
+1. 保持相同的知識點和難度
+2. 改變題目的數字、情境、問法或選項順序
+3. 確保四個選項都合理，只有一個正確答案
+4. 提供詳細解析
+
+請輸出 JSON 格式。`;
+
+      const result = await invokeLLM({
+        messages: [{ role: "user", content: prompt }],
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            name: "variation_question",
+            strict: true,
+            schema: {
+              type: "object",
+              properties: {
+                question: { type: "string" },
+                options: { type: "array", items: { type: "string" } },
+                correctIndex: { type: "integer" },
+                explanation: { type: "string" },
+              },
+              required: ["question", "options", "correctIndex", "explanation"],
+              additionalProperties: false,
+            },
+          },
+        },
+      });
+
+      const content = result.choices[0]?.message?.content;
+      if (!content) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'AI 生成失敗' });
+
+      const parsed = JSON.parse(content);
+      return {
+        question: parsed.question as string,
+        options: parsed.options as string[],
+        correctIndex: parsed.correctIndex as number,
+        explanation: parsed.explanation as string,
+        originalQuestion: {
+          question: q.question,
+          options,
+          correctIndex: q.correctIndex,
+          explanation: q.explanation,
+        },
+      };
+    }),
 };
 
 // =============================================
@@ -1239,226 +1464,5 @@ export const questionBankStudentRouter = {
         answeredAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
       });
       return { isCorrect: isCorrect === 1 };
-    }),
-
-  // 批次截圖辨識並直接存入題庫（不需手動上傳 PDF 給 AI）
-  batchRecognizeAndSaveByImages: adminProcedure
-    .input(z.object({
-      bankSetId: z.number(),
-      bookId: z.number(),
-      pdfUrl: z.string(),
-      startPage: z.number().min(1),
-      endPage: z.number().min(1),
-      examName: z.string().default(''),
-      autoApprove: z.boolean().optional().default(false),
-    }))
-    .mutation(async ({ input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
-
-      const results: Array<{ page: number; saved: number; skipped: number; error?: string }> = [];
-      let totalSaved = 0;
-      let currentExamName = input.examName;
-
-      for (let page = input.startPage; page <= input.endPage; page++) {
-        try {
-          // 1. 把 PDF 該頁轉成截圖（使用 pdftoppm + S3 快取）
-          const imageUrls = await renderPdfPageRange(input.pdfUrl, input.bookId, page, page);
-          if (!imageUrls || imageUrls.length === 0) {
-            results.push({ page, saved: 0, skipped: 0, error: '截圖失敗' });
-            continue;
-          }
-          const imageUrl = imageUrls[0];
-
-          // 2. 用截圖辨識題目（image/png 模式，不受 PDF 大小限制）
-          const inheritedExam = currentExamName || input.examName;
-          const prompt = `你是一位考古題辨識助手。我會傳給你一張 PDF 頁面截圖，請辨識第 ${page} 頁的所有選擇題，以 JSON 格式輸出。
-
-【步驟一：偵測章節大標題】
-- 仔細檢查頁首、頁尾、或題目上方是否有章節標題文字
-- 如果有章節標題，填入 detectedChapterTitle（例如「第十四章 所得稅」）
-- 如果沒有章節標題，detectedChapterTitle 填 null
-
-【步驟二：辨識所有選擇題】
-1. 只辨識有 (A)(B)(C)(D) 選項的選擇題
-2. 題幹和選項文字必須完整照抄
-3. 選項文字去掉 (A)(B)(C)(D) 前綴，只保留內容
-4. 正確答案從題目旁邊的標記中提取，轉換為 0-based 索引（A=0, B=1, C=2, D=3）
-5. 如果沒有答案標示，correctIndex 填 0
-6. 解析從「解析：...」、「解：...」中提取，沒有則填 null
-7. sourceLabel = 章節標題（或繼承的考試名稱）+ " 第[題號]題"
-8. 如果本頁沒有任何選擇題，questions 回傳空陣列 []
-
-目前繼承的考試名稱：${inheritedExam}
-請辨識本頁截圖中的所有選擇題。`;
-
-          const llmResult = await invokeLLM({
-            messages: [{
-              role: 'user',
-              content: [
-                { type: 'image_url', image_url: { url: imageUrl, detail: 'high' } },
-                { type: 'text', text: prompt },
-              ],
-            }],
-            response_format: {
-              type: 'json_schema',
-              json_schema: {
-                name: 'page_questions',
-                strict: true,
-                schema: {
-                  type: 'object',
-                  properties: {
-                    detectedChapterTitle: { type: ['string', 'null'] },
-                    questions: {
-                      type: 'array',
-                      items: {
-                        type: 'object',
-                        properties: {
-                          questionNo: { type: 'integer' },
-                          question: { type: 'string' },
-                          options: { type: 'array', items: { type: 'string' } },
-                          correctIndex: { type: 'integer' },
-                          explanation: { type: ['string', 'null'] },
-                          sourceLabel: { type: 'string' },
-                          hasTable: { type: 'boolean' },
-                        },
-                        required: ['questionNo', 'question', 'options', 'correctIndex', 'explanation', 'sourceLabel', 'hasTable'],
-                        additionalProperties: false,
-                      },
-                    },
-                  },
-                  required: ['detectedChapterTitle', 'questions'],
-                  additionalProperties: false,
-                },
-              },
-            },
-          });
-
-          const content = llmResult.choices[0]?.message?.content;
-          if (!content) { results.push({ page, saved: 0, skipped: 0, error: 'AI 無回應' }); continue; }
-          const parsed = JSON.parse(content);
-          if (parsed.detectedChapterTitle) currentExamName = parsed.detectedChapterTitle;
-
-          const pageQuestions: any[] = parsed.questions || [];
-          if (pageQuestions.length === 0) { results.push({ page, saved: 0, skipped: 0 }); continue; }
-
-          // 3. 防重複：刪除同一題庫集同一頁的舊題目
-          await db.delete(questionBankQuestions).where(
-            and(eq(questionBankQuestions.bankSetId, input.bankSetId), eq(questionBankQuestions.sourcePage, page))
-          );
-
-          // 4. 存入資料庫
-          let saved = 0;
-          let skipped = 0;
-          for (const q of pageQuestions) {
-            if (!q.question || q.options.length < 2) { skipped++; continue; }
-            await db.insert(questionBankQuestions).values({
-              bankSetId: input.bankSetId,
-              questionNo: q.questionNo,
-              sourcePage: page,
-              pageImageUrl: imageUrl,
-              question: q.question,
-              options: q.options,
-              correctIndex: q.correctIndex ?? 0,
-              explanation: q.explanation || null,
-              sourceLabel: q.sourceLabel || currentExamName || '',
-              questionType: 'choice',
-              hasTable: q.hasTable ? 1 : 0,
-              sortOrder: q.questionNo,
-              status: input.autoApprove ? 'approved' : 'pending',
-            });
-            saved++;
-          }
-          totalSaved += saved;
-          results.push({ page, saved, skipped });
-        } catch (err: any) {
-          results.push({ page, saved: 0, skipped: 0, error: err?.message || '未知錯誤' });
-        }
-      }
-
-      // 更新題庫集的題目數量
-      const countRows = await db.select({ count: sql`COUNT(*)` }).from(questionBankQuestions)
-        .where(eq(questionBankQuestions.bankSetId, input.bankSetId));
-      const totalCount = Number((countRows[0] as any)?.count ?? 0);
-      await db.update(questionBankSets).set({ totalPages: input.endPage }).where(eq(questionBankSets.id, input.bankSetId));
-
-      return { totalSaved, totalCount, results };
-    }),
-
-  // AI 出變化題（基於完整原題）
-  generateVariation: protectedProcedure
-    .input(z.object({
-      questionId: z.number(),
-    }))
-    .mutation(async ({ input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
-
-      // 取得原題
-      const rows = await db.select().from(questionBankQuestions)
-        .where(eq(questionBankQuestions.id, input.questionId)).limit(1);
-      if (!rows[0]) throw new TRPCError({ code: 'NOT_FOUND', message: '找不到題目' });
-
-      const q = rows[0];
-      const options: string[] = Array.isArray(q.options) ? q.options : JSON.parse(q.options as any);
-      const optionLabels = ['A', 'B', 'C', 'D'];
-      const optionsText = options.map((o, i) => `(${optionLabels[i]}) ${o}`).join('\n');
-
-      const prompt = `你是一位專業的考試命題老師。請根據以下原題，出一道「變化題」。
-
-【原題】
-${q.question}
-
-【選項】
-${optionsText}
-
-【正確答案】${optionLabels[q.correctIndex]}
-
-【出題要求】
-1. 保持相同的知識點和難度
-2. 改變題目的數字、情境、問法或選項順序
-3. 確保四個選項都合理，只有一個正確答案
-4. 提供詳細解析
-
-請輸出 JSON 格式。`;
-
-      const result = await invokeLLM({
-        messages: [{ role: "user", content: prompt }],
-        response_format: {
-          type: "json_schema",
-          json_schema: {
-            name: "variation_question",
-            strict: true,
-            schema: {
-              type: "object",
-              properties: {
-                question: { type: "string" },
-                options: { type: "array", items: { type: "string" } },
-                correctIndex: { type: "integer" },
-                explanation: { type: "string" },
-              },
-              required: ["question", "options", "correctIndex", "explanation"],
-              additionalProperties: false,
-            },
-          },
-        },
-      });
-
-      const content = result.choices[0]?.message?.content;
-      if (!content) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'AI 生成失敗' });
-
-      const parsed = JSON.parse(content);
-      return {
-        question: parsed.question as string,
-        options: parsed.options as string[],
-        correctIndex: parsed.correctIndex as number,
-        explanation: parsed.explanation as string,
-        originalQuestion: {
-          question: q.question,
-          options,
-          correctIndex: q.correctIndex,
-          explanation: q.explanation,
-        },
-      };
     }),
 };
