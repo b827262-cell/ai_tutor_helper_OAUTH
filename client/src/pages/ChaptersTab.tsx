@@ -241,6 +241,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [isMergingNextPage, setIsMergingNextPage] = useState(false); // 是否正在合併下一頁
   const [mergedExtraPages, setMergedExtraPages] = useState(0); // 已合併的額外頁數（0=只有截圖, 1=+1頁, 2=+2頁）
   const [baseOcrScreenshotDataUrl, setBaseOcrScreenshotDataUrl] = useState<string>(''); // 原始截圖（合併前）
+  const [showChapterScreenshotZoom, setShowChapterScreenshotZoom] = useState(false); // 截圖放大模態
   const [showOcrChoiceMenu, setShowOcrChoiceMenu] = useState(false); // 是否顯示「使用上次截圖 / 重新框選」提示框
   const ocrChoiceBtnRef = React.useRef<HTMLButtonElement | null>(null); // 截圖問 AI 按鈕的 ref（用於定位提示框）
   const pdfViewportCaptureFnRef = React.useRef<(() => string | null) | null>(null); // PdfViewer 暴露的整頁截圖函數
@@ -4457,7 +4458,12 @@ ${base}`;
             <div className="flex-1 overflow-y-auto p-4">
               {isOcrScreenshot ? (
                 <div className="flex flex-col items-center gap-3">
-                  <img src={ocrScreenshotDataUrl} alt="截圖預覽" className="max-w-full max-h-48 rounded-lg border border-border object-contain" />
+                  <div className="relative group cursor-zoom-in w-full" onClick={() => setShowChapterScreenshotZoom(true)} title="點擊放大">
+                    <img src={ocrScreenshotDataUrl} alt="截圖預覽" className="max-w-full max-h-48 rounded-lg border border-border object-contain w-full" />
+                    <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/20 rounded-lg">
+                      <span className="text-white text-xs bg-black/50 px-2 py-1 rounded-full">🔍 點擊放大</span>
+                    </div>
+                  </div>
                   {/* 跨頁合併按鈕 */}
                   <div className="flex gap-2 w-full">
                     <button
@@ -4481,7 +4487,8 @@ ${base}`;
                         setIsMergingNextPage(true);
                         try {
                           const { pdfjs } = await import('react-pdf');
-                          const loadingTask = pdfjs.getDocument({ url: pdfUrl, withCredentials: true });
+                          const proxyPdfUrl = pdfUrl.startsWith('/') || pdfUrl.includes('/api/pdf-proxy') ? pdfUrl : `/api/pdf-proxy?url=${encodeURIComponent(pdfUrl)}`;
+                          const loadingTask = pdfjs.getDocument({ url: proxyPdfUrl });
                           const doc = await loadingTask.promise;
                           const page = await doc.getPage(targetPage);
                           const viewport = page.getViewport({ scale: 2.0 });
@@ -4544,7 +4551,8 @@ ${base}`;
                         setIsMergingNextPage(true);
                         try {
                           const { pdfjs } = await import('react-pdf');
-                          const loadingTask = pdfjs.getDocument({ url: pdfUrl, withCredentials: true });
+                          const proxyPdfUrl2 = pdfUrl.startsWith('/') || pdfUrl.includes('/api/pdf-proxy') ? pdfUrl : `/api/pdf-proxy?url=${encodeURIComponent(pdfUrl)}`;
+                          const loadingTask = pdfjs.getDocument({ url: proxyPdfUrl2 });
                           const doc = await loadingTask.promise;
                           const extraDataUrls: string[] = [];
                           for (let i = 1; i <= totalExtra; i++) {
@@ -5332,6 +5340,18 @@ ${base}`;
                 )}
               </div>}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* 截圖放大模態（智能書本） */}
+      {showChapterScreenshotZoom && ocrScreenshotDataUrl && (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 p-4" onClick={() => setShowChapterScreenshotZoom(false)}>
+          <div className="relative max-w-4xl w-full max-h-[90vh] flex flex-col items-center" onClick={e => e.stopPropagation()}>
+            <button onClick={() => setShowChapterScreenshotZoom(false)} className="absolute -top-10 right-0 text-white hover:text-gray-300 text-sm flex items-center gap-1">
+              ✕ 關閉
+            </button>
+            <img src={ocrScreenshotDataUrl} alt="截圖放大" className="max-w-full max-h-[85vh] object-contain rounded-xl shadow-2xl" />
           </div>
         </div>
       )}

@@ -117,6 +117,7 @@ export default function GetExamPaper() {
   const [baseScreenshotDataUrl, setBaseScreenshotDataUrl] = useState<string | null>(null); // 原始截圖（合併前）
   const [mergedExtraPages, setMergedExtraPages] = useState(0); // 已合併的額外頁數
   const [isMergingNextPage, setIsMergingNextPage] = useState(false); // 是否正在合併
+  const [showScreenshotZoom, setShowScreenshotZoom] = useState(false); // 截圖放大模態
   const [showAiDialog, setShowAiDialog] = useState(false);
   const [promptMode, setPromptMode] = useState<'brief' | 'detail' | 'plain' | 'keypoints' | 'comic_japanese' | 'comic_ancient'>('detail');
   const [comicStyle, setComicStyle] = useState<'comic_japanese' | 'comic_ancient'>('comic_japanese');
@@ -918,9 +919,12 @@ export default function GetExamPaper() {
               </div>
 
               <div className="p-4 space-y-3 overflow-y-auto flex-1">
-                {/* 截圖預覽 */}
-                <div className="rounded-xl overflow-hidden border border-border bg-gray-50 dark:bg-gray-900">
+                {/* 截圖預覽（可點擊放大） */}
+                <div className="rounded-xl overflow-hidden border border-border bg-gray-50 dark:bg-gray-900 cursor-zoom-in relative group" onClick={() => setShowScreenshotZoom(true)} title="點擊放大">
                   <img src={screenshotDataUrl} alt="截圖" className="w-full object-contain" style={{maxHeight:'120px'}} />
+                  <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/20 rounded-xl">
+                    <span className="text-white text-xs bg-black/50 px-2 py-1 rounded-full">🔍 點擊放大</span>
+                  </div>
                 </div>
                 {/* 跨頁合併按鈕 */}
                 <div className="flex gap-2">
@@ -931,11 +935,13 @@ export default function GetExamPaper() {
                     disabled={isMergingNextPage}
                     onClick={async () => {
                       if (mergedExtraPages === 1) { setScreenshotDataUrl(baseScreenshotDataUrl); setMergedExtraPages(0); toast.success('已還原為原始截圖'); return; }
-                      if (!pdfUrl || !baseScreenshotDataUrl) return;
+                      if (!readerUrl || !baseScreenshotDataUrl) return;
                       setIsMergingNextPage(true);
                       try {
                         const { pdfjs } = await import('react-pdf');
-                        const loadingTask = pdfjs.getDocument({ url: pdfUrl, withCredentials: true });
+                        // 透過 proxy 路由解決 CORS
+                        const effectiveUrl = (readerUrl.startsWith('blob:') || readerUrl.startsWith('data:') || readerUrl.startsWith('/')) ? readerUrl : `/api/pdf-proxy?url=${encodeURIComponent(readerUrl)}`;
+                        const loadingTask = pdfjs.getDocument({ url: effectiveUrl, withCredentials: true });
                         const doc = await loadingTask.promise;
                         const targetPage = currentPage + 1;
                         if (targetPage > doc.numPages) { toast.error('已是最後一頁'); setIsMergingNextPage(false); return; }
@@ -956,7 +962,7 @@ export default function GetExamPaper() {
                         setScreenshotDataUrl(mergedUrl); setMergedExtraPages(1);
                         mc.toBlob(async (blob) => { if (blob && navigator.clipboard?.write) { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); } catch {} } }, 'image/png');
                         toast.success('已合併第 ' + targetPage + ' 頁，圖片已更新到剪貼簿');
-                      } catch { toast.error('合併失敗'); } finally { setIsMergingNextPage(false); }
+                      } catch (e) { console.error(e); toast.error('合併失敗'); } finally { setIsMergingNextPage(false); }
                     }}
                   >
                     {isMergingNextPage && mergedExtraPages < 1 ? <svg className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg> : mergedExtraPages === 1 ? '✓ +1頁 (點擊還原)' : '+1頁'}
@@ -968,11 +974,12 @@ export default function GetExamPaper() {
                     disabled={isMergingNextPage}
                     onClick={async () => {
                       if (mergedExtraPages === 2) { setScreenshotDataUrl(baseScreenshotDataUrl); setMergedExtraPages(0); toast.success('已還原為原始截圖'); return; }
-                      if (!pdfUrl || !baseScreenshotDataUrl) return;
+                      if (!readerUrl || !baseScreenshotDataUrl) return;
                       setIsMergingNextPage(true);
                       try {
                         const { pdfjs } = await import('react-pdf');
-                        const loadingTask = pdfjs.getDocument({ url: pdfUrl, withCredentials: true });
+                        const effectiveUrl2 = (readerUrl.startsWith('blob:') || readerUrl.startsWith('data:') || readerUrl.startsWith('/')) ? readerUrl : `/api/pdf-proxy?url=${encodeURIComponent(readerUrl)}`;
+                        const loadingTask = pdfjs.getDocument({ url: effectiveUrl2, withCredentials: true });
                         const doc = await loadingTask.promise;
                         const extraUrls: string[] = [];
                         for (let i = 1; i <= 2; i++) {
@@ -993,7 +1000,7 @@ export default function GetExamPaper() {
                         setScreenshotDataUrl(mergedUrl2); setMergedExtraPages(2);
                         mc2.toBlob(async (blob) => { if (blob && navigator.clipboard?.write) { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); } catch {} } }, 'image/png');
                         toast.success('已合併 ' + extraUrls.length + ' 頁，圖片已更新到剪貼簿');
-                      } catch { toast.error('合併失敗'); } finally { setIsMergingNextPage(false); }
+                      } catch (e) { console.error(e); toast.error('合併失敗'); } finally { setIsMergingNextPage(false); }
                     }}
                   >
                     {isMergingNextPage && mergedExtraPages < 2 ? <svg className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg> : mergedExtraPages === 2 ? '✓ +2頁 (點擊還原)' : '+2頁'}
@@ -1293,6 +1300,18 @@ export default function GetExamPaper() {
                   </button>
                 </div>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* 截圖放大模態 */}
+        {showScreenshotZoom && screenshotDataUrl && (
+          <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 p-4" onClick={() => setShowScreenshotZoom(false)}>
+            <div className="relative max-w-4xl w-full max-h-[90vh] flex flex-col items-center" onClick={e => e.stopPropagation()}>
+              <button onClick={() => setShowScreenshotZoom(false)} className="absolute -top-10 right-0 text-white hover:text-gray-300 text-sm flex items-center gap-1">
+                <X className="w-4 h-4" /> 關閉
+              </button>
+              <img src={screenshotDataUrl} alt="截圖放大" className="max-w-full max-h-[85vh] object-contain rounded-xl shadow-2xl" />
             </div>
           </div>
         )}
