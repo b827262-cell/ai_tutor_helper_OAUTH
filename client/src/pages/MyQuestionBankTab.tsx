@@ -45,10 +45,14 @@ function parseChoiceJson(raw: string): Array<{
   if (!Array.isArray(parsed)) throw new Error('JSON 必須是陣列');
   // 自動去除選項前綴（如 A. B. C. D. 或 (A) (B) (C) (D)）
   const stripOptPrefix = (s: string) => s.replace(/^\s*[A-Da-d][.)\uff09]\s*/, '').trim();
+  const normalizeOpts = (opts: any): string[] => {
+    if (Array.isArray(opts)) return opts.map(stripOptPrefix);
+    if (opts && typeof opts === 'object') return ['A','B','C','D'].map(k => opts[k] || opts[k.toLowerCase()] || '').filter(Boolean);
+    return [];
+  };
   return parsed.map((item, i) => {
     const q = item.q || item.question || item.questionText || `第 ${i + 1} 題`;
-    const rawOpts: string[] = item.opts || item.options || item.choices || [];
-    const opts = rawOpts.map(stripOptPrefix);
+    const opts = normalizeOpts(item.opts || item.options || item.choices);
     const ans = item.ans || item.answer || '';
     const exp = item.explain || item.explanation || item.analysis || '';
     return { questionText: q, optionsJson: opts, answer: ans, explanation: exp };
@@ -868,7 +872,7 @@ function AppendQuestionsModal({
             <>
               <div className="text-sm text-muted-foreground bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
                 <p className="font-medium text-blue-700 dark:text-blue-300 mb-1">📋 選擇題 JSON 格式</p>
-                <p className="text-xs mb-2">貼入 AI 回傳的 JSON 陣列，每題包含 q（題目）、opts（選項）、ans（答案）、explain（解析）</p>
+                <p className="text-xs mb-2">貼入 AI 回傳的 JSON 陣列，每題包含 question（題目）、options（選項）、answer（答案）、explanation（解析）</p>
                 <div className="text-xs text-blue-600 dark:text-blue-400 space-y-1 border-t border-blue-200 dark:border-blue-700 pt-2">
                   <p className="font-medium">💡 操作步驟：</p>
                   <p>1️⃣ 開啟「高點考古題」PDF，截圖題目頁面</p>
@@ -892,7 +896,7 @@ function AppendQuestionsModal({
               </div>
               <textarea
                 className="w-full h-52 bg-muted border border-border rounded-xl p-3 text-sm font-mono resize-none focus:outline-none focus:ring-2 focus:ring-primary/40"
-                placeholder={'[\n  {\n    "q": "題目文字",\n    "opts": ["A. 選項一", "B. 選項二", "C. 選項三", "D. 選項四"],\n    "ans": "A",\n    "explain": "解析文字"\n  }\n]'}
+                placeholder={'[\n  {\n    "question_number": 1,\n    "question": "題目內容",\n    "options": {"A": "選項一", "B": "選項二", "C": "選項三", "D": "選項四"},\n    "answer": "A",\n    "explanation": "解析",\n    "source_page": 1\n  }\n]'}
                 value={jsonInput}
                 onChange={e => setJsonInput(e.target.value)}
               />

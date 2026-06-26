@@ -5445,7 +5445,7 @@ ${base}`;
                 <label className="text-sm font-medium text-foreground mb-1.5 block">貼入 AI 回傳的 JSON</label>
                 <textarea
                   className="w-full h-40 bg-muted border border-border rounded-xl p-3 text-xs font-mono resize-none focus:outline-none focus:ring-2 focus:ring-amber-400/40"
-                  placeholder={'[{"q":"題目","opts":["選項A","選項B","選項C","選項D"],"ans":"A","explain":"解析"}]'}
+                  placeholder={'[{"question_number":1,"question":"題目內容","options":{"A":"選項一","B":"選項二","C":"選項三","D":"選項四"},"answer":"A","explanation":"解析","source_page":1}]'}
                   value={pasteJsonText}
                   onChange={e => setPasteJsonText(e.target.value)}
                 />

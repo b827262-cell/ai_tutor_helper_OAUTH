@@ -1411,7 +1411,7 @@ export default function GetExamPaper() {
                   rows={5}
                   value={pasteJsonText}
                   onChange={e => setPasteJsonText(e.target.value)}
-                  placeholder='[{"q":"題目","opts":["選A","選B","選C","選D"],"ans":"A","explain":"解析","_token":"..."}]'
+                  placeholder='[{"question_number":1,"question":"題目內容","options":{"A":"選項一","B":"選項二","C":"選項三","D":"選項四"},"answer":"A","explanation":"解析","source_page":1}]'
                 />
                 {/* 即時預覽：有效 / 無效題數 */}
                 {(() => {
