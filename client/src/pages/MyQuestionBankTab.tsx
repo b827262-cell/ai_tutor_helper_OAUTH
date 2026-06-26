@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { toast } from "sonner";
 import { Streamdown } from "streamdown";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -780,6 +781,8 @@ function AppendQuestionsModal({
   onSuccess: () => void;
 }) {
   const utils = trpc.useUtils();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const [jsonInput, setJsonInput] = useState('');
   const [essayQ, setEssayQ] = useState('');
   const [essayA, setEssayA] = useState('');
@@ -834,16 +837,15 @@ function AppendQuestionsModal({
     try {
       const rawParsed = JSON.parse(jsonInput.trim());
       if (!Array.isArray(rawParsed) || rawParsed.length === 0) throw new Error('JSON 必須是陣列');
-      // 提取 _token（從第一題取）
+      // 提取 _token（從第一題取）；管理者不需要驗證碼
       const importToken: string | undefined = rawParsed[0]?._token;
-      if (!importToken) {
+      if (!isAdmin && !importToken) {
         throw new Error('缺少驗證碼！請從「截圖問 AI」的「📝 測驗模式」取得 Prompt，再請 AI 回傳 JSON。');
       }
       const questions = parseChoiceJson(jsonInput.trim());
       if (questions.length === 0) throw new Error('未解析到任何題目');
-      // bookId 從 token 驗證後端取得，前端傳入 bookId=0 讓後端自行比對
-      // 實際 bookId 已經嵌入在 token 紀錄中，後端會自行比對
-      appendMutation.mutate({ bankId: bank.id, questions, importToken, bookId: 0 });
+      // 管理者不帶 importToken，後端也已跳過驗證
+      appendMutation.mutate({ bankId: bank.id, questions, importToken: isAdmin ? undefined : importToken, bookId: 0 });
     } catch (e: any) {
       setParseError(e.message || 'JSON 格式錯誤');
     }

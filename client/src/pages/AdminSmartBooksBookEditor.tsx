@@ -344,6 +344,7 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
   // ===== 書本拆頁功能 =====
   const [splitJobId, setSplitJobId] = useState<string | null>(null);
   const [showDeletePdfConfirm, setShowDeletePdfConfirm] = useState(false);
+  const [showQuestionBankDialog, setShowQuestionBankDialog] = useState(false);
   const { data: bookPagesSummary, refetch: refetchPagesSummary } = trpc.smartBookAdmin.getBookPagesSummary.useQuery({ bookId });
   const { data: splitProgress } = trpc.smartBookAdmin.getSplitPagesProgress.useQuery(
     { jobId: splitJobId ?? '' },
@@ -1243,6 +1244,12 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
             </div>
           </div>
         )}
+        {/* 📚 題庫管理 */}
+        <Button variant="outline" size="sm" className="text-emerald-700 border-emerald-300 bg-emerald-50 hover:bg-emerald-100 hover:text-emerald-800 font-semibold"
+          onClick={() => setShowQuestionBankDialog(true)}
+          title="管理本書的選擇題題庫，上傳 JSON 或刪除題目">
+          <BookOpenCheck className="w-4 h-4 mr-1" />📚 題庫管理
+        </Button>
         {/* 刪除原始 PDF */}
         {false && book.pdfUrl && (bookPagesSummary?.splitPageCount ?? 0) > 0 ? (
           <Button variant="outline" size="sm" className="text-red-600 border-red-200 hover:bg-red-50" onClick={() => setShowDeletePdfConfirm(true)}
@@ -2659,6 +2666,261 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
           />
         </div>
       </div>
+    </div>
+    {/* 📚 題庫管理 Dialog */}
+    {showQuestionBankDialog && (
+      <Dialog open onOpenChange={(open) => { if (!open) setShowQuestionBankDialog(false); }}>
+        <DialogContent className="max-w-5xl max-h-[92vh] flex flex-col p-0 overflow-hidden">
+          <DialogHeader className="px-6 pt-5 pb-3 border-b">
+            <DialogTitle className="flex items-center gap-2 text-emerald-700">
+              <BookOpenCheck className="w-5 h-5" />
+              題庫管理 — {book.title}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="flex-1 overflow-y-auto">
+            <BookQuestionBankPanel bookId={bookId} bookTitle={book.title} />
+          </div>
+        </DialogContent>
+      </Dialog>
+    )}
+  );
+}
+
+// ===== 書本題庫管理面板 =====
+function BookQuestionBankPanel({ bookId, bookTitle }: { bookId: number; bookTitle: string }) {
+  const utils = trpc.useUtils();
+  const [selectedSetId, setSelectedSetId] = useState<number | null>(null);
+  const [showCreateSet, setShowCreateSet] = useState(false);
+  const [newSetTitle, setNewSetTitle] = useState('');
+  const [newSetSubject, setNewSetSubject] = useState('');
+  const [newSetYear, setNewSetYear] = useState('');
+  const [jsonInput, setJsonInput] = useState('');
+  const [jsonFile, setJsonFile] = useState<File | null>(null);
+  const [importPreview, setImportPreview] = useState<{ count: number; firstFew: any[] } | null>(null);
+  const [showImportDialog, setShowImportDialog] = useState(false);
+  const [questionFilter, setQuestionFilter] = useState('');
+
+  const { data: sets, refetch: refetchSets } = trpc.questionBankAdmin.listSets.useQuery({ bookId });
+  const { data: questions, refetch: refetchQuestions } = trpc.questionBankAdmin.listQuestions.useQuery(
+    { bankSetId: selectedSetId!, status: 'all' },
+    { enabled: !!selectedSetId }
+  );
+  const createSet = trpc.questionBankAdmin.createSet.useMutation({
+    onSuccess: (data) => {
+      toast.success('題庫已建立');
+      refetchSets();
+      setSelectedSetId(data.id);
+      setShowCreateSet(false);
+      setNewSetTitle(''); setNewSetSubject(''); setNewSetYear('');
+    },
+    onError: (err) => toast.error('建立失敗：' + err.message),
+  });
+  const deleteSet = trpc.questionBankAdmin.deleteSet.useMutation({
+    onSuccess: () => { toast.success('題庫已刪除'); refetchSets(); setSelectedSetId(null); },
+    onError: (err) => toast.error('刪除失敗：' + err.message),
+  });
+  const importQuestions = trpc.questionBankAdmin.importLocalQuestions.useMutation({
+    onSuccess: (data) => {
+      toast.success(`已匯入 ${data.imported} 道題目`);
+      refetchQuestions();
+      setShowImportDialog(false);
+      setJsonInput('');
+      setJsonFile(null);
+      setImportPreview(null);
+    },
+    onError: (err) => toast.error('匯入失敗：' + err.message),
+  });
+  const deleteQuestion = trpc.questionBankAdmin.deleteQuestion.useMutation({
+    onSuccess: () => { toast.success('題目已刪除'); refetchQuestions(); },
+    onError: (err) => toast.error('刪除失敗：' + err.message),
+  });
+
+  function parseJsonInput(raw: string) {
+    try {
+      const parsed = JSON.parse(raw);
+      const arr = Array.isArray(parsed) ? parsed : parsed.questions || parsed.items || [];
+      setImportPreview({ count: arr.length, firstFew: arr.slice(0, 3) });
+      return arr;
+    } catch {
+      toast.error('JSON 格式錯誤，請確認格式正確');
+      return null;
+    }
+  }
+
+  async function handleFileChange(file: File) {
+    setJsonFile(file);
+    const text = await file.text();
+    setJsonInput(text);
+    parseJsonInput(text);
+  }
+
+  function handleImport() {
+    if (!selectedSetId) return toast.error('請先選擇題庫');
+    const arr = parseJsonInput(jsonInput);
+    if (!arr) return;
+    importQuestions.mutate({ bankSetId: selectedSetId, questions: arr, autoApprove: true });
+  }
+
+  const filteredQuestions = (questions || []).filter(q =>
+    !questionFilter || q.question.includes(questionFilter)
+  );
+
+  return (
+    <div className="p-5 space-y-5">
+      {/* 題庫集列表 */}
+      <div className="flex items-center justify-between">
+        <h3 className="font-semibold text-gray-800">📂 題庫集</h3>
+        <Button size="sm" variant="outline" className="text-emerald-700 border-emerald-300"
+          onClick={() => setShowCreateSet(true)}>
+          <Plus className="w-4 h-4 mr-1" />建立新題庫
+        </Button>
+      </div>
+
+      {/* 建立新題庫表單 */}
+      {showCreateSet && (
+        <div className="border border-emerald-200 rounded-lg p-4 bg-emerald-50 space-y-3">
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <Label className="text-xs text-gray-600 mb-1 block">題庫名稱 *</Label>
+              <Input placeholder="例：114年選擇題" value={newSetTitle} onChange={e => setNewSetTitle(e.target.value)} className="h-8 text-sm" />
+            </div>
+            <div>
+              <Label className="text-xs text-gray-600 mb-1 block">科目</Label>
+              <Input placeholder="例：中級會計學" value={newSetSubject} onChange={e => setNewSetSubject(e.target.value)} className="h-8 text-sm" />
+            </div>
+            <div>
+              <Label className="text-xs text-gray-600 mb-1 block">年度</Label>
+              <Input placeholder="例：114" value={newSetYear} onChange={e => setNewSetYear(e.target.value)} className="h-8 text-sm" />
+            </div>
+          </div>
+          <div className="flex gap-2 justify-end">
+            <Button size="sm" variant="outline" onClick={() => setShowCreateSet(false)}>取消</Button>
+            <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white"
+              disabled={!newSetTitle || createSet.isPending}
+              onClick={() => createSet.mutate({ title: newSetTitle, subject: newSetSubject || undefined, examYear: newSetYear ? parseInt(newSetYear) : undefined, bookId })}>
+              {createSet.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : '建立'}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* 題庫集列表 */}
+      {!sets || sets.length === 0 ? (
+        <div className="text-center py-8 text-gray-400 text-sm">尚未建立任何題庫，點擊「建立新題庫」開始</div>
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          {sets.map(s => (
+            <div key={s.id}
+              className={`border rounded-lg p-3 cursor-pointer transition-all ${
+                selectedSetId === s.id ? 'border-emerald-400 bg-emerald-50' : 'border-gray-200 hover:border-emerald-300'
+              }`}
+              onClick={() => setSelectedSetId(s.id)}>
+              <div className="flex items-start justify-between">
+                <div>
+                  <div className="font-medium text-sm text-gray-800">{s.title}</div>
+                  <div className="text-xs text-gray-500 mt-0.5">
+                    {s.subject && <span className="mr-2">{s.subject}</span>}
+                    {s.examYear && <span className="mr-2">{s.examYear}年</span>}
+                    <span className="text-emerald-600">{s.questionCount ?? 0} 題</span>
+                  </div>
+                </div>
+                <Button size="sm" variant="ghost" className="text-red-400 hover:text-red-600 h-7 w-7 p-0"
+                  onClick={e => { e.stopPropagation(); if (confirm('確定刪除此題庫？')) deleteSet.mutate({ id: s.id }); }}>
+                  <Trash2 className="w-3.5 h-3.5" />
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* 選中題庫的題目管理 */}
+      {selectedSetId && (
+        <>
+          <div className="border-t pt-4">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="font-semibold text-gray-800">📝 題目列表</h3>
+              <div className="flex gap-2">
+                <Input placeholder="搜尋題目..." value={questionFilter} onChange={e => setQuestionFilter(e.target.value)} className="h-8 text-sm w-40" />
+                <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                  onClick={() => setShowImportDialog(true)}>
+                  <Upload className="w-4 h-4 mr-1" />上傳 JSON
+                </Button>
+              </div>
+            </div>
+
+            {!questions ? (
+              <div className="text-center py-4 text-gray-400 text-sm"><Loader2 className="w-4 h-4 animate-spin inline mr-1" />載入中...</div>
+            ) : filteredQuestions.length === 0 ? (
+              <div className="text-center py-8 text-gray-400 text-sm">尚無題目，點擊「上傳 JSON」匯入</div>
+            ) : (
+              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                {filteredQuestions.map((q, i) => (
+                  <div key={q.id} className="border border-gray-100 rounded-lg p-3 bg-white hover:bg-gray-50">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm text-gray-800 font-medium">{i + 1}. {q.question.slice(0, 80)}{q.question.length > 80 ? '...' : ''}</div>
+                        <div className="text-xs text-gray-500 mt-1">答案：{q.answer} {q.sourcePage ? `· 第 ${q.sourcePage} 頁` : ''}</div>
+                      </div>
+                      <Button size="sm" variant="ghost" className="text-red-400 hover:text-red-600 h-7 w-7 p-0 shrink-0"
+                        onClick={() => { if (confirm('確定刪除此題目？')) deleteQuestion.mutate({ id: q.id }); }}>
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* 上傳 JSON Dialog */}
+      {showImportDialog && (
+        <Dialog open onOpenChange={(open) => { if (!open) { setShowImportDialog(false); setImportPreview(null); setJsonInput(''); setJsonFile(null); } }}>
+          <DialogContent className="max-w-2xl">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-emerald-700">
+                <Upload className="w-5 h-5" />上傳選擇題 JSON
+              </DialogTitle>
+              <DialogDescription>支援 Google AI / ChatGPT / Claude 回傳的 JSON 格式</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-2">
+              {/* 上傳檔案 */}
+              <div>
+                <Label className="text-sm font-medium mb-1.5 block">選擇 JSON 檔案</Label>
+                <input type="file" accept=".json" className="block w-full text-sm text-gray-600 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-sm file:font-medium file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer border border-gray-200 rounded-md p-1"
+                  onChange={e => { const f = e.target.files?.[0]; if (f) handleFileChange(f); }} />
+              </div>
+              {/* 或貼上 JSON */}
+              <div>
+                <Label className="text-sm font-medium mb-1.5 block">或直接貼上 JSON</Label>
+                <Textarea placeholder='[{"question_number":1,"question":"題目...","options":{"A":"...","B":"...","C":"...","D":"..."},"answer":"A","explanation":"解析","source_page":1}]'
+                  value={jsonInput}
+                  onChange={e => { setJsonInput(e.target.value); if (e.target.value.length > 10) parseJsonInput(e.target.value); }}
+                  className="h-32 text-xs font-mono" />
+              </div>
+              {/* 預覽 */}
+              {importPreview && (
+                <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3">
+                  <div className="text-sm font-medium text-emerald-700 mb-2">✅ 解析成功：共 {importPreview.count} 道題目</div>
+                  {importPreview.firstFew.map((q, i) => (
+                    <div key={i} className="text-xs text-gray-600 mb-1">{i + 1}. {(q.question || q.q || '').slice(0, 60)}...</div>
+                  ))}
+                </div>
+              )}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => { setShowImportDialog(false); setImportPreview(null); setJsonInput(''); setJsonFile(null); }}>取消</Button>
+              <Button className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                disabled={!jsonInput || !importPreview || importQuestions.isPending}
+                onClick={handleImport}>
+                {importQuestions.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />匯入中...</> : `匯入 ${importPreview?.count ?? 0} 道題目`}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }

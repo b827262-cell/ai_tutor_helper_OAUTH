@@ -15163,8 +15163,8 @@ ${contentSummary}`;
           const bank = banks.find(b => b.id === input.bankId);
           if (!bank) throw new TRPCError({ code: 'NOT_FOUND', message: '題庫不存在' });
 
-          // 選擇題必須驗證 importToken
-          if ((bank as any).questionType === 'choice') {
+          // 選擇題必須驗證 importToken（管理者跳過驗證）
+          if ((bank as any).questionType === 'choice' && ctx.user.role !== 'admin') {
             if (!input.importToken) {
               throw new TRPCError({ code: 'FORBIDDEN', message: '選擇題需要驗證碼，請從「截圖問 AI」的「📝 測驗模式」取得 Prompt，再請 AI 回傳 JSON' });
             }

@@ -254,6 +254,7 @@ export const questionBankAdminRouter = {
       pdfKey: z.string().optional(),
       totalPages: z.number().default(0),
       description: z.string().optional(),
+      bookId: z.number().optional(), // 建立後自動關聯到書本
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -270,17 +271,46 @@ export const questionBankAdminRouter = {
         createdBy: ctx.user.id,
         status: 'draft',
       });
-      return { id: (result as any).insertId as number };
+      const newId = (result as any).insertId as number;
+      // 若指定 bookId，自動建立書本關聯
+      if (input.bookId) {
+        await db.insert(questionBankBookLinks).values({ bankSetId: newId, bookId: input.bookId });
+      }
+      return { id: newId };
     }),
 
   // 取得所有題庫集列表
   listSets: adminProcedure
     .input(z.object({
       status: z.enum(['draft', 'published', 'all']).default('all'),
+      bookId: z.number().optional(), // 如果指定 bookId，只回傳關聯到該書本的題庫集
     }))
     .query(async ({ input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+      // 如果指定 bookId，透過 book_links 筛選
+      if (input.bookId) {
+        const linkedRows = await db.select({
+          id: questionBankSets.id,
+          title: questionBankSets.title,
+          subject: questionBankSets.subject,
+          examYear: questionBankSets.examYear,
+          examName: questionBankSets.examName,
+          status: questionBankSets.status,
+          totalPages: questionBankSets.totalPages,
+          pdfUrl: questionBankSets.pdfUrl,
+          createdAt: questionBankSets.createdAt,
+          questionCount: sql<number>`(SELECT COUNT(*) FROM question_bank_questions WHERE bank_set_id = ${questionBankSets.id} AND status = 'approved')`,
+          pendingCount: sql<number>`(SELECT COUNT(*) FROM question_bank_questions WHERE bank_set_id = ${questionBankSets.id} AND status = 'pending')`,
+        })
+          .from(questionBankSets)
+          .innerJoin(questionBankBookLinks, eq(questionBankBookLinks.bankSetId, questionBankSets.id))
+          .where(eq(questionBankBookLinks.bookId, input.bookId))
+          .orderBy(desc(questionBankSets.createdAt));
+        return linkedRows;
+      }
+
       const rows = await db.select({
         id: questionBankSets.id,
         title: questionBankSets.title,
@@ -457,6 +487,7 @@ export const questionBankAdminRouter = {
       defaultSourceLabel: z.string().max(300).optional(),
       replaceExisting: z.boolean().optional().default(false),
       dryRun: z.boolean().optional().default(false),
+      autoApprove: z.boolean().optional().default(false), // 管理者直接 approved，不需審核
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -555,7 +586,7 @@ export const questionBankAdminRouter = {
           questionType: q.questionType,
           hasTable: q.hasTable ? 1 : 0,
           sortOrder: q.sortOrder,
-          status: 'pending',
+          status: input.autoApprove ? 'approved' : 'pending',
           reviewNote: q.warnings.length ? q.warnings.join("; ") : null,
         });
         imported++;

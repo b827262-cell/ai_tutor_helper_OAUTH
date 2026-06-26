@@ -11,7 +11,7 @@ import {
   Coins, Users, Database, TrendingUp, Settings, ClipboardCheck,
   PenSquare, UserCheck, AlertTriangle, BookMarked, ToggleLeft,
   Smile, KeyRound, Globe, Headphones, Menu, X, GripVertical, Video, Network, CalendarDays, Layers, Ticket,
-  Eye, EyeOff,
+  Eye, EyeOff, Upload,
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -95,6 +95,7 @@ const ALL_NAV_ITEMS = [
   { path: "/admin/content-overview", label: "學生內容總覽", icon: BarChart3, permission: "view_dashboard" },
   // ==================== 題庫中心 ====================
   { path: "/admin/question-bank-center", label: "📚 題庫中心（PDF辨識）", icon: BookOpen, permission: "view_dashboard" },
+  { path: "/admin/question-bank-import", label: "📥 題庫 JSON 匯入", icon: Upload, permission: "view_dashboard" },
 ];
 
 // 單一可排序的側欄項目
