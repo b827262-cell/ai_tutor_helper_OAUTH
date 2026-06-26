@@ -322,8 +322,8 @@ export const questionBankAdminRouter = {
         totalPages: questionBankSets.totalPages,
         pdfUrl: questionBankSets.pdfUrl,
         createdAt: questionBankSets.createdAt,
-        questionCount: sql<number>`(SELECT COUNT(*) FROM question_bank_questions WHERE bank_set_id = ${questionBankSets.id} AND status = 'approved')`,
-        pendingCount: sql<number>`(SELECT COUNT(*) FROM question_bank_questions WHERE bank_set_id = ${questionBankSets.id} AND status = 'pending')`,
+        questionCount: sql<number>`(SELECT COUNT(*) FROM question_bank_questions WHERE bank_set_id = question_bank_sets.id AND status = 'approved')`,
+        pendingCount: sql<number>`(SELECT COUNT(*) FROM question_bank_questions WHERE bank_set_id = question_bank_sets.id AND status = 'pending')`,
       };
 
       let rows;
