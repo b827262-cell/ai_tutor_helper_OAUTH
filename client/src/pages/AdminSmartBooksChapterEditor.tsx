@@ -1435,12 +1435,52 @@ export function ChapterEditor({
                 >
                   {editingId === ch.id ? (
                     <div className="space-y-2">
-                      <Input
-                        value={editTitle}
-                        onChange={e => setEditTitle(e.target.value)}
-                        placeholder="章節標題"
-                        className="text-sm h-8"
-                      />
+                      <div className="flex items-center gap-1">
+                        <Input
+                          value={ocrLoading ? '辨識中...' : editTitle}
+                          onChange={e => setEditTitle(e.target.value)}
+                          placeholder="章節標題（可貼上截圖自動 OCR）"
+                          className="text-sm h-8 flex-1"
+                          disabled={ocrLoading}
+                          onPaste={async (e) => {
+                            const items = e.clipboardData?.items;
+                            if (!items) return;
+                            for (const item of Array.from(items)) {
+                              if (item.type.startsWith('image/')) {
+                                e.preventDefault();
+                                const file = item.getAsFile();
+                                if (!file) continue;
+                                compressImage(file, 1920, 0.8).then(async (compressed) => {
+                                  setOcrLoading(true);
+                                  try {
+                                    const result = await ocrImageMutation.mutateAsync({ base64Image: compressed });
+                                    setEditTitle(result.text);
+                                  } catch (err) {
+                                    toast.error('OCR 辨識失敗，請重試');
+                                  } finally {
+                                    setOcrLoading(false);
+                                  }
+                                }).catch(() => {
+                                  const reader = new FileReader();
+                                  reader.onload = async (ev) => {
+                                    const base64 = ev.target?.result as string;
+                                    setOcrLoading(true);
+                                    try {
+                                      const result = await ocrImageMutation.mutateAsync({ base64Image: base64 });
+                                      setEditTitle(result.text);
+                                    } catch {}
+                                    finally { setOcrLoading(false); }
+                                  };
+                                  reader.readAsDataURL(file);
+                                });
+                                break;
+                              }
+                            }
+                          }}
+                          title="貼上截圖可自動 OCR 辨識文字"
+                        />
+                        {ocrLoading && <Loader2 className="w-4 h-4 animate-spin text-blue-500 shrink-0" />}
+                      </div>
                       {editTitle.trim() && (
                         <div className="flex items-center gap-1.5 px-2 py-1 bg-blue-50 border border-blue-200 rounded text-xs">
                           <span className="text-blue-400 shrink-0">預覽：</span>
