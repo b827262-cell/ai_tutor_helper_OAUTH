@@ -48,6 +48,7 @@ import {
   Eye,
   EyeOff,
   Link,
+  Link2,
   CheckCircle,
   XCircle,
   Loader2,
@@ -3023,6 +3024,9 @@ function BookQuestionBankPanel({ bookId, pdfUrl, onJumpPage }: { bookId: number;
   const [batchLog, setBatchLog] = useState<{ pages: string; count: number; time: string }[]>([]);
   const [editingQuestion, setEditingQuestion] = useState<any | null>(null);
   const [showAiScanDialog, setShowAiScanDialog] = useState(false);
+  // 關聯書本 Dialog
+  const [linkDialogSetId, setLinkDialogSetId] = useState<number | null>(null);
+  const [linkSelectedBookIds, setLinkSelectedBookIds] = useState<number[]>([]);
   const [aiScanFrom, setAiScanFrom] = useState('');
   const [aiScanTo, setAiScanTo] = useState('');
   const [aiScanProgress, setAiScanProgress] = useState<{ current: number; total: number; results: Array<{ page: number; saved: number; error?: string }> } | null>(null);
@@ -3032,6 +3036,21 @@ function BookQuestionBankPanel({ bookId, pdfUrl, onJumpPage }: { bookId: number;
   const [editExplanation, setEditExplanation] = useState('');
 
   const { data: sets, refetch: refetchSets } = trpc.questionBankAdmin.listSets.useQuery({ bookId });
+  // 所有書本列表（供關聯書本選擇器使用）
+  const { data: allBooks = [] } = trpc.smartBookAdmin.list.useQuery();
+  // 目前選中題庫集的已關聯書本
+  const { data: currentBookLinks = [], refetch: refetchBookLinks } = trpc.questionBankAdmin.getBookLinks.useQuery(
+    { bankSetId: linkDialogSetId! },
+    { enabled: !!linkDialogSetId }
+  );
+  const setBookLinksMutation = trpc.questionBankAdmin.setBookLinks.useMutation({
+    onSuccess: () => {
+      toast.success('✅ 關聯書本已更新');
+      refetchBookLinks();
+      setLinkDialogSetId(null);
+    },
+    onError: (err) => toast.error('更新失敗：' + err.message),
+  });
   const { data: questions, refetch: refetchQuestions } = trpc.questionBankAdmin.listQuestions.useQuery(
     { bankSetId: selectedSetId!, status: 'all' },
     { enabled: !!selectedSetId }
@@ -3255,6 +3274,16 @@ function BookQuestionBankPanel({ bookId, pdfUrl, onJumpPage }: { bookId: number;
                       disabled={updateSetStatus.isPending}
                     >
                       {s.status === 'published' ? '取消發布' : '發布'}
+                    </button>
+                    <button
+                      className="text-xs px-2 py-0.5 rounded border border-blue-300 text-blue-600 hover:bg-blue-50 font-medium transition-colors flex items-center gap-1"
+                      onClick={e => {
+                        e.stopPropagation();
+                        setLinkDialogSetId(s.id);
+                        setLinkSelectedBookIds([]);
+                      }}
+                    >
+                      <Link2 className="w-3 h-3" />關聯書本
                     </button>
                   </div>
                 </div>
@@ -3486,6 +3515,77 @@ function BookQuestionBankPanel({ bookId, pdfUrl, onJumpPage }: { bookId: number;
               >
                 {batchRecognize.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />辨識中...</> : <><Sparkles className="w-4 h-4 mr-1" />開始 AI 辨識</>}
               </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* 關聯書本 Dialog */}
+      {linkDialogSetId && (
+        <Dialog open onOpenChange={(open) => { if (!open) setLinkDialogSetId(null); }}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-blue-700">
+                <Link2 className="w-5 h-5" />關聯書本設定
+              </DialogTitle>
+              <DialogDescription>
+                設定此題庫集關聯的書本，學生在書本的「我的題庫」頁面可以看到並練習此題庫集。
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3 py-2">
+              {/* 目前已關聯的書本 */}
+              {(currentBookLinks as any[]).length > 0 && (
+                <div className="bg-blue-50 rounded-lg p-3">
+                  <div className="text-xs font-medium text-blue-700 mb-2">目前已關聯的書本</div>
+                  <div className="space-y-1.5">
+                    {(currentBookLinks as any[]).map((link: any) => (
+                      <div key={link.linkId} className="flex items-center justify-between bg-white rounded px-3 py-1.5 border border-blue-200">
+                        <span className="text-sm text-gray-800">{link.bookTitle || `書本 #${link.bookId}`}</span>
+                        <button
+                          className="text-xs text-red-500 hover:text-red-700"
+                          onClick={() => {
+                            const newIds = (currentBookLinks as any[]).filter((l: any) => l.bookId !== link.bookId).map((l: any) => l.bookId);
+                            setBookLinksMutation.mutate({ bankSetId: linkDialogSetId, bookIds: newIds });
+                          }}
+                          disabled={setBookLinksMutation.isPending}
+                        >移除</button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {/* 新增關聯書本下拉選單 */}
+              {(() => {
+                const linkedIds = new Set((currentBookLinks as any[]).map((l: any) => l.bookId));
+                const available = (allBooks as any[]).filter((b: any) => !linkedIds.has(b.id));
+                if (available.length === 0) return (
+                  <p className="text-sm text-muted-foreground text-center py-2">所有書本已全部關聯</p>
+                );
+                return (
+                  <div>
+                    <label className="text-xs font-medium text-gray-600 mb-1 block">新增關聯書本</label>
+                    <select
+                      className="w-full border border-gray-200 rounded-md px-3 py-2 text-sm bg-white"
+                      defaultValue=""
+                      onChange={e => {
+                        const bookId = parseInt(e.target.value);
+                        if (!bookId) return;
+                        const newIds = [...(currentBookLinks as any[]).map((l: any) => l.bookId), bookId];
+                        setBookLinksMutation.mutate({ bankSetId: linkDialogSetId, bookIds: newIds });
+                        e.target.value = '';
+                      }}
+                    >
+                      <option value="">— 選擇要新增關聯的書本 —</option>
+                      {available.map((b: any) => (
+                        <option key={b.id} value={String(b.id)}>{b.title}</option>
+                      ))}
+                    </select>
+                  </div>
+                );
+              })()}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setLinkDialogSetId(null)}>關閉</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
