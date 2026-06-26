@@ -4978,6 +4978,7 @@ ${base}`;
                             )}
                           </div>
                           <div className="flex gap-1.5">
+                            {!isTextSelectDialog && (
                             <button
                               className="flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-blue-500 hover:bg-blue-600 text-white font-medium transition-colors"
                               onClick={async () => {
@@ -4995,12 +4996,30 @@ ${base}`;
                               <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
                               複製圖片
                             </button>
+                            )}
                             <button
                               className="flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-white/70 dark:bg-black/20 border border-current/20 hover:bg-white dark:hover:bg-black/30 font-medium transition-colors"
                               onClick={async () => {
                                 try {
-                                  await navigator.clipboard.writeText(promptText);
-                                  toast.success('Prompt 已複製！貼到 AI 輸入框後，再貼上圖片送出 ✅', { duration: 2500 });
+                                  const copyText = isTextSelectDialog ? (() => {
+                                    const tokenStr2 = importToken ? importToken : '';
+                                    const sel = editedPageText.trim();
+                                    return isQuizPromptMode === 'choice'
+                                      ? `請根據以下文字出選擇題，只處理題目和四個選項都完整的題目。請回傳 JSON 陣列格式（不要有其他說明文字）：\n[{"q":"題目文字（不含選項），如有表格用 HTML <table> 輸出","opts":["選項一的內容","選項二的內容","選項三的內容","選項四的內容"],"ans":"A","explain":"解析說明","_token":"${tokenStr2}"}]\n注意：1) opts 陣列中每個選項只寫選項內容，不要包含 A. B. C. D. 前綴。 2) ans 只填選項字母（A/B/C/D），explain 請給出詳細解析。3) 每一題都必須包含 _token 欄位，內容不變。\n\n文字內容：\n${sel}`
+                                      : isQuizPromptMode === 'generate'
+                                      ? `請根據以下文字出一道選擇題。只呈現「題目」和「四個選項（A/B/C/D）」，不要附上答案和解析（讓學生先作答）。所有文字使用繁體中文。\n\n文字內容：\n${sel}`
+                                      : isQuizPromptMode === 'draw' || isQuizPromptMode === 'mindmap'
+                                      ? (() => { const styleMap: Record<string,string>={manga:'漫畫',cute:'可愛',illustration:'插畫',realistic:'寫實',sketch:'簡筆',mindmap_manga:'漫畫心智圖',mindmap_cute:'可愛心智圖',mindmap_illustration:'插畫心智圖',mindmap_realistic:'寫實心智圖',mindmap_sketch:'簡筆心智圖'}; const style=styleMap[analyzePromptDetail]??'插畫'; return `本內容為教育學術教材，嚴禁生成任何暴力、色情或敏感內容。請根據以下文字，提取核心概念與層級關係，用${style}風格生成一張視覺化${isQuizPromptMode==='mindmap'?'心智圖':'資訊圖表'}，圖片比例 16:9 橫式。所有文字必須使用繁體中文。\n\n文字內容：\n${sel}`; })()
+                                      : analyzePromptDetail === 'brief'
+                                      ? `請精簡給出解答或觀念重點，不需要長篇說明，直接條列關鍵步驟或結論。回答格式：《解析》：（精簡條列解答）\n\n文字內容：\n${sel}`
+                                      : analyzePromptDetail === 'plain'
+                                      ? `請用白話文重新解釋每個概念，讓初學者也能理解，並舉一個生活中的實際例子說明。所有文字必須使用繁體中文。\n\n文字內容：\n${sel}`
+                                      : analyzePromptDetail === 'keypoints'
+                                      ? `請分析這段內容在考試中最可能出現的考點，列出：1.高頻考點 2.常見題型 3.答題關鍵字 4.易混淆概念提醒。所有文字必須使用繁體中文。\n\n文字內容：\n${sel}`
+                                      : `請判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。所有文字使用繁體中文。\n\n文字內容：\n${sel}`;
+                                  })() : promptText;
+                                  await navigator.clipboard.writeText(copyText);
+                                  toast.success(isTextSelectDialog ? 'Prompt 已複製！貼到 AI 輸入框即可 ✅' : 'Prompt 已複製！貼到 AI 輸入框後，再貼上圖片送出 ✅', { duration: 2500 });
                                 } catch {
                                   toast.error('複製失敗，請手動複製');
                                 }
