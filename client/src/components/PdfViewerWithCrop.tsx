@@ -44,6 +44,8 @@ export default function PdfViewerWithCrop({
   const [internalScale, setInternalScale] = useState<number>(1.3);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [localBlobUrl, setLocalBlobUrl] = useState<string | null>(null);
+  const localFileInputRef = useRef<HTMLInputElement>(null);
   
   // Use external pageNumber if provided, otherwise use internal state
   const pageNumber = externalPageNumber !== undefined ? externalPageNumber : internalPageNumber;
@@ -84,6 +86,7 @@ export default function PdfViewerWithCrop({
   // 透過後端代理載入 PDF，繞過 CORS 限制
   // base64 data URI 不走代理（避免 414 URI Too Long）
   const proxiedUrl = useMemo(() => {
+    if (localBlobUrl) return localBlobUrl; // 本機檔案覆寫
     if (!url) return url;
     if (url.startsWith('data:')) return url; // base64 直接使用
     if (url.startsWith('blob:')) return url; // blob URL 直接使用
@@ -103,7 +106,7 @@ export default function PdfViewerWithCrop({
       }
     } catch {}
     return `/api/pdf-proxy?url=${encodeURIComponent(url)}`;
-  }, [url]);
+  }, [url, localBlobUrl]);
   const fileConfig = useMemo(() => ({
     url: proxiedUrl,
     withCredentials: false,
@@ -311,19 +314,52 @@ export default function PdfViewerWithCrop({
             <div className="text-center px-4">
               <p className="text-sm text-destructive mb-2">{error}</p>
               <p className="text-xs text-muted-foreground mb-4">
-                此 PDF 來源伺服器可能限制了雲端代理存取，請直接在瀏覽器開啟原始連結。
+                此 PDF 無法透過雲端代理載入。可選擇：「在線開啟」直接在瀏覽器閱讀，或「下載 PDF」後點「開啟本機 PDF」載入。
               </p>
-              {url && !url.startsWith('blob:') && !url.startsWith('data:') && !url.startsWith('/') && (
-                <a
-                  href={url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors"
+              <div className="flex flex-col sm:flex-row gap-2 justify-center">
+                {url && !url.startsWith('blob:') && !url.startsWith('data:') && !url.startsWith('/') && (
+                  <>
+                    <a
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      在線開啟
+                    </a>
+                    <a
+                      href={url}
+                      download
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-500 text-white text-sm font-medium hover:bg-amber-600 transition-colors"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                      下載 PDF
+                    </a>
+                  </>
+                )}
+                <button
+                  onClick={() => localFileInputRef.current?.click()}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-green-600 text-white text-sm font-medium hover:bg-green-700 transition-colors"
                 >
-                  <ExternalLink className="w-4 h-4" />
-                  在新分頁開啟 PDF
-                </a>
-              )}
+                  <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                  開啟本機 PDF
+                </button>
+              </div>
+              <input
+                ref={localFileInputRef}
+                type="file"
+                accept=".pdf,application/pdf"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const blobUrl = URL.createObjectURL(file);
+                  setLocalBlobUrl(blobUrl);
+                  setError(null);
+                  setLoading(true);
+                }}
+              />
             </div>
           </div>
         )}

@@ -1525,14 +1525,24 @@ export default function GetExamPaper() {
             className="text-sm font-mono mb-3"
             autoFocus
           />
-          <Button
-            onClick={() => handleOpenReader()}
-            disabled={!pdfUrl.trim()}
-            className="w-full gap-2 bg-blue-600 hover:bg-blue-700 text-white"
-          >
-            <FileText className="w-4 h-4" />
-            開啟 PDF 閱讀器
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              onClick={() => handleOpenReader()}
+              disabled={!pdfUrl.trim()}
+              className="flex-1 gap-2 bg-blue-600 hover:bg-blue-700 text-white"
+            >
+              <FileText className="w-4 h-4" />
+              開啟 PDF 閱讀器
+            </Button>
+            <Button
+              onClick={() => localFileInputRef.current?.click()}
+              variant="outline"
+              className="gap-2 border-amber-400 text-amber-700 hover:bg-amber-50"
+            >
+              <FolderOpen className="w-4 h-4" />
+              開啟本機 PDF
+            </Button>
+          </div>
         </div>
 
         {/* 步驟一 */}
