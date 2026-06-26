@@ -238,6 +238,9 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [toolboxInputA, setToolboxInputA] = useState(''); // 工具輸入框 A（概念/關鍵字）
   const [toolboxInputB, setToolboxInputB] = useState(''); // 工具輸入框 B（概念 PK 用）
   const [lastOcrScreenshotDataUrl, setLastOcrScreenshotDataUrl] = useState<string>(''); // 上次截圖的圖片（跨對話框保留）
+  const [isMergingNextPage, setIsMergingNextPage] = useState(false); // 是否正在合併下一頁
+  const [mergedExtraPages, setMergedExtraPages] = useState(0); // 已合併的額外頁數（0=只有截圖, 1=+1頁, 2=+2頁）
+  const [baseOcrScreenshotDataUrl, setBaseOcrScreenshotDataUrl] = useState<string>(''); // 原始截圖（合併前）
   const [showOcrChoiceMenu, setShowOcrChoiceMenu] = useState(false); // 是否顯示「使用上次截圖 / 重新框選」提示框
   const ocrChoiceBtnRef = React.useRef<HTMLButtonElement | null>(null); // 截圖問 AI 按鈕的 ref（用於定位提示框）
   const pdfViewportCaptureFnRef = React.useRef<(() => string | null) | null>(null); // PdfViewer 暴露的整頁截圖函數
@@ -2908,6 +2911,8 @@ ${base}`;
                 // 2. 開啟截圖模式的選 AI 介面（跳過 OCR）
                 setOcrScreenshotDataUrl(croppedDataUrl);
                 setLastOcrScreenshotDataUrl(croppedDataUrl); // 保存上次截圖
+                setBaseOcrScreenshotDataUrl(croppedDataUrl); // 保存原始截圖（合併前）
+                setMergedExtraPages(0); // 重置合併頁數
                 setIsOcrScreenshot(true);
                 setEditedPageText('');
                 setPageTextNextPageAdded(false);
@@ -4453,8 +4458,136 @@ ${base}`;
               {isOcrScreenshot ? (
                 <div className="flex flex-col items-center gap-3">
                   <img src={ocrScreenshotDataUrl} alt="截圖預覽" className="max-w-full max-h-48 rounded-lg border border-border object-contain" />
+                  {/* 跨頁合併按鈕 */}
+                  <div className="flex gap-2 w-full">
+                    <button
+                      className={`flex-1 flex items-center justify-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors ${
+                        mergedExtraPages === 1
+                          ? 'bg-orange-500 text-white border-orange-500'
+                          : 'bg-card text-muted-foreground border-border hover:border-orange-400 hover:text-orange-600'
+                      }`}
+                      disabled={isMergingNextPage}
+                      onClick={async () => {
+                        if (mergedExtraPages === 1) {
+                          // 已是 +1頁，還原為原始截圖
+                          setOcrScreenshotDataUrl(baseOcrScreenshotDataUrl);
+                          setMergedExtraPages(0);
+                          toast.success('已還原為原始截圖');
+                          return;
+                        }
+                        if (!pdfUrl || !baseOcrScreenshotDataUrl) return;
+                        const targetPage = currentPage + 1;
+                        if (targetPage > (selectedBook?.totalPages ?? 9999)) { toast.error('已是最後一頁'); return; }
+                        setIsMergingNextPage(true);
+                        try {
+                          const { pdfjs } = await import('react-pdf');
+                          const loadingTask = pdfjs.getDocument({ url: pdfUrl, withCredentials: true });
+                          const doc = await loadingTask.promise;
+                          const page = await doc.getPage(targetPage);
+                          const viewport = page.getViewport({ scale: 2.0 });
+                          const offCanvas = document.createElement('canvas');
+                          offCanvas.width = viewport.width;
+                          offCanvas.height = viewport.height;
+                          const offCtx = offCanvas.getContext('2d')!;
+                          offCtx.fillStyle = '#ffffff';
+                          offCtx.fillRect(0, 0, offCanvas.width, offCanvas.height);
+                          await page.render({ canvasContext: offCtx, viewport }).promise;
+                          const nextPageDataUrl = offCanvas.toDataURL('image/png');
+                          // 合併原始截圖 + 下一頁
+                          const baseImg = new Image(); baseImg.src = baseOcrScreenshotDataUrl;
+                          const nextImg = new Image(); nextImg.src = nextPageDataUrl;
+                          await Promise.all([new Promise(r => { baseImg.onload = r; }), new Promise(r => { nextImg.onload = r; })]);
+                          const mergeW = Math.max(baseImg.width, nextImg.width);
+                          const mergeH = baseImg.height + nextImg.height;
+                          const mergeCanvas = document.createElement('canvas');
+                          mergeCanvas.width = mergeW; mergeCanvas.height = mergeH;
+                          const mCtx = mergeCanvas.getContext('2d')!;
+                          mCtx.fillStyle = '#ffffff'; mCtx.fillRect(0, 0, mergeW, mergeH);
+                          mCtx.drawImage(baseImg, 0, 0);
+                          mCtx.drawImage(nextImg, 0, baseImg.height);
+                          const mergedUrl = mergeCanvas.toDataURL('image/png');
+                          setOcrScreenshotDataUrl(mergedUrl);
+                          setMergedExtraPages(1);
+                          // 更新剪貼簿
+                          mergeCanvas.toBlob(async (blob) => {
+                            if (blob && navigator.clipboard?.write) {
+                              try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); } catch {}
+                            }
+                          }, 'image/png');
+                          toast.success('已合併第 ' + targetPage + ' 頁，圖片已更新到剪貼簿');
+                        } catch (e) { toast.error('合併失敗，請重試'); }
+                        finally { setIsMergingNextPage(false); }
+                      }}
+                    >
+                      {isMergingNextPage && mergedExtraPages < 1 ? (
+                        <svg className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
+                      ) : mergedExtraPages === 1 ? '✓ +1頁 (點擊還原)' : '+1頁'}
+                    </button>
+                    <button
+                      className={`flex-1 flex items-center justify-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors ${
+                        mergedExtraPages === 2
+                          ? 'bg-orange-500 text-white border-orange-500'
+                          : 'bg-card text-muted-foreground border-border hover:border-orange-400 hover:text-orange-600'
+                      }`}
+                      disabled={isMergingNextPage}
+                      onClick={async () => {
+                        if (mergedExtraPages === 2) {
+                          setOcrScreenshotDataUrl(baseOcrScreenshotDataUrl);
+                          setMergedExtraPages(0);
+                          toast.success('已還原為原始截圖');
+                          return;
+                        }
+                        if (!pdfUrl || !baseOcrScreenshotDataUrl) return;
+                        const totalExtra = 2;
+                        const maxPage = selectedBook?.totalPages ?? 9999;
+                        if (currentPage + 1 > maxPage) { toast.error('已是最後一頁'); return; }
+                        setIsMergingNextPage(true);
+                        try {
+                          const { pdfjs } = await import('react-pdf');
+                          const loadingTask = pdfjs.getDocument({ url: pdfUrl, withCredentials: true });
+                          const doc = await loadingTask.promise;
+                          const extraDataUrls: string[] = [];
+                          for (let i = 1; i <= totalExtra; i++) {
+                            const tp = currentPage + i;
+                            if (tp > maxPage) break;
+                            const page = await doc.getPage(tp);
+                            const viewport = page.getViewport({ scale: 2.0 });
+                            const oc = document.createElement('canvas');
+                            oc.width = viewport.width; oc.height = viewport.height;
+                            const octx = oc.getContext('2d')!;
+                            octx.fillStyle = '#ffffff'; octx.fillRect(0, 0, oc.width, oc.height);
+                            await page.render({ canvasContext: octx, viewport }).promise;
+                            extraDataUrls.push(oc.toDataURL('image/png'));
+                          }
+                          const allImgs = await Promise.all([baseOcrScreenshotDataUrl, ...extraDataUrls].map(url => new Promise<HTMLImageElement>(r => { const img = new Image(); img.onload = () => r(img); img.src = url; })));
+                          const mergeW = Math.max(...allImgs.map(i => i.width));
+                          const mergeH = allImgs.reduce((s, i) => s + i.height, 0);
+                          const mc = document.createElement('canvas');
+                          mc.width = mergeW; mc.height = mergeH;
+                          const mctx = mc.getContext('2d')!;
+                          mctx.fillStyle = '#ffffff'; mctx.fillRect(0, 0, mergeW, mergeH);
+                          let y = 0;
+                          for (const img of allImgs) { mctx.drawImage(img, 0, y); y += img.height; }
+                          const mergedUrl = mc.toDataURL('image/png');
+                          setOcrScreenshotDataUrl(mergedUrl);
+                          setMergedExtraPages(2);
+                          mc.toBlob(async (blob) => {
+                            if (blob && navigator.clipboard?.write) {
+                              try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); } catch {}
+                            }
+                          }, 'image/png');
+                          toast.success('已合併 ' + extraDataUrls.length + ' 頁，圖片已更新到剪貼簿');
+                        } catch { toast.error('合併失敗'); }
+                        finally { setIsMergingNextPage(false); }
+                      }}
+                    >
+                      {isMergingNextPage && mergedExtraPages < 2 ? (
+                        <svg className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
+                      ) : mergedExtraPages === 2 ? '✓ +2頁 (點擊還原)' : '+2頁'}
+                    </button>
+                  </div>
                   <p className="text-xs text-muted-foreground text-center">
-                    📸 點任一 AI 按鈕，圖片自動複製到剪貼簿並開啟 AI，貼上圖片後送出即可！
+                    {mergedExtraPages > 0 ? `✅ 已合併 ${mergedExtraPages} 頁，圖片已更新到剪貼簿` : '📸 點任一 AI 按鈕，圖片自動複製到剪貼簿並開啟 AI，貼上圖片後送出即可！'}
                   </p>
                   <div className="w-full rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 px-3 py-2 text-xs text-blue-700 dark:text-blue-300 flex items-start gap-2">
                     <span className="text-base leading-none mt-0.5">💡</span>
