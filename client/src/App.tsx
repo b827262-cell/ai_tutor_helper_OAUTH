@@ -154,6 +154,7 @@ const AdminContentOverview = lazy(() => import("./pages/AdminContentOverview"));
 const AdminExamSourceManager = lazy(() => import("./pages/AdminExamSourceManager"));
 const AdminQuestionBankCenter = lazy(() => import("./pages/AdminQuestionBankCenter"));
 const AdminQuestionBankImport = lazy(() => import("./pages/AdminQuestionBankImport"));
+const AdminExamSetEdit = lazy(() => import("./pages/AdminExamSetEdit"));
 const GetExamPaper = lazy(() => import("./pages/GetExamPaper"));
 const ExamNotes = lazy(() => import("./pages/ExamNotes"));
 const ExamQuestionBank = lazy(() => import("./pages/ExamQuestionBank"));
@@ -306,6 +307,7 @@ function Router() {
       <Route path="/admin/content-overview" component={AdminContentOverview} />
       <Route path="/my-notes" component={MyNotes} />
       <Route path="/admin/question-bank-import" component={AdminQuestionBankImport} />
+      <Route path="/admin/exam-set-edit/:setId" component={AdminExamSetEdit} />
       <Route path="/admin/question-bank-center" component={AdminQuestionBankCenter} />
       <Route path="/admin/question-bank-center/:setId" component={AdminQuestionBankCenter} />
       <Route path="/exam-paper" component={GetExamPaper} />

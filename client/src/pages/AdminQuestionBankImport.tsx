@@ -333,7 +333,7 @@ export default function AdminQuestionBankImport() {
                         size="sm"
                         variant="ghost"
                         className="text-xs"
-                        onClick={() => navigate(`/admin/question-bank-center/${set.id}`)}
+                        onClick={() => navigate(`/admin/exam-set-edit/${set.id}`)}
                       >
                         編輯
                       </Button>
