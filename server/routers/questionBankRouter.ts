@@ -1012,7 +1012,7 @@ export const questionBankStudentRouter = {
           examYear: questionBankSets.examYear,
           examName: questionBankSets.examName,
           description: questionBankSets.description,
-          questionCount: sql<number>`(SELECT COUNT(*) FROM question_bank_questions WHERE bank_set_id = ${questionBankSets.id} AND status = 'approved' AND is_hidden = 0 AND (question_type = 'choice' OR question_type = 'unknown'))`,
+          questionCount: sql<number>`(SELECT COUNT(*) FROM question_bank_questions WHERE bank_set_id = question_bank_sets.id AND status = 'approved' AND is_hidden = 0 AND (question_type = 'choice' OR question_type = 'unknown'))`,
         })
           .from(questionBankSets)
           .innerJoin(questionBankBookLinks, eq(questionBankBookLinks.bankSetId, questionBankSets.id))
@@ -1035,7 +1035,7 @@ export const questionBankStudentRouter = {
           examYear: questionBankSets.examYear,
           examName: questionBankSets.examName,
           description: questionBankSets.description,
-          questionCount: sql<number>`(SELECT COUNT(*) FROM question_bank_questions WHERE bank_set_id = ${questionBankSets.id} AND status = 'approved' AND is_hidden = 0 AND (question_type = 'choice' OR question_type = 'unknown'))`,
+          questionCount: sql<number>`(SELECT COUNT(*) FROM question_bank_questions WHERE bank_set_id = question_bank_sets.id AND status = 'approved' AND is_hidden = 0 AND (question_type = 'choice' OR question_type = 'unknown'))`,
         })
           .from(questionBankSets)
           .where(eq(questionBankSets.status, 'published'))

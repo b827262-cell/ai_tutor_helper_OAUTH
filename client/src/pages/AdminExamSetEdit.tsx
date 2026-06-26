@@ -202,9 +202,12 @@ export default function AdminExamSetEdit() {
                       {opts.map((opt: string, oi: number) => {
                         const letter = letters[oi];
                         const isCorrect = oi === q.correctIndex;
+                        // 偵測選項是否已有字母前綴（如 "A. " 或 "A."）
+                        const hasPrefix = /^[A-Ha-h][.、．]\s*/.test(opt);
+                        const displayOpt = hasPrefix ? opt.replace(/^[A-Ha-h][.、．]\s*/, '') : opt;
                         return (
                           <div key={oi} className={`text-xs rounded-md px-3 py-1.5 ${isCorrect ? "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 font-medium" : "bg-muted/50 text-muted-foreground"}`}>
-                            <span className="font-semibold mr-1">{letter}.</span>{opt}
+                            <span className="font-semibold mr-1">{letter}.</span>{displayOpt}
                           </div>
                         );
                       })}
