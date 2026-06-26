@@ -1290,7 +1290,7 @@ ${base}`;
     onError: () => { toast.error('儲存失敗，請稍後再試'); setIsSavingNote(false); },
   });
   const handlePdfMouseUp = React.useCallback(() => {
-    if (highlightMode || isMaskMode || isMaskBoxMode) return;
+    if ((highlightMode && !textSelectMode) || isMaskMode || isMaskBoxMode) return;
     setTimeout(() => {
       const sel = window.getSelection();
       const rawText = sel?.toString().trim() ?? '';
@@ -1309,7 +1309,7 @@ ${base}`;
       if (rect.bottom < containerRect.top || rect.top > containerRect.bottom) return;
       setPdfSelectionPopup({ x: rect.left + rect.width / 2, y: rect.top - 8, text });
     }, 10);
-  }, [highlightMode, isMaskMode, isMaskBoxMode]);
+  }, [highlightMode, textSelectMode, isMaskMode, isMaskBoxMode]);
 
   // 比例對應的 flex 數値
   const ratioMap: Record<string, [number, number]> = { '1:1': [1, 1], '3:7': [3, 7], '7:3': [7, 3], '0:1': [0, 1] };
@@ -2614,6 +2614,43 @@ ${base}`;
               >
                 <div className="flex items-center gap-1 bg-white dark:bg-gray-900 rounded-full shadow-xl border border-border px-1 py-1">
 
+                  {/* 問 AI 按鈕 */}
+                  <button
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-orange-50 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 text-xs font-medium rounded-full hover:bg-orange-100 dark:hover:bg-orange-800/40 active:scale-95 transition-all whitespace-nowrap border border-orange-200 dark:border-orange-700"
+                    onMouseDown={e => e.preventDefault()}
+                    onClick={() => {
+                      const text = pdfSelectionPopup.text;
+                      setPdfSelectionPopup(null);
+                      window.getSelection()?.removeAllRanges();
+                      // 直接送出，不依賴 chatInput state 的非同步更新
+                      if (isAskingRef.current) return;
+                      isAskingRef.current = true;
+                      setChatMessages(prev => [...prev,
+                        { role: 'user', content: text, createdAt: Date.now() },
+                        { role: 'assistant', content: '__loading__', createdAt: Date.now() }
+                      ]);
+                      setIsAsking(true);
+                      const history = chatMessages.filter(m => m.content !== '__loading__').slice(-6).map(m => ({ role: m.role, content: m.content }));
+                      splitAskMutation.mutate({ bookId, question: text, sessionId: chatSessionId, history, chapterId: selectedChapterId, currentPage });
+                    }}
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    問 AI
+                  </button>
+                  {/* 貼入對話框 */}
+                  <button
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-xs font-medium rounded-full hover:bg-blue-100 dark:hover:bg-blue-800/40 active:scale-95 transition-all whitespace-nowrap border border-blue-200 dark:border-blue-700"
+                    onMouseDown={e => e.preventDefault()}
+                    onClick={() => {
+                      const text = pdfSelectionPopup.text;
+                      setChatInput(prev => prev ? prev + '\n' + text : text);
+                      setPdfSelectionPopup(null);
+                      window.getSelection()?.removeAllRanges();
+                    }}
+                  >
+                    <ClipboardPaste className="w-3.5 h-3.5" />
+                    貼入對話框
+                  </button>
                   {/* 複製文字 */}
                   <button
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300 text-xs font-medium rounded-full hover:bg-green-100 dark:hover:bg-green-800/40 active:scale-95 transition-all whitespace-nowrap border border-green-200 dark:border-green-700"
