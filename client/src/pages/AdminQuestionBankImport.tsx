@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { useLocation } from "wouter";
-import { ArrowLeft, CheckCircle, FileJson, Loader2, Upload, Trash2, BookOpen, CheckCheck, Globe, ChevronDown, ChevronUp } from "lucide-react";
+import { CheckCircle, FileJson, Loader2, Upload, Trash2, BookOpen, CheckCheck, Globe } from "lucide-react";
 import { toast } from "sonner";
 
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -241,15 +241,9 @@ export default function AdminQuestionBankImport() {
     <div className="p-6 max-w-6xl mx-auto space-y-6">
       {/* 頁面標題 */}
       <div className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="sm" onClick={() => navigate("/admin/question-bank-center")}>
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            返回題庫中心
-          </Button>
-          <div>
-            <h1 className="text-2xl font-bold">📚 考古題庫管理</h1>
-            <p className="text-sm text-muted-foreground mt-1">管理考古題庫集，審核題目後發布讓學生練習。</p>
-          </div>
+        <div>
+          <h1 className="text-2xl font-bold">📚 考古題庫管理</h1>
+          <p className="text-sm text-muted-foreground mt-1">管理考古題庫集，審核題目後發布讓學生練習。</p>
         </div>
         <Button onClick={() => setShowImportForm(!showImportForm)} variant={showImportForm ? "outline" : "default"}>
           <Upload className="w-4 h-4 mr-2" />
