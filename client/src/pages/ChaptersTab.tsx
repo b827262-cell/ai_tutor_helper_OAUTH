@@ -2635,20 +2635,7 @@ ${base}`;
                     <Sparkles className="w-3.5 h-3.5" />
                     問 AI
                   </button>
-                  {/* 貼入對話框 */}
-                  <button
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-xs font-medium rounded-full hover:bg-blue-100 dark:hover:bg-blue-800/40 active:scale-95 transition-all whitespace-nowrap border border-blue-200 dark:border-blue-700"
-                    onMouseDown={e => e.preventDefault()}
-                    onClick={() => {
-                      const text = pdfSelectionPopup.text;
-                      setChatInput(prev => prev ? prev + '\n' + text : text);
-                      setPdfSelectionPopup(null);
-                      window.getSelection()?.removeAllRanges();
-                    }}
-                  >
-                    <ClipboardPaste className="w-3.5 h-3.5" />
-                    貼入對話框
-                  </button>
+
                   {/* 複製文字 */}
                   <button
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300 text-xs font-medium rounded-full hover:bg-green-100 dark:hover:bg-green-800/40 active:scale-95 transition-all whitespace-nowrap border border-green-200 dark:border-green-700"
