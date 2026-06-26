@@ -76,42 +76,364 @@ function inferMaxPage(questions: LocalQuestion[]): number {
   }, 0);
 }
 
-export default function AdminQuestionBankImport() {
-  const { user } = useAuth();
-  const [, navigate] = useLocation();
-  const [fileName, setFileName] = useState("");
-  const [questions, setQuestions] = useState<LocalQuestion[]>([]);
+// ─── 分批匯入表單元件 ─────────────────────────────────────────────────────────
+function ImportFormPanel({
+  sets,
+  onSuccess,
+}: {
+  sets: any[];
+  onSuccess: () => void;
+}) {
   const [mode, setMode] = useState<"new" | "existing">("new");
   const [selectedSetId, setSelectedSetId] = useState("");
   const [replaceExisting, setReplaceExisting] = useState(false);
-  const [showImportForm, setShowImportForm] = useState(false);
-  const [form, setForm] = useState({
-    title: "",
-    subject: "",
-    examYear: "",
-    examName: "",
-    description: "",
-  });
-
-  const utils = trpc.useUtils();
-  const { data: sets = [], isLoading: setsLoading } = trpc.questionBankAdmin.listSets.useQuery({ status: "all", noBookLink: true });
+  const [form, setForm] = useState({ title: "", subject: "", examYear: "", examName: "", description: "" });
+  const [pageFrom, setPageFrom] = useState("");
+  const [pageTo, setPageTo] = useState("");
+  const [jsonText, setJsonText] = useState("");
+  const [questions, setQuestions] = useState<LocalQuestion[]>([]);
+  const [fileName, setFileName] = useState("");
+  const [batchLog, setBatchLog] = useState<{ pages: string; count: number; time: string }[]>([]);
 
   const importMutation = trpc.questionBankAdmin.importLocalQuestions.useMutation({
     onSuccess: (result) => {
       const imported = "imported" in result ? result.imported : 0;
-      if (!result.bankSetId) {
-        toast.success(`已檢查 ${imported} 題`);
-        return;
-      }
-      toast.success(`已匯入 ${imported} 題到題庫`);
-      utils.questionBankAdmin.listSets.invalidate();
-      setShowImportForm(false);
+      const pagesLabel = (pageFrom || pageTo) ? `P${pageFrom || '?'}-${pageTo || '?'}` : '未指定頁碼';
+      setBatchLog(prev => [{ pages: pagesLabel, count: imported, time: new Date().toLocaleTimeString() }, ...prev]);
+      toast.success(`已將 ${imported} 題追加到題庫！`);
+      // 清空 JSON 區塊，保留題庫資訊和頁碼
       setQuestions([]);
       setFileName("");
-      setForm({ title: "", subject: "", examYear: "", examName: "", description: "" });
+      setJsonText("");
+      setPageFrom(prev => pageTo ? String(Number(pageTo) + 1) : prev);
+      setPageTo("");
+      onSuccess();
     },
     onError: (error) => toast.error(`匯入失敗：${error.message}`),
   });
+
+  const stats = useMemo(() => {
+    const warningCount = questions.filter((q) => (q.warnings || []).length > 0).length;
+    const missingAnswer = questions.filter((q) => countOptions(q.options) >= 2 && !q.answer).length;
+    return { total: questions.length, warningCount, missingAnswer };
+  }, [questions]);
+
+  const handleFile = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const text = String(reader.result || "");
+        const parsed = JSON.parse(text);
+        const extracted = extractQuestions(parsed);
+        if (extracted.length === 0) { toast.error("這個 JSON 裡沒有找到 questions 陣列"); return; }
+        setFileName(file.name);
+        setQuestions(extracted);
+        setJsonText(text);
+        toast.success(`已讀取 ${extracted.length} 題`);
+      } catch (error) {
+        toast.error(`JSON 解析失敗：${error instanceof Error ? error.message : "未知錯誤"}`);
+      }
+    };
+    reader.onerror = () => toast.error("讀取檔案失敗");
+    reader.readAsText(file, "utf-8");
+  };
+
+  const handlePasteJson = (text: string) => {
+    if (!text.trim()) return;
+    try {
+      const parsed = JSON.parse(text);
+      const extracted = extractQuestions(parsed);
+      if (extracted.length > 0) {
+        setFileName('（貼上文字）');
+        setQuestions(extracted);
+        toast.success(`已讀取 ${extracted.length} 題`);
+      }
+    } catch { /* 還在輸入中 */ }
+  };
+
+  const generatePrompt = () => {
+    const pageInfo = (pageFrom || pageTo)
+      ? `\n\n請只處理第 ${pageFrom || '?'} 頁到第 ${pageTo || '?'} 頁的內容。`
+      : '';
+    return `請閱讀這份 PDF 中的所有選擇題，將每一道題目完整提取，輸出為 JSON 陣列格式，不要加說明文字。${pageInfo}
+
+格式：
+[{"question_number":1,"question":"題目內容","options":{"A":"選項一","B":"選項二","C":"選項三","D":"選項四"},"answer":"A","explanation":"解析","source_page":頁碼}]
+
+注意：
+- 每選項不要加 A. B. C. D. 前綴，直接寫選項內容
+- answer 填寫正確答案的字母（A/B/C/D）
+- explanation 填寫解析，若無則填空字串
+- source_page 填寫題目所在頁碼`;
+  };
+
+  const submitImport = () => {
+    if (questions.length === 0) { toast.error("請先讀取 JSON"); return; }
+    if (mode === "new" && !form.title.trim()) { toast.error("請輸入題庫名稱"); return; }
+    if (mode === "existing" && !selectedSetId) { toast.error("請選擇既有題庫"); return; }
+    importMutation.mutate({
+      bankSetId: mode === "existing" ? Number(selectedSetId) : undefined,
+      createSet: mode === "new" ? {
+        title: form.title.trim(),
+        subject: form.subject.trim() || undefined,
+        examYear: form.examYear ? Number(form.examYear) : undefined,
+        examName: form.examName.trim() || undefined,
+        description: form.description.trim() || undefined,
+      } : undefined,
+      questions: questions as any,
+      defaultSourceLabel: form.examName.trim() || form.title.trim() || undefined,
+      replaceExisting,
+    });
+  };
+
+  const preview = questions.slice(0, 5);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3">
+        <h2 className="text-lg font-semibold">匯入新題庫</h2>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-6">
+        {/* 左欄：題庫資訊 + Prompt + JSON 輸入 */}
+        <div className="space-y-4">
+
+          {/* ① 題庫資訊 */}
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">① 題庫資訊</CardTitle>
+              <CardDescription>建立新題庫或選擇既有題庫追加題目。</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <Select value={mode} onValueChange={(value) => setMode(value as "new" | "existing")}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="new">建立新題庫</SelectItem>
+                  <SelectItem value="existing">追加到既有題庫</SelectItem>
+                </SelectContent>
+              </Select>
+
+              {mode === "existing" ? (
+                <Select value={selectedSetId} onValueChange={setSelectedSetId}>
+                  <SelectTrigger><SelectValue placeholder="選擇題庫" /></SelectTrigger>
+                  <SelectContent>
+                    {sets.map((set) => (
+                      <SelectItem key={set.id} value={String(set.id)}>{set.title}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <div className="space-y-2">
+                  <div>
+                    <Label className="text-xs">題庫名稱</Label>
+                    <Input placeholder="如：地方政府特考三等-法制" value={form.title} onChange={(e) => setForm(c => ({ ...c, title: e.target.value }))} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <Label className="text-xs">科目</Label>
+                      <Input placeholder="如：民法" value={form.subject} onChange={(e) => setForm(c => ({ ...c, subject: e.target.value }))} />
+                    </div>
+                    <div>
+                      <Label className="text-xs">年度</Label>
+                      <Input type="number" placeholder="如：114" value={form.examYear} onChange={(e) => setForm(c => ({ ...c, examYear: e.target.value }))} />
+                    </div>
+                  </div>
+                  <div>
+                    <Label className="text-xs">考試名稱</Label>
+                    <Input placeholder="如：地方政府特考三等-法制" value={form.examName} onChange={(e) => setForm(c => ({ ...c, examName: e.target.value }))} />
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* ② 指定頁碼 + 複製 Prompt */}
+          <Card className="border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/20">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base text-blue-800 dark:text-blue-200">② 複製 Prompt 給 Google AI</CardTitle>
+              <CardDescription>PDF 題目很多時，可以分批處理，每次指定頁碼範圍。</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex items-center gap-2">
+                <div className="flex-1">
+                  <Label className="text-xs">起始頁</Label>
+                  <Input type="number" placeholder="如：1" value={pageFrom} onChange={e => setPageFrom(e.target.value)} />
+                </div>
+                <div className="pt-5 text-muted-foreground text-sm">~</div>
+                <div className="flex-1">
+                  <Label className="text-xs">結束頁</Label>
+                  <Input type="number" placeholder="如：30" value={pageTo} onChange={e => setPageTo(e.target.value)} />
+                </div>
+              </div>
+              {(pageFrom || pageTo) && (
+                <div className="text-xs text-blue-700 dark:text-blue-300 bg-blue-100 dark:bg-blue-900/40 rounded-lg px-3 py-2">
+                  將要拆解第 {pageFrom || '?'} 頁 ~ 第 {pageTo || '?'} 頁
+                </div>
+              )}
+              <Button
+                className="w-full bg-blue-600 hover:bg-blue-700 text-white"
+                onClick={() => {
+                  const prompt = generatePrompt();
+                  navigator.clipboard.writeText(prompt).then(() =>
+                    toast.success(`已複製 Prompt！請上傳 PDF 給 Google AI 並貼上此 Prompt`)
+                  );
+                }}
+              >
+                📋 複製拆題 Prompt{(pageFrom || pageTo) ? ` (P${pageFrom || '?'}-${pageTo || '?'})` : ''}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                小提示：Google AI Studio 可上傳 PDF，貼上 Prompt 後會回傳 JSON，再貼到下方区塊。
+              </p>
+            </CardContent>
+          </Card>
+
+          {/* ③ 貼上 JSON */}
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base flex items-center gap-2">
+                <FileJson className="w-4 h-4" />
+                ③ 貼入 AI 回傳的 JSON
+              </CardTitle>
+              <CardDescription>貼上 JSON 後自動讀取題目。</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <Input
+                type="file"
+                accept="application/json,.json"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) handleFile(file);
+                }}
+              />
+              {fileName && <div className="text-xs text-muted-foreground break-all">{fileName}</div>}
+              <Textarea
+                placeholder='[第一批完成後貼入第二批的 JSON...]
+
+如：[{"question_number":1,"question":"...","options":{"A":"..."},"answer":"A"}]'
+                rows={6}
+                value={jsonText}
+                className="text-xs font-mono resize-none"
+                onChange={(e) => {
+                  setJsonText(e.target.value);
+                  handlePasteJson(e.target.value);
+                }}
+              />
+              {stats.total > 0 && (
+                <div className="flex gap-2">
+                  <div className="flex-1 rounded-lg bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 p-2 text-center">
+                    <div className="text-xs text-muted-foreground">讀到題數</div>
+                    <div className="text-lg font-bold text-green-700 dark:text-green-300">{stats.total}</div>
+                  </div>
+                  {stats.warningCount > 0 && (
+                    <div className="flex-1 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-2 text-center">
+                      <div className="text-xs text-muted-foreground">警告</div>
+                      <div className="text-lg font-bold text-amber-600">{stats.warningCount}</div>
+                    </div>
+                  )}
+                  {stats.missingAnswer > 0 && (
+                    <div className="flex-1 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 p-2 text-center">
+                      <div className="text-xs text-muted-foreground">缺答案</div>
+                      <div className="text-lg font-bold text-red-600">{stats.missingAnswer}</div>
+                    </div>
+                  )}
+                </div>
+              )}
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Checkbox checked={replaceExisting} onCheckedChange={(checked) => setReplaceExisting(Boolean(checked))} />
+                匯入前清空目標題庫既有題目
+              </label>
+              <Button
+                className="w-full"
+                onClick={submitImport}
+                disabled={importMutation.isPending || questions.length === 0}
+              >
+                {importMutation.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}
+                {importMutation.isPending ? '匯入中...' : `✓ 將 ${stats.total || 0} 題追加到題庫`}
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* 右欄：預覽 + 分批記錄 */}
+        <div className="space-y-4">
+          {/* 預覽 */}
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">題目預覽</CardTitle>
+              <CardDescription>前 5 題預覽——確認拆解結果正確再按「追加到題庫」。</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {preview.length === 0 ? (
+                <div className="text-center py-12 text-muted-foreground">
+                  <div className="text-4xl mb-3">📝</div>
+                  <p className="text-sm">請先複製 Prompt 給 Google AI，<br/>再將回傳的 JSON 貼到左方。</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {preview.map((question, index) => {
+                    const optionCount = countOptions(question.options);
+                    return (
+                      <div key={index} className="rounded-lg border p-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="font-medium text-sm line-clamp-2">
+                              {question.question_number ?? question.questionNo ?? index + 1}. {question.question || question.raw_text || "(無題目文字)"}
+                            </div>
+                            <div className="text-xs text-muted-foreground mt-1">
+                              選項 {optionCount} 個 · 答案 <span className="font-medium text-green-700 dark:text-green-400">{question.answer ?? "-"}</span>
+                              {question.source_page && ` · P${question.source_page}`}
+                            </div>
+                          </div>
+                          {(question.warnings || []).length > 0 ? (
+                            <Badge variant="secondary" className="text-xs shrink-0">警告</Badge>
+                          ) : (
+                            <Badge variant="outline" className="gap-1 text-xs shrink-0"><CheckCircle className="w-3 h-3" /> OK</Badge>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* 分批匯入記錄 */}
+          {batchLog.length > 0 && (
+            <Card className="border-green-200 dark:border-green-800">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base text-green-700 dark:text-green-300">✅ 分批匯入記錄</CardTitle>
+                <CardDescription>本次工作左已完成的分批。</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-2">
+                  {batchLog.map((log, i) => (
+                    <div key={i} className="flex items-center justify-between text-sm rounded-lg bg-green-50 dark:bg-green-950/30 px-3 py-2">
+                      <span className="font-medium text-green-800 dark:text-green-200">{log.pages}</span>
+                      <span className="text-muted-foreground">+{log.count} 題</span>
+                      <span className="text-xs text-muted-foreground">{log.time}</span>
+                    </div>
+                  ))}
+                  <div className="text-xs text-muted-foreground text-right pt-1">
+                    本次共追加 {batchLog.reduce((s, l) => s + l.count, 0)} 題
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function AdminQuestionBankImport() {
+  const { user } = useAuth();
+  const [, navigate] = useLocation();
+  const [showImportForm, setShowImportForm] = useState(false);
+
+  const utils = trpc.useUtils();
+  const { data: sets = [], isLoading: setsLoading } = trpc.questionBankAdmin.listSets.useQuery({ status: "all", noBookLink: true });
 
   const updateSetMutation = trpc.questionBankAdmin.updateSet.useMutation({
     onSuccess: () => {
@@ -162,80 +484,9 @@ export default function AdminQuestionBankImport() {
     deleteSetMutation.mutate({ id: setId });
   };
 
-  const stats = useMemo(() => {
-    const warningCount = questions.filter((question) => (question.warnings || []).length > 0).length;
-    const missingAnswer = questions.filter((question) => countOptions(question.options) >= 2 && !question.answer).length;
-    const missingOptions = questions.filter((question) => countOptions(question.options) < 2).length;
-    return {
-      total: questions.length,
-      warningCount,
-      missingAnswer,
-      missingOptions,
-      maxPage: inferMaxPage(questions),
-    };
-  }, [questions]);
-
-  const handleFile = (file: File) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const text = String(reader.result || "");
-        const parsed = JSON.parse(text);
-        const extracted = extractQuestions(parsed);
-        if (extracted.length === 0) {
-          toast.error("這個 JSON 裡沒有找到 questions 陣列");
-          return;
-        }
-        setFileName(file.name);
-        setQuestions(extracted);
-        setForm((current) => ({
-          ...current,
-          title: current.title || file.name.replace(/\.json$/i, ""),
-        }));
-        toast.success(`已讀取 ${extracted.length} 題`);
-      } catch (error) {
-        toast.error(`JSON 解析失敗：${error instanceof Error ? error.message : "未知錯誤"}`);
-      }
-    };
-    reader.onerror = () => toast.error("讀取檔案失敗");
-    reader.readAsText(file, "utf-8");
-  };
-
-  const submitImport = () => {
-    if (questions.length === 0) {
-      toast.error("請先選擇 questions.json");
-      return;
-    }
-    if (mode === "new" && !form.title.trim()) {
-      toast.error("請輸入題庫名稱");
-      return;
-    }
-    if (mode === "existing" && !selectedSetId) {
-      toast.error("請選擇既有題庫");
-      return;
-    }
-
-    importMutation.mutate({
-      bankSetId: mode === "existing" ? Number(selectedSetId) : undefined,
-      createSet: mode === "new" ? {
-        title: form.title.trim(),
-        subject: form.subject.trim() || undefined,
-        examYear: form.examYear ? Number(form.examYear) : undefined,
-        examName: form.examName.trim() || undefined,
-        totalPages: stats.maxPage || undefined,
-        description: form.description.trim() || undefined,
-      } : undefined,
-      questions: questions as any,
-      defaultSourceLabel: form.examName.trim() || form.title.trim() || undefined,
-      replaceExisting,
-    });
-  };
-
   if (!user || user.role !== "admin") {
     return <div className="flex items-center justify-center min-h-screen text-muted-foreground">沒有權限</div>;
   }
-
-  const preview = questions.slice(0, 8);
 
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-6">
@@ -359,176 +610,13 @@ export default function AdminQuestionBankImport() {
 
       {/* ── 匯入表單（可收合） ── */}
       {showImportForm && (
-        <div className="space-y-4">
-          <div className="flex items-center gap-3">
-            <h2 className="text-lg font-semibold">匯入新題庫</h2>
-            <Button onClick={submitImport} disabled={importMutation.isPending || questions.length === 0}>
-              {importMutation.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}
-              匯入題庫
-            </Button>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-6">
-            <div className="space-y-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle>匯入位置</CardTitle>
-                  <CardDescription>可以建立新題庫，也可以匯進既有題庫。</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <Select value={mode} onValueChange={(value) => setMode(value as "new" | "existing")}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="new">建立新題庫</SelectItem>
-                      <SelectItem value="existing">匯入既有題庫</SelectItem>
-                    </SelectContent>
-                  </Select>
-
-                  {mode === "existing" ? (
-                    <Select value={selectedSetId} onValueChange={setSelectedSetId}>
-                      <SelectTrigger><SelectValue placeholder="選擇題庫" /></SelectTrigger>
-                      <SelectContent>
-                        {sets.map((set) => (
-                          <SelectItem key={set.id} value={String(set.id)}>{set.title}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  ) : (
-                    <div className="space-y-3">
-                      <div>
-                        <Label>題庫名稱</Label>
-                        <Input value={form.title} onChange={(e) => setForm((current) => ({ ...current, title: e.target.value }))} />
-                      </div>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <Label>科目</Label>
-                          <Input value={form.subject} onChange={(e) => setForm((current) => ({ ...current, subject: e.target.value }))} />
-                        </div>
-                        <div>
-                          <Label>年度</Label>
-                          <Input type="number" value={form.examYear} onChange={(e) => setForm((current) => ({ ...current, examYear: e.target.value }))} />
-                        </div>
-                      </div>
-                      <div>
-                        <Label>考試名稱</Label>
-                        <Input value={form.examName} onChange={(e) => setForm((current) => ({ ...current, examName: e.target.value }))} />
-                      </div>
-                      <div>
-                        <Label>備註</Label>
-                        <Textarea value={form.description} onChange={(e) => setForm((current) => ({ ...current, description: e.target.value }))} rows={2} />
-                      </div>
-                    </div>
-                  )}
-
-                  <label className="flex items-center gap-2 text-sm">
-                    <Checkbox checked={replaceExisting} onCheckedChange={(checked) => setReplaceExisting(Boolean(checked))} />
-                    匯入前清空目標題庫既有題目
-                  </label>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <div className="flex items-center justify-between">
-                    <CardTitle className="flex items-center gap-2"><FileJson className="w-5 h-5" /> 選擇檔案 / 貼上 JSON</CardTitle>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        const prompt = `請閱讀這份 PDF 中的所有選擇題，將每一道題目完整提取，輸出為 JSON 陣列格式，不要加說明文字。\n\n格式：\n[{"question_number":1,"question":"題目內容","options":{"A":"選項一","B":"選項二","C":"選項三","D":"選項四"},"answer":"A","explanation":"解析（若無填空）","source_page":頁碼}]`;
-                        navigator.clipboard.writeText(prompt).then(() => toast.success('已複製拆題 Prompt！去 Google AI / ChatGPT 貼上並上傳 PDF'));
-                      }}
-                    >
-                      📋 複製拆題 Prompt
-                    </Button>
-                  </div>
-                  <CardDescription>上傳 .json 檔案，或直接貼上 AI 回傳的 JSON 文字。</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <Input
-                    type="file"
-                    accept="application/json,.json"
-                    onChange={(event) => {
-                      const file = event.target.files?.[0];
-                      if (file) handleFile(file);
-                    }}
-                  />
-                  {fileName && <div className="text-sm text-muted-foreground break-all">{fileName}</div>}
-                  <div className="relative">
-                    <div className="absolute inset-x-0 -top-2 flex items-center justify-center">
-                      <span className="bg-white dark:bg-card px-2 text-xs text-muted-foreground">或直接貼上 JSON 文字</span>
-                    </div>
-                    <div className="border rounded-md pt-3">
-                      <Textarea
-                        placeholder='貼上 Google AI / ChatGPT 回傳的 JSON 陣列...'
-                        rows={5}
-                        className="border-0 focus-visible:ring-0 resize-none text-xs font-mono"
-                        onChange={(e) => {
-                          const text = e.target.value.trim();
-                          if (!text) return;
-                          try {
-                            const parsed = JSON.parse(text);
-                            const extracted = extractQuestions(parsed);
-                            if (extracted.length > 0) {
-                              setFileName('（貼上文字）');
-                              setQuestions(extracted);
-                              toast.success(`已讀取 ${extracted.length} 題`);
-                            }
-                          } catch {
-                            // 還在輸入中，忽略錯誤
-                          }
-                        }}
-                      />
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 text-sm">
-                    <div className="rounded-md border p-3"><div className="text-muted-foreground">題數</div><div className="text-xl font-semibold">{stats.total}</div></div>
-                    <div className="rounded-md border p-3"><div className="text-muted-foreground">頁數</div><div className="text-xl font-semibold">{stats.maxPage || "-"}</div></div>
-                    <div className="rounded-md border p-3"><div className="text-muted-foreground">警告</div><div className="text-xl font-semibold">{stats.warningCount}</div></div>
-                    <div className="rounded-md border p-3"><div className="text-muted-foreground">缺答案</div><div className="text-xl font-semibold">{stats.missingAnswer}</div></div>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>預覽</CardTitle>
-                <CardDescription>前 8 題預覽，匯入後會在題庫中心以待審狀態顯示。</CardDescription>
-              </CardHeader>
-              <CardContent>
-                {preview.length === 0 ? (
-                  <div className="text-center py-16 text-muted-foreground">尚未讀取 JSON</div>
-                ) : (
-                  <div className="space-y-3">
-                    {preview.map((question, index) => {
-                      const optionCount = countOptions(question.options);
-                      return (
-                        <div key={index} className="rounded-md border p-4">
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <div className="font-medium line-clamp-2">
-                                {question.question_number ?? question.questionNo ?? index + 1}. {question.question || question.raw_text || "(無題目文字)"}
-                              </div>
-                              <div className="text-sm text-muted-foreground mt-2">
-                                選項 {optionCount} 個 · 答案 {question.answer ?? "-"} · 頁 {question.source_page_start ?? question.source_page ?? "-"}
-                              </div>
-                            </div>
-                            {(question.warnings || []).length > 0 ? (
-                              <Badge variant="secondary">{question.warnings?.length} warning</Badge>
-                            ) : (
-                              <Badge variant="outline" className="gap-1"><CheckCircle className="w-3 h-3" /> OK</Badge>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-        </div>
+        <ImportFormPanel
+          sets={sets}
+          onSuccess={() => {
+            utils.questionBankAdmin.listSets.invalidate();
+            setShowImportForm(false);
+          }}
+        />
       )}
     </div>
   );
