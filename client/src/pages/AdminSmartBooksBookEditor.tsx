@@ -2670,31 +2670,88 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
     </div>
     {/* 📚 題庫管理 Dialog */}
     {showQuestionBankDialog && (
-      <Dialog open onOpenChange={(open) => { if (!open) setShowQuestionBankDialog(false); }}>
-        <DialogContent className="max-w-5xl max-h-[92vh] flex flex-col p-0 overflow-hidden">
-          <DialogHeader className="px-6 pt-5 pb-3 border-b">
-            <DialogTitle className="flex items-center gap-2 text-emerald-700">
-              <BookOpenCheck className="w-5 h-5" />
-              題庫管理 — {book.title}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="flex-1 overflow-y-auto">
-            <BookQuestionBankPanel bookId={bookId} bookTitle={book.title} />
-          </div>
-        </DialogContent>
-      </Dialog>
+      <BookQuestionBankFullscreen
+        bookId={bookId}
+        bookTitle={book.title}
+        pdfUrl={book.pdfUrl || ''}
+        splitPageMode={(bookPagesSummary?.splitPageCount ?? 0) > 0}
+        onClose={() => setShowQuestionBankDialog(false)}
+      />
     )}
     </>
   );
 }
 
+// ===== 全螢幕分割畫面：題庫管理 =====
+function BookQuestionBankFullscreen({
+  bookId, bookTitle, pdfUrl, splitPageMode, onClose
+}: { bookId: number; bookTitle: string; pdfUrl: string; splitPageMode: boolean; onClose: () => void }) {
+  const [pdfPage, setPdfPage] = useState(1);
+  const [pdfPageTs, setPdfPageTs] = useState(0);
+
+  function jumpToPdfPage(page: number) {
+    setPdfPage(page);
+    setPdfPageTs(Date.now());
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 bg-white flex flex-col" style={{ overflow: 'hidden' }}>
+      {/* 頂部標題列 */}
+      <div className="flex items-center justify-between px-4 py-2.5 border-b bg-white shrink-0">
+        <div className="flex items-center gap-3">
+          <button onClick={onClose} className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 px-2 py-1 rounded hover:bg-gray-100">
+            <X className="w-4 h-4" />關閉
+          </button>
+          <div className="w-px h-5 bg-gray-200" />
+          <BookOpenCheck className="w-5 h-5 text-emerald-600" />
+          <span className="font-semibold text-gray-800">題庫管理</span>
+          <span className="text-sm text-gray-500">— {bookTitle}</span>
+        </div>
+        <div className="text-xs text-gray-400">💡 點擊題目可跳至對應 PDF 頁碼，點『✑ 編輯』可修改內容</div>
+      </div>
+      {/* 左右分割 */}
+      <div className="flex flex-1" style={{ overflow: 'hidden' }}>
+        {/* 左側 PDF */}
+        <div className="border-r flex flex-col" style={{ width: '58%', overflow: 'hidden' }}>
+          <div className="px-3 py-1.5 border-b bg-gray-50 flex items-center justify-between shrink-0">
+            <span className="text-xs text-gray-500 font-medium">📄 PDF 預覽</span>
+            <div className="flex items-center gap-1">
+              <button className="text-xs text-gray-500 hover:text-gray-700 px-2 py-0.5 rounded hover:bg-gray-100" onClick={() => jumpToPdfPage(Math.max(1, pdfPage - 1))}>← 上頁</button>
+              <span className="text-xs text-gray-600 font-medium">第 {pdfPage} 頁</span>
+              <button className="text-xs text-gray-500 hover:text-gray-700 px-2 py-0.5 rounded hover:bg-gray-100" onClick={() => jumpToPdfPage(pdfPage + 1)}>下頁 →</button>
+            </div>
+          </div>
+          <div style={{ flex: 1, overflow: 'hidden' }}>
+            {pdfUrl ? (
+              <Suspense fallback={<div className="flex items-center justify-center h-full"><Loader2 className="w-8 h-8 animate-spin text-gray-400" /></div>}>
+                <PdfViewer url={pdfUrl} externalPage={pdfPage} externalPageTs={pdfPageTs} onPageChange={setPdfPage} splitPageMode={splitPageMode} bookId={bookId} />
+              </Suspense>
+            ) : (
+              <div className="flex items-center justify-center h-full text-gray-400 text-sm">此書本尚未上傳 PDF</div>
+            )}
+          </div>
+        </div>
+        {/* 右側題庫管理 */}
+        <div className="flex flex-col" style={{ width: '42%', overflow: 'hidden' }}>
+          <BookQuestionBankPanel bookId={bookId} bookTitle={bookTitle} onJumpPage={jumpToPdfPage} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ===== 書本題庫管理面板 =====
-function QuestionList({ questions, onDelete }: { questions: any[]; onDelete: (id: number) => void }) {
+function QuestionList({ questions, onDelete, onEdit, onJumpPage }: {
+  questions: any[];
+  onDelete: (id: number) => void;
+  onEdit?: (q: any) => void;
+  onJumpPage?: (page: number) => void;
+}) {
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const optionColors: Record<string, string> = { A: 'text-blue-700 bg-blue-50', B: 'text-purple-700 bg-purple-50', C: 'text-orange-700 bg-orange-50', D: 'text-teal-700 bg-teal-50', E: 'text-pink-700 bg-pink-50' };
 
   return (
-    <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+    <div className="space-y-2 pr-1">
       {questions.map((q, i) => {
         const isOpen = expandedId === q.id;
         let opts: Record<string, string> = {};
@@ -2703,7 +2760,10 @@ function QuestionList({ questions, onDelete }: { questions: any[]; onDelete: (id
         return (
           <div key={q.id} className={`border rounded-lg bg-white transition-all ${isOpen ? 'border-emerald-300 shadow-sm' : 'border-gray-100 hover:border-gray-200'}`}>
             {/* 題目標題列 */}
-            <div className="flex items-start gap-2 p-3 cursor-pointer" onClick={() => setExpandedId(isOpen ? null : q.id)}>
+            <div className="flex items-start gap-2 p-3 cursor-pointer" onClick={() => {
+              setExpandedId(isOpen ? null : q.id);
+              if (!isOpen && q.sourcePage && onJumpPage) onJumpPage(q.sourcePage);
+            }}>
               <span className="shrink-0 w-6 h-6 rounded-full bg-gray-100 text-gray-600 text-xs font-bold flex items-center justify-center mt-0.5">{i + 1}</span>
               <div className="flex-1 min-w-0">
                 <div className="text-sm text-gray-800 font-medium leading-snug">{q.question}</div>
@@ -2714,17 +2774,25 @@ function QuestionList({ questions, onDelete }: { questions: any[]; onDelete: (id
                     </span>
                   )}
                   {q.sourcePage && (
-                    <span className="text-xs text-gray-400">第 {q.sourcePage} 頁</span>
+                    <button className="text-xs text-blue-500 hover:text-blue-700 hover:underline" onClick={e => { e.stopPropagation(); if (onJumpPage) onJumpPage(q.sourcePage); }}>
+                      📄 第 {q.sourcePage} 頁
+                    </button>
                   )}
-                  <span className="text-xs text-gray-400">{optKeys.length} 個選項</span>
+                  <span className="text-xs text-gray-400">{optKeys.length} 選項</span>
                 </div>
               </div>
               <div className="flex items-center gap-1 shrink-0">
-                <button className="text-xs text-gray-400 hover:text-gray-600 px-2 py-1 rounded hover:bg-gray-100">
-                  {isOpen ? '▲ 收合' : '▼ 展開'}
+                {onEdit && (
+                  <button className="text-xs text-blue-500 hover:text-blue-700 px-2 py-1 rounded hover:bg-blue-50"
+                    onClick={e => { e.stopPropagation(); onEdit(q); }}>
+                    ✏️
+                  </button>
+                )}
+                <button className="text-xs text-gray-400 hover:text-gray-600 px-1.5 py-1 rounded hover:bg-gray-100">
+                  {isOpen ? '▲' : '▼'}
                 </button>
                 <button className="text-red-400 hover:text-red-600 hover:bg-red-50 p-1.5 rounded"
-                  onClick={e => { e.stopPropagation(); onDelete(q.id); }}>
+                  onClick={e => { e.stopPropagation(); if (confirm('確定刪除此題目？')) onDelete(q.id); }}>
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -2925,7 +2993,7 @@ function PromptSection({ pageFrom, setPageFrom, pageTo, setPageTo }: {
   );
 }
 
-function BookQuestionBankPanel({ bookId }: { bookId: number; bookTitle: string }) {
+function BookQuestionBankPanel({ bookId, onJumpPage }: { bookId: number; bookTitle: string; onJumpPage?: (page: number) => void }) {
   const [selectedSetId, setSelectedSetId] = useState<number | null>(null);
   const [showCreateSet, setShowCreateSet] = useState(false);
   const [newSetTitle, setNewSetTitle] = useState('');
@@ -2939,6 +3007,11 @@ function BookQuestionBankPanel({ bookId }: { bookId: number; bookTitle: string }
   const [pageFrom, setPageFrom] = useState('');
   const [pageTo, setPageTo] = useState('');
   const [batchLog, setBatchLog] = useState<{ pages: string; count: number; time: string }[]>([]);
+  const [editingQuestion, setEditingQuestion] = useState<any | null>(null);
+  const [editQuestion, setEditQuestion] = useState('');
+  const [editOptions, setEditOptions] = useState<string[]>(['', '', '', '']);
+  const [editAnswer, setEditAnswer] = useState('A');
+  const [editExplanation, setEditExplanation] = useState('');
 
   const { data: sets, refetch: refetchSets } = trpc.questionBankAdmin.listSets.useQuery({ bookId });
   const { data: questions, refetch: refetchQuestions } = trpc.questionBankAdmin.listQuestions.useQuery(
@@ -2978,6 +3051,21 @@ function BookQuestionBankPanel({ bookId }: { bookId: number; bookTitle: string }
     onSuccess: () => { toast.success('題目已刪除'); refetchQuestions(); },
     onError: (err) => toast.error('刪除失敗：' + err.message),
   });
+  const updateQuestion = trpc.questionBankAdmin.updateQuestion.useMutation({
+    onSuccess: () => { toast.success('題目已更新'); refetchQuestions(); setEditingQuestion(null); },
+    onError: (err) => toast.error('更新失敗：' + err.message),
+  });
+
+  // 開啟編輯時自動填入現有資料
+  useEffect(() => {
+    if (!editingQuestion) return;
+    setEditQuestion(editingQuestion.question || '');
+    setEditExplanation(editingQuestion.explanation || '');
+    let opts: Record<string, string> = {};
+    try { opts = typeof editingQuestion.options === 'string' ? JSON.parse(editingQuestion.options) : (editingQuestion.options || {}); } catch {}
+    setEditOptions(['A', 'B', 'C', 'D'].map(k => opts[k] || ''));
+    setEditAnswer(editingQuestion.answer || 'A');
+  }, [editingQuestion?.id]);
 
   function tryRepairJson(raw: string): { arr: any[]; warning?: string } | null {
     // 嘗試自動修復截斷的 JSON
@@ -3042,7 +3130,7 @@ function BookQuestionBankPanel({ bookId }: { bookId: number; bookTitle: string }
   );
 
   return (
-    <div className="p-5 space-y-5">
+    <div className="flex flex-col h-full overflow-y-auto p-4 space-y-4">
       {/* 題庫集列表 */}
       <div className="flex items-center justify-between">
         <h3 className="font-semibold text-gray-800">📂 題庫集</h3>
@@ -3130,7 +3218,12 @@ function BookQuestionBankPanel({ bookId }: { bookId: number; bookTitle: string }
             ) : filteredQuestions.length === 0 ? (
               <div className="text-center py-8 text-gray-400 text-sm">尚無題目，點擊「上傳 JSON」匯入</div>
             ) : (
-              <QuestionList questions={filteredQuestions} onDelete={(id) => { if (confirm('確定刪除此題目？')) deleteQuestion.mutate({ id }); }} />
+              <QuestionList
+                questions={filteredQuestions}
+                onDelete={(id) => deleteQuestion.mutate({ id })}
+                onJumpPage={onJumpPage}
+                onEdit={(q) => setEditingQuestion(q)}
+              />
             )}
           </div>
         </>
@@ -3211,6 +3304,53 @@ function BookQuestionBankPanel({ bookId }: { bookId: number; bookTitle: string }
                 disabled={!jsonInput || !importPreview || importQuestions.isPending}
                 onClick={handleImport}>
                 {importQuestions.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />匯入中...</> : `✓ 將 ${importPreview?.count ?? 0} 題追加到題庫`}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* 編輯題目 Dialog */}
+      {editingQuestion && (
+        <Dialog open onOpenChange={(open) => { if (!open) setEditingQuestion(null); }}>
+          <DialogContent className="!max-w-none w-[min(680px,96vw)] max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-blue-700">
+                <Pencil className="w-5 h-5" />編輯題目 #{editingQuestion.questionNo}
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-2">
+              <div>
+                <Label className="text-sm font-medium mb-1.5 block">題目內容</Label>
+                <Textarea value={editQuestion} onChange={e => setEditQuestion(e.target.value)} className="h-24 text-sm" placeholder="請輸入題目內容..." />
+              </div>
+              <div>
+                <Label className="text-sm font-medium mb-1.5 block">選項（點左側圓鈕選正確答案）</Label>
+                <div className="space-y-2">
+                  {['A', 'B', 'C', 'D'].map((label, i) => (
+                    <div key={label} className="flex items-center gap-2">
+                      <input type="radio" name="editAnswer" checked={editAnswer === label} onChange={() => setEditAnswer(label)} className="w-4 h-4 accent-emerald-500" />
+                      <span className={`text-sm font-bold w-5 ${editAnswer === label ? 'text-emerald-600' : 'text-gray-500'}`}>{label}.</span>
+                      <Input value={editOptions[i] || ''} onChange={e => setEditOptions(prev => { const n = [...prev]; n[i] = e.target.value; return n; })} placeholder={`選項 ${label} 內容...`} className={`h-8 text-sm flex-1 ${editAnswer === label ? 'border-emerald-300 bg-emerald-50' : ''}`} />
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <Label className="text-sm font-medium mb-1.5 block">💡 解析</Label>
+                <Textarea value={editExplanation} onChange={e => setEditExplanation(e.target.value)} className="h-20 text-sm" placeholder="請輸入解析內容..." />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setEditingQuestion(null)}>取消</Button>
+              <Button className="bg-blue-600 hover:bg-blue-700 text-white" disabled={updateQuestion.isPending}
+                onClick={() => {
+                  const opts: Record<string, string> = {};
+                  ['A', 'B', 'C', 'D'].forEach((label, i) => { if (editOptions[i]?.trim()) opts[label] = editOptions[i]; });
+                  const correctIndex = ['A', 'B', 'C', 'D'].indexOf(editAnswer);
+                  updateQuestion.mutate({ id: editingQuestion.id, question: editQuestion, options: Object.values(opts), correctIndex: correctIndex >= 0 ? correctIndex : 0, explanation: editExplanation || null });
+                }}>
+                {updateQuestion.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />儲存中...</> : '✓ 儲存變更'}
               </Button>
             </DialogFooter>
           </DialogContent>
