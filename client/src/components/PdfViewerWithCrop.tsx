@@ -86,7 +86,22 @@ export default function PdfViewerWithCrop({
   const proxiedUrl = useMemo(() => {
     if (!url) return url;
     if (url.startsWith('data:')) return url; // base64 直接使用
+    if (url.startsWith('blob:')) return url; // blob URL 直接使用
     if (url.startsWith('/') || url.includes('/api/pdf-proxy')) return url;
+    // 公開 CDN（cloudfront.net 等）直接使用原始 URL，不走後端代理
+    // 這類 URL 是公開的，瀏覽器可以直接存取
+    const skipProxyDomains = [
+      'cloudfront.net',
+      'amazonaws.com',
+      'storage.googleapis.com',
+      'blob.core.windows.net',
+    ];
+    try {
+      const hostname = new URL(url).hostname;
+      if (skipProxyDomains.some(d => hostname.endsWith(d))) {
+        return url;
+      }
+    } catch {}
     return `/api/pdf-proxy?url=${encodeURIComponent(url)}`;
   }, [url]);
   const fileConfig = useMemo(() => ({
