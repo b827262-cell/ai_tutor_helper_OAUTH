@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   ArrowLeft, FileText, Camera, X, Loader2, FolderOpen, ImageIcon,
-  BookOpen, FileType2, BookmarkPlus, RefreshCw,
+  BookOpen, FileType2, BookmarkPlus, RefreshCw, Clipboard,
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
@@ -662,6 +662,46 @@ export default function StudyHelp() {
     toast.success(`已開啟：${file.name}（扣 1 點）`);
   };
 
+  // ── 貼上截圖 ──
+  const handlePasteScreenshot = async () => {
+    try {
+      const items = await navigator.clipboard.read();
+      const imageItem = items.find(item =>
+        item.types.includes('image/png') || item.types.includes('image/jpeg')
+      );
+      if (!imageItem) {
+        toast.info('剪貼簿沒有圖片，請先截圖（Win+Shift+S）再點此按鈕', { duration: 4000 });
+        return;
+      }
+      const mimeType = imageItem.types.find(t => t.startsWith('image/')) || 'image/png';
+      const blob = await imageItem.getType(mimeType);
+      try {
+        await deductCreditsMutation.mutateAsync({
+          amount: 1,
+          type: 'exam_screenshot',
+          description: '課業答疑 - 貼上截圖',
+        });
+      } catch {
+        toast.error('點數不足，無法貼上截圖（需要 1 點）');
+        return;
+      }
+      if (localImageUrl) URL.revokeObjectURL(localImageUrl);
+      const blobUrl = URL.createObjectURL(blob);
+      setLocalImageUrl(blobUrl);
+      setLocalImageName('貼上截圖');
+      setViewMode('image');
+      setReaderUrl(blobUrl + '#image');
+      setReaderTitle('貼上截圖');
+      setCurrentPage(1);
+      setIsOcrMode(false);
+      setShowAiDialog(false);
+      setScreenshotDataUrl(null);
+      toast.success('截圖已貼上（扣 1 點）');
+    } catch {
+      toast.info('請先截圖（Win+Shift+S）再點此按鈕，或直接按 Ctrl+V', { duration: 4000 });
+    }
+  };
+
   // ── 本機 Word（mammoth.js） ──
   const handleLocalWordSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1152,7 +1192,7 @@ export default function StudyHelp() {
               <p className="text-sm text-muted-foreground mb-3">
                 直接從電腦開啟 PDF 或圖片（各扣 1 點，關閉後失效）
               </p>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 <Button
                   onClick={() => localFileInputRef.current?.click()}
                   variant="outline"
@@ -1174,6 +1214,17 @@ export default function StudyHelp() {
                     <span>本機圖片</span>
                   </div>
                   <span className="text-[10px] text-emerald-400">-1點</span>
+                </Button>
+                <Button
+                  onClick={handlePasteScreenshot}
+                  variant="outline"
+                  className="flex flex-col items-center justify-center gap-1 border-sky-300 text-sky-700 hover:bg-sky-50 text-xs h-14 px-2"
+                >
+                  <div className="flex items-center gap-1">
+                    <Clipboard className="w-3.5 h-3.5" />
+                    <span>貼上截圖</span>
+                  </div>
+                  <span className="text-[10px] text-sky-400">-1點</span>
                 </Button>
 
               </div>
