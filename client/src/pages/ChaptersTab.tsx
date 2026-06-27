@@ -18,6 +18,7 @@ import {
   Lock, Unlock, ChevronLeft,
   Brain, Upload, ZoomIn, ZoomOut, Zap, Undo2, Hand, PenLine,
   HelpCircle, MessageCircleQuestion, Bell, Circle, StickyNote, MousePointer2, TextCursorInput,
+  Maximize2, Minimize2,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { useIsTouchDevice } from "@/hooks/useMobile";
@@ -149,6 +150,8 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [eraserColor, setEraserColor] = useState<string | null>(null);
   // 文字框選模式（關閉所有書寫工具，開啟 PDF 文字層選取）
   const [textSelectMode, setTextSelectMode] = useState(false);
+  // PDF 全螢幕模式
+  const [isPdfFullscreen, setIsPdfFullscreen] = useState(false);
   // Undo stack：儲存每次筆劃前的 highlights 快照
   const undoStackRef = React.useRef<Record<number, HighlightMark[]>[]>([]);
   // undoCount 跟蹤 stack 長度（用於觸發重新渲染）
@@ -1724,7 +1727,7 @@ ${base}`;
       )}
 
       {/* 左側章節列表 */}
-      {showSidebar && (
+      {showSidebar && !isPdfFullscreen && (
         <div className="w-52 flex-shrink-0 border-r border-border overflow-y-auto bg-muted/20" style={{ fontSize: `${Math.max(11, fontSize - 2)}px` }}>
           <div className="p-3">
             <p className="font-semibold text-muted-foreground mb-1 uppercase tracking-wide" style={{ fontSize: `${Math.max(9, fontSize - 5)}px` }}>{topChapters.length > 0 ? '章節目錄' : '頁碼跳頁'}</p>
@@ -1875,14 +1878,14 @@ ${base}`;
         display: (rightPanelMode === 'pasteNote' && pasteNoteSplitView === 'notes') ? 'none'
           : (rightPanelMode === 'pasteNote' && splitRatio === '0:1') ? 'none'
           : (rightPanelMode === 'knowledge' && splitRatio === '0:1') ? 'none' : undefined,
-        flex: rightPanelMode === 'pasteNote'
+        flex: isPdfFullscreen ? 1 : (rightPanelMode === 'pasteNote'
           ? (pasteNoteSplitView === 'pdf' ? 1 : 1)
-          : ((!showChat || !isQuickBtnVisible('showLessonPoints', true)) ? 1 : pdfFlex),
+          : ((!showChat || !isQuickBtnVisible('showLessonPoints', true)) ? 1 : pdfFlex)),
         minWidth: 0,
         minHeight: 0,
-        maxWidth: rightPanelMode === 'pasteNote'
+        maxWidth: isPdfFullscreen ? undefined : (rightPanelMode === 'pasteNote'
           ? (pasteNoteSplitView === 'pdf' ? '900px' : undefined)
-          : ((!showChat || !isQuickBtnVisible('showLessonPoints', true)) ? '900px' : undefined),
+          : ((!showChat || !isQuickBtnVisible('showLessonPoints', true)) ? '900px' : undefined)),
       }}>
         {/* 工具列：兩排設計，PAD 友善 */}
         <div className="flex flex-col border-b border-border bg-background flex-shrink-0 select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}>
@@ -1935,6 +1938,18 @@ ${base}`;
                 title="下一頁"
               ><ChevronRight className="w-3.5 h-3.5" /></button>
             </div>
+            {/* 全螢幕按鈕 */}
+            <button
+              onClick={() => setIsPdfFullscreen(v => !v)}
+              className={`flex items-center justify-center w-7 h-7 rounded-lg border transition-colors flex-shrink-0 ${
+                isPdfFullscreen
+                  ? 'bg-primary text-primary-foreground border-primary'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-muted border-border'
+              }`}
+              title={isPdfFullscreen ? '退出全螢幕' : 'PDF 全螢幕（隱藏側欄和右側面板）'}
+            >
+              {isPdfFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            </button>
             {/* 縮放按鈕 */}
             <div className="flex items-center gap-0.5 border border-border rounded-lg overflow-hidden flex-shrink-0">
               <button
@@ -3217,7 +3232,7 @@ ${base}`;
       )}
 
       {/* 右側面板（知識點 / AI 問答）：showLessonPoints 關閉時完全不顯示；pasteNote 模式例外 */}
-      {((showChat && isQuickBtnVisible('showLessonPoints', true)) || rightPanelMode === 'pasteNote') && (
+      {!isPdfFullscreen && ((showChat && isQuickBtnVisible('showLessonPoints', true)) || rightPanelMode === 'pasteNote') && (
         <>
           <div className="border-l border-border flex flex-col bg-background" style={{
               flex: rightPanelMode === 'pasteNote' ? 1 : chatFlex,
