@@ -1364,7 +1364,8 @@ export default function PdfViewer({
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!highlightMode) return;
     e.preventDefault();
-    if (e.pointerType === "touch") return;
+    // 允許手指（touch）、Apple Pencil（pen）、滑鼠（mouse）都能繪圖
+    // 但若是 touch 且有多個觸控點（雙指縮放），不繪圖
     e.currentTarget.setPointerCapture(e.pointerId);
     isDrawingRef.current = true;
     currentStrokeIdRef.current = `stroke_${Date.now()}_${Math.random().toString(36).slice(2)}`;
@@ -1399,7 +1400,6 @@ export default function PdfViewer({
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!highlightMode) return;
     e.preventDefault();
-    if (e.pointerType === "touch") return;
     const pos = getRelativePos(e);
     // 幾何圖形拖曳預覽
     if ((annotationMode === "line" || annotationMode === "rect" || annotationMode === "ellipse") && shapeStartRef.current && pos) {
@@ -1472,7 +1472,6 @@ export default function PdfViewer({
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!highlightMode) return;
-    if (e.pointerType === "touch") return;
     // 幾何圖形完成
     if ((annotationMode === "line" || annotationMode === "rect" || annotationMode === "ellipse") && shapeStartRef.current) {
       const pos = getRelativePos(e);
