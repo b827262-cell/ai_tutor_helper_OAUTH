@@ -877,8 +877,8 @@ function AppendQuestionsModal({
                 <p className="text-xs mb-2">貼入 AI 回傳的 JSON 陣列，每題包含 question（題目）、options（選項）、answer（答案）、explanation（解析）</p>
                 <div className="text-xs text-blue-600 dark:text-blue-400 space-y-1 border-t border-blue-200 dark:border-blue-700 pt-2">
                   <p className="font-medium">💡 操作步驟：</p>
-                  <p>1️⃣ 開啟「高點考古題」PDF，截圖題目頁面</p>
-                  <p>2️⃣ 點下方「複製 AI 指引 Prompt」按鈕，將 Prompt + 截圖一起貼給 ChatGPT / Claude</p>
+                  <p>1️⃣ 在「智能書本」截圖或框選書本內容，點「出題」模式複製 Prompt</p>
+                  <p>2️⃣ 建議依序嘗試：<span className="font-medium">Google AI → ChatGPT → Claude → Gemini</span>（免費額度較多）</p>
                   <p>3️⃣ 複製 AI 回傳的 JSON，貼入下方框內</p>
                   <p>4️⃣ 點「解析並加入題庫」完成！</p>
                 </div>
@@ -892,7 +892,7 @@ function AppendQuestionsModal({
                   ) : promptCopied ? (
                     <>✅ Prompt 已複製！請貼給 AI + 截圖</>
                   ) : (
-                    <>📋 複製 AI 指引 Prompt（需先截圖考古題 PDF）</>
+                    <>📋 複製 AI 指引 Prompt（從書本截圖或框選文字後使用）</>
                   )}
                 </button>
               </div>
@@ -1448,10 +1448,11 @@ export function MyQuestionBankTab({ bookId, source }: { bookId?: number; source?
               <div className="bg-muted/50 rounded-xl p-5 text-left max-w-md mx-auto">
             <p className="text-sm font-semibold text-foreground mb-3">📖 建庫步驟：</p>
             <ol className="text-sm text-muted-foreground space-y-2">
-              <li>1. 開啟「高點考古題」PDF，截圖題目頁面</li>
-              <li>2. 點下方「複製 AI 指引 Prompt」按鈕，再將 Prompt + 截圖一起貼給 ChatGPT / Claude</li>
-              <li>3. 點「加入題目」→ 貼入 AI 回傳的 JSON 累積題目</li>
-              <li>4. 點「開始練習」互動測驗！</li>
+              <li>1. 在「智能書本」中開啟書本，截圖或框選書本內容頁面</li>
+              <li>2. 點「截圖問 AI」→ 選「出題」模式，複製 Prompt</li>
+              <li>3. 建議依序嘗試：<span className="font-medium text-foreground">Google AI → ChatGPT → Claude → Gemini</span>（免費額度較多）</li>
+              <li>4. 點「加入題目」→ 貼入 AI 回傳的 JSON 累積題目</li>
+              <li>5. 點「開始練習」互動測驗！</li>
             </ol>
           </div>
         </div>
