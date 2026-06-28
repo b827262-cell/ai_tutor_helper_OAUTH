@@ -1343,7 +1343,8 @@ export function MyQuestionBankTab({ bookId, source }: { bookId?: number; source?
   // ─── 测驗/復習介面 ───────────────────────────────────────────────────────────────────
   if (playingBank) {
     // 錯題本本身不提供「加入錯題本」功能（避免循環新增）
-    const isWrongBook = playingBank.title === '錯題本';
+    // 包含「錯題本」字樣的題庫（如「地方政府特考三等-法制 錯題本」）也不提供
+    const isWrongBook = playingBank.title.includes('錯題本');
     return (
       <PlayingView
         bank={playingBank}
