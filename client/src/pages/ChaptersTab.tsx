@@ -1457,11 +1457,25 @@ ${base}`;
   // 外部跳頁（手寫筆記點「書本」按鈕時觸發）
   useEffect(() => {
     if (externalJumpPage && externalJumpPage > 0) {
+      // 檢查目標頁碼是否在鎖定章節內
+      const targetPage = externalJumpPage;
+      const lockedChapter = chapters.find(ch => {
+        const isLocked = ch.accessType !== 'free' && !ch.isUnlocked;
+        if (!isLocked) return false;
+        const start = ch.startPage ?? 0;
+        const end = ch.endPage ?? start;
+        return targetPage >= start && targetPage <= end;
+      });
+      if (lockedChapter) {
+        setUnlockDialog({ open: true, chapterId: lockedChapter.id, chapterTitle: lockedChapter.title, pointsRequired: lockedChapter.pointsRequired ?? 0, accessType: lockedChapter.accessType ?? 'points' });
+        onJumpConsumed?.();
+        return;
+      }
       jumpToPage(externalJumpPage);
       onJumpConsumed?.();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [externalJumpPage]);
+  }, [externalJumpPage, chapters]);
 
   // 頁碼變化時同步輸入框顯示値（鍵盤翹頁、外部跳頁等）
   useEffect(() => { setPageInputValue(String(currentPage)); }, [currentPage]);
