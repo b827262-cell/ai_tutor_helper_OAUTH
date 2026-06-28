@@ -1402,7 +1402,7 @@ export function ChapterEditor({
               title="全選/取消全選"
             />
             <span className="text-xs text-gray-400">
-              {selectedMainIds.size > 0 ? `已選 ${selectedMainIds.size} 個${chapterLabel}` : `全選`}
+              {selectedMainIds.size > 0 ? (() => { const selectedIds = Array.from(selectedMainIds); const allIds = selectedIds.flatMap(id => [id, ...getAllDescendantIds(id)]); const descCount = allIds.length - selectedIds.length; return `已選 ${selectedMainIds.size} 個${chapterLabel}${descCount > 0 ? `（含 ${descCount} 節，共 ${allIds.length} 個）` : ''}`; })() : `全選`}
             </span>
             {selectedMainIds.size > 0 && (
               <>
