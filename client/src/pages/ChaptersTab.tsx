@@ -222,7 +222,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [isTextSelectDialog, setIsTextSelectDialog] = useState(false); // 框選文字問 AI 模式（隱藏截圖專用功能）
   const [ocrScreenshotDataUrl, setOcrScreenshotDataUrl] = useState<string>(''); // 截圖 dataUrl
   const [isQuizPromptMode, setIsQuizPromptMode] = useState<false | 'choice' | 'essay' | 'draw' | 'mindmap' | 'generate'>(false); // false=解析模式, 'choice'=選擇題測驗, 'essay'=申論題文字辨識, 'draw'=畫圖模式, 'generate'=出選擇題
-  const [analyzePromptDetail, setAnalyzePromptDetail] = useState<'brief' | 'detail' | 'plain' | 'keypoints' | 'manga' | 'cute' | 'illustration' | 'realistic' | 'sketch' | 'mindmap_manga' | 'mindmap_cute' | 'mindmap_illustration' | 'mindmap_realistic' | 'mindmap_sketch'>('detail'); // 解析模式：精簡 or 詳細；畫圖模式：風格選擇
+  const [analyzePromptDetail, setAnalyzePromptDetail] = useState<'brief' | 'detail' | 'plain' | 'keypoints' | 'mnemonic' | 'manga' | 'cute' | 'illustration' | 'realistic' | 'sketch' | 'mindmap_manga' | 'mindmap_cute' | 'mindmap_illustration' | 'mindmap_realistic' | 'mindmap_sketch'>('detail'); // 解析模式：精簡 or 詳細；畫圖模式：風格選擇
   const [showEssayPromptPanel, setShowEssayPromptPanel] = useState(false); // 申論題：顯示 Prompt 複製面板
   const [importToken, setImportToken] = useState<string | null>(null); // 一次性匯入驗證碼
   const generateImportTokenMutation = trpc.questionBanks.generateImportToken.useMutation({
@@ -4902,6 +4902,8 @@ ${base}`;
                       ? '你是一位台灣國家考試補習班的資深老師，正在幫學生製作白話文複習講義。請辨識這張教材截圖中的文字，用白話文重新解釋每個概念，讓初學者也能理解，並舉一個生活中的實際例子說明。若有英文文字，請以中英對照方式呈現（英文原文 + 繁體中文翻譯）。所有文字必須使用繁體中文。'
                       : analyzePromptDetail === 'keypoints'
                       ? '你是一位台灣國家考試補習班的資深老師，正在幫學生整理考試重點。請辨識這張教材截圖中的文字，分析在考試中最可能出現的考點，列出：1.高頻考點 2.常見題型 3.答題關鍵字 4.易混淆概念提醒。若有英文文字，請以中英對照方式呈現（英文原文 + 繁體中文翻譯）。所有文字必須使用繁體中文。'
+                      : analyzePromptDetail === 'mnemonic'
+                      ? '你是一位台灣國家考試補習班的資深老師，擅長幫學生設計記憶口訣。請辨識這張教材截圖中的文字，針對核心概念設計：1.🗣️ 速記口訣（諧音、首字縮寫或押韻方式，讓學生一句話記住重點）2.📖 口訣解析（說明每個字代表的意思）3.💡 記憶小技巧（如何在考場快速回想）。口訣要簡短有趣、朗朗上口，讓學生跟著唸三遍就能記住。所有文字必須使用繁體中文。回答格式：《辨識文字》：（完整列出圖片文字）《速記口訣》：（口訣內容）《口訣解析》：（說明每個字的意思）《記憶小技巧》：（考場快速回想法）'
                       : '你是一位台灣國家考試補習班的資深老師，正在幫學生製作複習講義。請辨識這張教材截圖中的文字，完整列出辨識內容（英文保留原文），再判斷這是「解題題目」還是「觀念說明」，用老師解說的口吻給出詳細解析（解題題目請給解題思路與正確答案；觀念說明請給重點整理與應用說明）。所有解析必須使用繁體中文。回答格式：《辨識文字》：（完整列出圖片文字）《解析》：（繁體中文詳細解析）';
                     const modeColor = isQuizPromptMode === 'choice'
                       ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
@@ -5071,6 +5073,7 @@ ${base}`;
                                   { key: 'detail', label: '詳細' },
                                   { key: 'plain', label: '🔁 白話文' },
                                   { key: 'keypoints', label: '🎯 考點' },
+                                  { key: 'mnemonic', label: '🗣️ 速記口訣' },
                                 ] as const).map(opt => (
                                   <button
                                     key={opt.key}
@@ -5148,6 +5151,8 @@ ${base}`;
                                       ? `請用白話文重新解釋每個概念，讓初學者也能理解，並舉一個生活中的實際例子說明。所有文字必須使用繁體中文。\n\n文字內容：\n${sel}`
                                       : analyzePromptDetail === 'keypoints'
                                       ? `請分析這段內容在考試中最可能出現的考點，列出：1.高頻考點 2.常見題型 3.答題關鍵字 4.易混淆概念提醒。所有文字必須使用繁體中文。\n\n文字內容：\n${sel}`
+                                      : analyzePromptDetail === 'mnemonic'
+                                      ? `請針對以下內容的核心概念設計速記口訣：1.🗣️ 速記口訣（諧音、首字縮寫或押韻，讓學生一句話記住重點）2.📖 口訣解析（說明每個字代表的意思）3.💡 記憶小技巧（如何在考場快速回想）。口訣要簡短有趣、朗朗上口。所有文字必須使用繁體中文。\n\n文字內容：\n${sel}`
                                       : `請判斷這是「解題題目」還是「觀念說明」，並給出對應的詳細解析（解題題目請給出解題思路與正確答案；觀念說明請給出重點整理與應用說明）。所有文字使用繁體中文。\n\n文字內容：\n${sel}`;
                                   })() : promptText;
                                   await navigator.clipboard.writeText(copyText);
