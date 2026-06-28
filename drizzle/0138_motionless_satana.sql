@@ -1,0 +1,1 @@
+ALTER TABLE `smart_book_chapters` MODIFY COLUMN `end_page` int NOT NULL DEFAULT 0;

@@ -2415,7 +2415,7 @@ export const smartBookChapters = mysqlTable("smart_book_chapters", {
   chapterNumber: int("chapter_number").notNull(),
   title: varchar("title", { length: 500 }).notNull(),
   startPage: int("start_page").notNull(),
-  endPage: int("end_page").notNull(),
+  endPage: int("end_page").default(0).notNull(),
   summary: text("summary"),
   guideQuestions: json("guide_questions"),
   sortOrder: int("sort_order").default(0).notNull(),
