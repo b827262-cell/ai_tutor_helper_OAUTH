@@ -1772,7 +1772,8 @@ ${base}`;
                     const p = Number(pg);
                     return p >= chStart && p <= chEnd && marks.length > 0;
                   }).length;
-                  const chapterLocked = chapter.accessType !== 'free' && !chapter.isUnlocked;
+                  // 第一層（篇）只是容器，不鎖定本身；子層才根據自己的 accessType 鎖定
+                  const chapterLocked = false;
                   return (
                   <div key={chapter.id}>
                     <button
@@ -1820,7 +1821,8 @@ ${base}`;
                       const sections = chapters.filter(c => c.parentChapterId === sub.id);
                       const hasSections = sections.length > 0;
                       // 子節鎖定：本身鎖定 OR 父章節鎖定
-                      const subLocked = (sub.accessType !== 'free' && !sub.isUnlocked) || chapterLocked;
+                      // 子層（主題）根據自己的 accessType 鎖定，不繼承父層
+                      const subLocked = sub.accessType !== 'free' && !sub.isUnlocked;
                       // 解鎖對話框優先顯示父章節（若父章節鎖定）
                       const subUnlockTarget = chapterLocked
                         ? { chapterId: chapter.id, chapterTitle: chapter.title, pointsRequired: chapter.pointsRequired ?? 0, accessType: chapter.accessType ?? 'points' }
