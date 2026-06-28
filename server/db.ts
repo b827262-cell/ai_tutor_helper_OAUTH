@@ -9826,7 +9826,10 @@ export async function getQuestionBanks(userId: number, bookId?: number, source?:
   if (!db) return [];
   const conditions = [eq(questionBanks.userId, userId)];
   if (bookId != null) conditions.push(eq(questionBanks.bookId, bookId));
-  if (source != null) conditions.push(eq(questionBanks.source, source));
+  if (source != null) {
+    // 有 source 過濾時，同時包含錯題本（title='錯題本'），避免錯題本被過濾掉
+    conditions.push(or(eq(questionBanks.source, source), eq(questionBanks.title, '錯題本')));
+  }
   return db.select().from(questionBanks)
     .where(and(...conditions))
     .orderBy(desc(questionBanks.createdAt));
