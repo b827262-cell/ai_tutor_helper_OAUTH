@@ -1797,8 +1797,8 @@ ${base}`;
                     const p = Number(pg);
                     return p >= chStart && p <= chEnd && marks.length > 0;
                   }).length;
-                  // 第一層（篇）只是容器，不鎖定本身；子層才根據自己的 accessType 鎖定
-                  const chapterLocked = false;
+                  // 頂層章節依自己的 accessType 判斷是否鎖定
+                  const chapterLocked = chapter.accessType !== 'free' && !chapter.isUnlocked && !localUnlockedIds.has(chapter.id);
                   return (
                   <div key={chapter.id}>
                     <button
