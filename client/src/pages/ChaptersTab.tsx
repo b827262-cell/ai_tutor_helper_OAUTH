@@ -1758,13 +1758,22 @@ ${base}`;
                     const p = Number(pg);
                     return p >= chStart && p <= chEnd && marks.length > 0;
                   }).length;
+                  const chapterLocked = chapter.accessType !== 'free' && !chapter.isUnlocked;
                   return (
                   <div key={chapter.id}>
                     <button
-                      className={`w-full text-left px-2 py-2 rounded-md transition-colors hover:bg-primary/10 hover:text-primary ${
-                        (currentPage >= (chapter.startPage ?? 1) && currentPage <= (chapter.endPage ?? chapter.startPage ?? 1)) ? 'bg-primary/10 text-primary font-semibold' : ''
+                      className={`w-full text-left px-2 py-2 rounded-md transition-colors ${
+                        chapterLocked
+                          ? 'text-muted-foreground/60 hover:bg-amber-50 hover:text-amber-700'
+                          : `hover:bg-primary/10 hover:text-primary ${
+                            (currentPage >= (chapter.startPage ?? 1) && currentPage <= (chapter.endPage ?? chapter.startPage ?? 1)) ? 'bg-primary/10 text-primary font-semibold' : ''
+                          }`
                       }`}
                       onClick={() => {
+                        if (chapterLocked) {
+                          setUnlockDialog({ open: true, chapterId: chapter.id, chapterTitle: chapter.title, pointsRequired: chapter.pointsRequired ?? 0, accessType: chapter.accessType ?? 'points' });
+                          return;
+                        }
                         if (chapter.startPage) jumpToPage(chapter.startPage);
                         setSelectedChapterId(chapter.id);
                         setSelectedChapterTitle(chapter.title);
@@ -1775,13 +1784,22 @@ ${base}`;
                       }}
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <span className="block break-words whitespace-normal leading-relaxed flex-1 font-semibold text-primary" style={{ fontSize: `${Math.max(11, fontSize - 2)}px` }}>{chapter.title}</span>
-                        {markedPages > 0 && (
+                        <span className={`block break-words whitespace-normal leading-relaxed flex-1 font-semibold flex items-center gap-1 ${chapterLocked ? 'text-muted-foreground/60' : 'text-primary'}`} style={{ fontSize: `${Math.max(11, fontSize - 2)}px` }}>
+                          {chapterLocked && <Lock className="w-3 h-3 flex-shrink-0 text-amber-500" />}
+                          {chapter.title}
+                        </span>
+                        {markedPages > 0 && !chapterLocked && (
                           <span className="flex-shrink-0 bg-yellow-400 text-yellow-900 text-[9px] font-bold px-1 py-0.5 rounded-full leading-none" title={`${markedPages} 頁有螢光筆標記`}>{markedPages}</span>
+                        )}
+                        {chapterLocked && chapter.accessType === 'points' && (
+                          <span className="flex-shrink-0 text-[9px] text-amber-600 bg-amber-100 px-1 rounded">{chapter.pointsRequired}點</span>
+                        )}
+                        {chapterLocked && chapter.accessType === 'paid' && (
+                          <span className="flex-shrink-0 text-[9px] text-red-600 bg-red-100 px-1 rounded">訂閱</span>
                         )}
                       </div>
                       {chapter.startPage && (
-                        <span className="text-orange-500 dark:text-orange-400 text-[10px] font-medium">p.{chapter.startPage}</span>
+                        <span className={`text-[10px] font-medium ${chapterLocked ? 'text-amber-400' : 'text-orange-500 dark:text-orange-400'}`}>p.{chapter.startPage}</span>
                       )}
                     </button>
                     {chapters.filter(c => c.parentChapterId === chapter.id).map(sub => {
