@@ -2002,6 +2002,8 @@ export const smartBookAdminRouter = router({
       }
       return { ...ch, preview };
     });
+    // debug: log first chapter's accessType
+    if (chaptersWithPreview.length > 0) console.log('[getById] first chapter accessType:', chaptersWithPreview[0]?.accessType, 'id:', chaptersWithPreview[0]?.id);
     return { book: { ...book, pdfUrl: resolvedPdfUrl }, chapters: chaptersWithPreview };
   }),
 
@@ -2320,12 +2322,21 @@ export const smartBookAdminRouter = router({
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
 
-    const { id, isEnabled, accessType, pointsRequired, ...rest } = input;
-    const updates: any = { ...rest };
+    const { id, isEnabled, accessType, pointsRequired, title, startPage, endPage } = input;
+    const updates: Record<string, any> = {};
+    if (title !== undefined) updates.title = title;
+    if (startPage !== undefined) updates.startPage = startPage;
+    if (endPage !== undefined) updates.endPage = endPage;
     if (isEnabled !== undefined) updates.isEnabled = isEnabled ? 1 : 0;
     if (accessType !== undefined) updates.accessType = accessType;
     if (pointsRequired !== undefined) updates.pointsRequired = pointsRequired;
+    if (Object.keys(updates).length === 0) return { success: true };
+    console.log('[updateChapter] id:', id, 'updates:', JSON.stringify(updates));
     await db2.update(smartBookChapters).set(updates).where(eq(smartBookChapters.id, id));
+    // verify update
+    const [verified] = await db2.select({ accessType: smartBookChapters.accessType, pointsRequired: smartBookChapters.pointsRequired }).from(smartBookChapters).where(eq(smartBookChapters.id, id));
+    console.log('[updateChapter] verified:', JSON.stringify(verified));
+    console.log('[updateChapter] done');
     return { success: true };
   }),
 

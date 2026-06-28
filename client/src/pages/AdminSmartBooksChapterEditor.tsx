@@ -511,8 +511,25 @@ export function ChapterEditor({
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.smartBookAdmin.getById.useQuery({ id: bookId });
   const updateChapter = trpc.smartBookAdmin.updateChapter.useMutation({
-    onSuccess: () => { utils.smartBookAdmin.getById.invalidate({ id: bookId }); },
-    onError: (err) => { toast.error(`更新失敗：${err.message}`); },
+    onMutate: async (vars) => {
+      await utils.smartBookAdmin.getById.cancel({ id: bookId });
+      const prev = utils.smartBookAdmin.getById.getData({ id: bookId });
+      utils.smartBookAdmin.getById.setData({ id: bookId }, (old: any) => {
+        if (!old) return old;
+        return {
+          ...old,
+          chapters: old.chapters.map((c: any) =>
+            c.id === vars.id ? { ...c, ...vars } : c
+          ),
+        };
+      });
+      return { prev };
+    },
+    onError: (err, _vars, ctx: any) => {
+      if (ctx?.prev) utils.smartBookAdmin.getById.setData({ id: bookId }, ctx.prev);
+      toast.error(`更新失敗：${err.message}`);
+    },
+    onSettled: () => { utils.smartBookAdmin.getById.invalidate({ id: bookId }); },
   });
   const addChapter = trpc.smartBookAdmin.addChapter.useMutation({
     onSuccess: () => {
@@ -1638,7 +1655,16 @@ export function ChapterEditor({
                               const cur = ch.accessType || 'free';
                               const next = cur === 'free' ? 'points' : cur === 'points' ? 'paid' : 'free';
                               const pts = next === 'points' ? (ch.pointsRequired > 0 ? ch.pointsRequired : 50) : 0;
+                              // 收集所有子章節 id（第二層 + 第三層）
+                              const subIds = subTopics.map((st: any) => st.id);
+                              const secIds = subTopics.flatMap((st: any) => chapters.filter((c: any) => c.parentChapterId === st.id).map((c: any) => c.id));
+                              const allChildIds = [...subIds, ...secIds];
+                              // 更新自己
                               updateChapter.mutate({ id: ch.id, accessType: next, pointsRequired: pts });
+                              // 批次更新所有子章節
+                              if (allChildIds.length > 0) {
+                                batchUpdateChapters.mutate({ ids: allChildIds, accessType: next, pointsRequired: pts });
+                              }
                             }}
                           >
                             {ch.accessType === 'free'
@@ -2190,8 +2216,13 @@ export function ChapterEditor({
                             const cur = st.accessType || 'free';
                             const next = cur === 'free' ? 'points' : cur === 'points' ? 'paid' : 'free';
                             const pts = next === 'points' ? (st.pointsRequired > 0 ? st.pointsRequired : 50) : 0;
-                            toast.info(`切換存取：${next}`);
+                            // 更新自己
                             updateChapter.mutate({ id: st.id, accessType: next, pointsRequired: pts });
+                            // 批次更新所有第三層子節
+                            const secIds = stSubSections.map((s: any) => s.id);
+                            if (secIds.length > 0) {
+                              batchUpdateChapters.mutate({ ids: secIds, accessType: next, pointsRequired: pts });
+                            }
                           }}
                         >
                           {st.accessType === 'free'
