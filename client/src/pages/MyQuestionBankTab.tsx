@@ -1421,44 +1421,43 @@ export function MyQuestionBankTab({ bookId, source }: { bookId?: number; source?
                 // 找對應的錯題本（title = '{set.title} 錯題本'）
                 const wrongBook = examWrongBooks.find((b: any) => b.title === `${set.title} 錯題本`);
                 return (
-                  <div key={set.id} className="bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-xl overflow-hidden">
+                  <div key={set.id} className="bg-card border border-border rounded-xl overflow-hidden">
                     <div className="flex items-center justify-between px-4 py-3">
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-foreground truncate">{set.title}</p>
                         <div className="flex items-center flex-wrap gap-1.5 mt-1">
                           {set.subject && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-muted text-muted-foreground">
                               {set.subject}
                             </span>
                           )}
                           {set.examYear && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-muted text-muted-foreground">
                               {set.examYear} 年
                             </span>
                           )}
                           <span className="text-xs text-muted-foreground">{set.questionCount} 題</span>
-                          <span className="text-xs bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300 px-1.5 py-0.5 rounded-full font-medium">選擇題</span>
+                          <span className="text-xs text-muted-foreground">選擇題</span>
                         </div>
                       </div>
                       <button
                         onClick={() => setSystemSetSettings({ id: set.id, title: set.title, totalCount: set.questionCount })}
                         disabled={set.questionCount === 0}
-                        className="ml-3 flex-shrink-0 px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                        className="ml-3 flex-shrink-0 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-medium hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                       >
                         {set.questionCount === 0 ? '尚無題目' : '開始練習'}
                       </button>
                     </div>
                     {/* 對應的錯題本入口 */}
                     {wrongBook && (
-                      <div className="border-t border-blue-200 dark:border-blue-800 bg-red-50 dark:bg-red-950/20 px-4 py-2 flex items-center justify-between">
+                      <div className="border-t border-border bg-muted/40 px-4 py-2 flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                          <span className="text-sm">📚</span>
-                          <span className="text-xs font-medium text-red-700 dark:text-red-400">錯題本</span>
-                          <span className="text-xs text-muted-foreground">{wrongBook.questionCount} 題</span>
+                          <span className="text-xs">📚</span>
+                          <span className="text-xs text-muted-foreground">錯題本，{wrongBook.questionCount} 題</span>
                         </div>
                         <button
                           onClick={() => setPlayingBank(wrongBook)}
-                          className="px-3 py-1 rounded-lg bg-red-500 text-white text-xs font-medium hover:bg-red-600 transition-colors"
+                          className="px-3 py-1 rounded-lg border border-border text-xs text-muted-foreground hover:bg-muted transition-colors"
                         >
                           練習錯題
                         </button>
