@@ -1460,7 +1460,9 @@ ${base}`;
       const isLocked = ch.accessType !== 'free' && !ch.isUnlocked;
       if (!isLocked) return false;
       const start = ch.startPage ?? 0;
-      const end = ch.endPage ?? start;
+      // endPage 為 null 表示未設定完整範圍，不做鎖定檢查
+      if (!ch.endPage) return false;
+      const end = ch.endPage;
       if (!(page >= start && page <= end && start > 0)) return false;
       // 如果此章節是子節（有 parentChapterId），檢查父章節是否免費或已解鎖
       if (ch.parentChapterId) {
@@ -1470,6 +1472,7 @@ ${base}`;
       return true;
     });
     if (lockedChapter) {
+      console.log('[navigateToPage] page', page, 'blocked by chapter:', lockedChapter.id, lockedChapter.title, 'start:', lockedChapter.startPage, 'end:', lockedChapter.endPage, 'parent:', lockedChapter.parentChapterId, 'accessType:', lockedChapter.accessType);
       setUnlockDialog({ open: true, chapterId: lockedChapter.id, chapterTitle: lockedChapter.title, pointsRequired: lockedChapter.pointsRequired ?? 0, accessType: lockedChapter.accessType ?? 'points' });
       return;
     }
@@ -1486,7 +1489,9 @@ ${base}`;
         const isLocked = ch.accessType !== 'free' && !ch.isUnlocked;
         if (!isLocked) return false;
         const start = ch.startPage ?? 0;
-        const end = ch.endPage ?? start;
+        // endPage 為 null 表示未設定完整範圍，不做鎖定檢查
+        if (!ch.endPage) return false;
+        const end = ch.endPage;
         if (!(targetPage >= start && targetPage <= end && start > 0)) return false;
         // 如果此章節是子節（有 parentChapterId），檢查父章節是否免費或已解鎖
         if (ch.parentChapterId) {
