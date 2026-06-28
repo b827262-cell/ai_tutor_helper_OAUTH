@@ -1461,7 +1461,13 @@ ${base}`;
       if (!isLocked) return false;
       const start = ch.startPage ?? 0;
       const end = ch.endPage ?? start;
-      return page >= start && page <= end && start > 0;
+      if (!(page >= start && page <= end && start > 0)) return false;
+      // 如果此章節是子節（有 parentChapterId），檢查父章節是否免費或已解鎖
+      if (ch.parentChapterId) {
+        const parent = chapters.find((p: any) => Number(p.id) === Number(ch.parentChapterId));
+        if (parent && (parent.accessType === 'free' || parent.isUnlocked)) return false;
+      }
+      return true;
     });
     if (lockedChapter) {
       setUnlockDialog({ open: true, chapterId: lockedChapter.id, chapterTitle: lockedChapter.title, pointsRequired: lockedChapter.pointsRequired ?? 0, accessType: lockedChapter.accessType ?? 'points' });
@@ -1481,7 +1487,13 @@ ${base}`;
         if (!isLocked) return false;
         const start = ch.startPage ?? 0;
         const end = ch.endPage ?? start;
-        return targetPage >= start && targetPage <= end;
+        if (!(targetPage >= start && targetPage <= end && start > 0)) return false;
+        // 如果此章節是子節（有 parentChapterId），檢查父章節是否免費或已解鎖
+        if (ch.parentChapterId) {
+          const parent = chapters.find((p: any) => Number(p.id) === Number(ch.parentChapterId));
+          if (parent && (parent.accessType === 'free' || parent.isUnlocked)) return false;
+        }
+        return true;
       });
       if (lockedChapter) {
         setUnlockDialog({ open: true, chapterId: lockedChapter.id, chapterTitle: lockedChapter.title, pointsRequired: lockedChapter.pointsRequired ?? 0, accessType: lockedChapter.accessType ?? 'points' });
