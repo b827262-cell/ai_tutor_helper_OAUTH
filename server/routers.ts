@@ -15236,6 +15236,8 @@ ${contentSummary}`;
     saveToWrongBook: protectedProcedure
       .input(z.object({
         bookId: z.number(),
+        source: z.enum(['book', 'exam', 'study']).default('book').optional(), // 來源：'exam' 為系統題庫錯題本，'book' 為學生自創
+        bankSetTitle: z.string().optional(), // 系統題庫名稱（用於建立對應的錯題本）
         questions: z.array(z.object({
           questionText: z.string(),
           optionsJson: z.array(z.string()).optional(),
@@ -15245,15 +15247,26 @@ ${contentSummary}`;
       }))
       .mutation(async ({ ctx, input }) => {
         try {
-          // 找到或建立「錯題本」
+          const source = input.source || 'book';
+          // 找到或建立「錯題本」（按 source 區分，避免系統題庫和學生自創混在一起）
           const banks = await db.getQuestionBanks(ctx.user.id);
-          let wrongBook = banks.find(b => b.title === '錯題本' && (b as any).questionType === 'choice');
+          // 系統題庫錯題本：標題為「{bankSetTitle} 錯題本」，source='exam'
+          // 學生自創錯題本：標題為「錯題本」，source='book'
+          const wrongBookTitle = (source === 'exam' && input.bankSetTitle)
+            ? `${input.bankSetTitle} 錯題本`
+            : '錯題本';
+          let wrongBook = banks.find(b =>
+            b.title === wrongBookTitle &&
+            (b as any).questionType === 'choice' &&
+            (b as any).source === source
+          );
           if (!wrongBook) {
             wrongBook = await db.createQuestionBank({
               userId: ctx.user.id,
-              title: '錯題本',
+              title: wrongBookTitle,
               questionType: 'choice',
-              description: '自動儲存答錯的題目',
+              description: source === 'exam' ? `系統題庫「${input.bankSetTitle || ''}」的錯題本` : '自動儲存答錯的題目',
+              source,
             });
           }
           // 去重：取得錯題本現有題目，比對 questionText 避免重複儲存

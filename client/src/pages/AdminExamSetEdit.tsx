@@ -56,6 +56,9 @@ export default function AdminExamSetEdit() {
   // 編輯狀態
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editAnswer, setEditAnswer] = useState("");
+  // inline 編輯題庫集基本資訊
+  const [editingSetInfo, setEditingSetInfo] = useState(false);
+  const [setInfoForm, setSetInfoForm] = useState({ title: '', subject: '', examYear: '', examName: '' });
 
   const handleApproveAll = () => {
     const pendingIds = (questions as any[]).filter((q: any) => q.status === "pending").map((q: any) => q.id);
@@ -88,6 +91,28 @@ export default function AdminExamSetEdit() {
     deleteQuestionMutation.mutate({ id: q.id });
   };
 
+  const handleSetInfoEditStart = () => {
+    setSetInfoForm({
+      title: setInfo?.title || '',
+      subject: setInfo?.subject || '',
+      examYear: setInfo?.examYear ? String(setInfo.examYear) : '',
+      examName: setInfo?.examName || '',
+    });
+    setEditingSetInfo(true);
+  };
+  const handleSetInfoSave = () => {
+    const year = setInfoForm.examYear ? Number(setInfoForm.examYear) : undefined;
+    updateSetMutation.mutate({
+      id: setId,
+      title: setInfoForm.title || undefined,
+      subject: setInfoForm.subject || undefined,
+      examYear: year,
+      examName: setInfoForm.examName || undefined,
+    }, {
+      onSuccess: () => { toast.success('題庫資訊已更新'); setEditingSetInfo(false); },
+    });
+  };
+
   if (!user || user.role !== "admin") {
     return <div className="flex items-center justify-center min-h-screen text-muted-foreground">沒有權限</div>;
   }
@@ -116,19 +141,57 @@ export default function AdminExamSetEdit() {
       </div>
 
       <div className="flex items-start justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-bold">{setInfo.title}</h1>
-          <div className="flex items-center gap-2 mt-1 flex-wrap text-sm text-muted-foreground">
-            {setInfo.subject && <span>📌 {setInfo.subject}</span>}
-            {setInfo.examYear && <span>📅 {setInfo.examYear} 年</span>}
-            {setInfo.examName && <span>📝 {setInfo.examName}</span>}
-            <span>共 {questions.length} 題</span>
-            {isPublished ? (
-              <Badge className="bg-green-600 text-white">已發布</Badge>
-            ) : (
-              <Badge variant="secondary">草稿</Badge>
-            )}
-          </div>
+        <div className="flex-1 min-w-0">
+          {editingSetInfo ? (
+            <div className="space-y-2 bg-muted/40 rounded-xl p-4 border">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs text-muted-foreground mb-1 block">標題</label>
+                  <Input value={setInfoForm.title} onChange={e => setSetInfoForm(f => ({ ...f, title: e.target.value }))} placeholder="如：114年地方政府特考三等-法制" className="h-8 text-sm" />
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground mb-1 block">科目</label>
+                  <Input value={setInfoForm.subject} onChange={e => setSetInfoForm(f => ({ ...f, subject: e.target.value }))} placeholder="如：民法、行政法" className="h-8 text-sm" />
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground mb-1 block">年度</label>
+                  <Input type="number" value={setInfoForm.examYear} onChange={e => setSetInfoForm(f => ({ ...f, examYear: e.target.value }))} placeholder="如：114" className="h-8 text-sm" />
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground mb-1 block">考試名稱</label>
+                  <Input value={setInfoForm.examName} onChange={e => setSetInfoForm(f => ({ ...f, examName: e.target.value }))} placeholder="如：地方政府特考三等" className="h-8 text-sm" />
+                </div>
+              </div>
+              <div className="flex gap-2 pt-1">
+                <Button size="sm" onClick={handleSetInfoSave} disabled={updateSetMutation.isPending} className="h-7 text-xs">
+                  <Check className="w-3 h-3 mr-1" /> 儲存
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setEditingSetInfo(false)} className="h-7 text-xs">
+                  <X className="w-3 h-3 mr-1" /> 取消
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="group flex items-start gap-2">
+              <div>
+                <h1 className="text-2xl font-bold">{setInfo.title}</h1>
+                <div className="flex items-center gap-2 mt-1 flex-wrap text-sm text-muted-foreground">
+                  {setInfo.subject && <span>📌 {setInfo.subject}</span>}
+                  {setInfo.examYear && <span>📅 {setInfo.examYear} 年</span>}
+                  {setInfo.examName && <span>📝 {setInfo.examName}</span>}
+                  <span>共 {questions.length} 題</span>
+                  {isPublished ? (
+                    <Badge className="bg-green-600 text-white">已發布</Badge>
+                  ) : (
+                    <Badge variant="secondary">草稿</Badge>
+                  )}
+                </div>
+              </div>
+              <Button size="icon" variant="ghost" className="h-7 w-7 mt-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={handleSetInfoEditStart} title="編輯題庫資訊">
+                <Pencil className="w-3.5 h-3.5" />
+              </Button>
+            </div>
+          )}
         </div>
 
         {/* 操作按鈕 */}
