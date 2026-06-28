@@ -130,6 +130,9 @@ export default function GetExamPaper() {
   const [isMergingNextPage, setIsMergingNextPage] = useState(false); // 是否正在合併
   const [showScreenshotZoom, setShowScreenshotZoom] = useState(false); // 截圖放大模態
   const [screenshotCropSrc, setScreenshotCropSrc] = useState<string | null>(null); // 二次框選裁切暫存
+  const [pendingCropDataUrl, setPendingCropDataUrl] = useState<string | null>(null); // 跨頁第一張暫存截圖
+  const pendingCropRef = React.useRef<string | null>(null); // 用於 closure 讀取最新值
+  React.useEffect(() => { pendingCropRef.current = pendingCropDataUrl; }, [pendingCropDataUrl]);
   const [showAiDialog, setShowAiDialog] = useState(false);
   const [promptMode, setPromptMode] = useState<'brief' | 'detail' | 'plain' | 'keypoints' | 'comic_japanese' | 'comic_ancient'>('detail');
   const [comicStyle, setComicStyle] = useState<'comic_japanese' | 'comic_ancient'>('comic_japanese');
@@ -401,11 +404,44 @@ export default function GetExamPaper() {
         });
       } catch { /* 静默失敗 */ }
 
-      setScreenshotDataUrl(croppedDataUrl);
-      setBaseScreenshotDataUrl(croppedDataUrl); // 保存原始截圖
+      // 若有暫存的第一張截圖，合併兩張
+      const savedPending = pendingCropRef.current;
+      let finalDataUrl = croppedDataUrl;
+      if (savedPending) {
+        const img1 = new Image();
+        img1.src = savedPending;
+        await new Promise(resolve => { img1.onload = resolve; });
+        const mergedW = Math.max(img1.width, cropW);
+        const mergedH = img1.height + cropH;
+        const mergedCanvas = document.createElement('canvas');
+        mergedCanvas.width = mergedW;
+        mergedCanvas.height = mergedH;
+        const mCtx = mergedCanvas.getContext('2d')!;
+        mCtx.fillStyle = '#ffffff';
+        mCtx.fillRect(0, 0, mergedW, mergedH);
+        mCtx.drawImage(img1, 0, 0);
+        mCtx.drawImage(cropCanvas, 0, img1.height);
+        finalDataUrl = mergedCanvas.toDataURL('image/png');
+        setPendingCropDataUrl(null);
+        try {
+          await new Promise<void>((resolve) => {
+            mergedCanvas.toBlob(async (blob) => {
+              if (blob && navigator.clipboard?.write) {
+                try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); clipboardCopied = true; } catch { /* 静默失敗 */ }
+              }
+              resolve();
+            }, 'image/png');
+          });
+        } catch { /* 静默失敗 */ }
+      }
+
+      setScreenshotDataUrl(finalDataUrl);
+      setBaseScreenshotDataUrl(finalDataUrl); // 保存原始截圖
       setMergedExtraPages(0); // 重置合併頁數
       setShowAiDialog(true);
-      if (clipboardCopied) {
+      if (savedPending) {
+        toast.success('跨頁內容已合併✨，選擇 AI 後直接貼上圖片提問！', { duration: 3000 });
+      } else if (clipboardCopied) {
         toast.success('截圖已複製到剪貼簿 ✂️，選擇 AI 後直接貼上圖片提問！', { duration: 3000 });
       } else {
         toast.success('截圖完成！選擇 AI 後手動貼上圖片提問', { duration: 3000 });
@@ -821,7 +857,58 @@ export default function GetExamPaper() {
                   offsetTop={ocrContentOffset.offsetTop}
                   offsetLeft={ocrContentOffset.offsetLeft}
                   onConfirm={handleOcrConfirm}
-                  onCancel={() => setIsOcrMode(false)}
+                  onCancel={() => { setIsOcrMode(false); setPendingCropDataUrl(null); }}
+                  hasPendingCrop={!!pendingCropDataUrl}
+                  onNextPage={async (selRect) => {
+                    // 暫存目前框選的截圖，跳到下一頁讓使用者再框選
+                    const fullDataUrl = pdfViewportCaptureFnRef.current?.();
+                    if (!fullDataUrl) { toast.error('截圖失敗，請重試'); return; }
+                    try {
+                      const img = new Image();
+                      img.src = fullDataUrl;
+                      await new Promise(resolve => { img.onload = resolve; });
+                      const container = pdfContentEl ?? pdfAreaRef.current;
+                      const pdfCanvas = container?.querySelector('canvas:not([style*="position: absolute"])') as HTMLCanvasElement | null
+                        ?? container?.querySelectorAll('canvas')[0] as HTMLCanvasElement | null;
+                      let cropX: number, cropY: number, cropW: number, cropH: number;
+                      if (pdfCanvas && container) {
+                        const canvasRect = pdfCanvas.getBoundingClientRect();
+                        const containerRect = container.getBoundingClientRect();
+                        const selScreenX = containerRect.left + (selRect.x / 100) * containerRect.width;
+                        const selScreenY = containerRect.top + (selRect.y / 100) * containerRect.height;
+                        const selScreenW = (selRect.width / 100) * containerRect.width;
+                        const selScreenH = (selRect.height / 100) * containerRect.height;
+                        const relX = (selScreenX - canvasRect.left) / canvasRect.width;
+                        const relY = (selScreenY - canvasRect.top) / canvasRect.height;
+                        const relW = selScreenW / canvasRect.width;
+                        const relH = selScreenH / canvasRect.height;
+                        cropX = Math.round(relX * img.width);
+                        cropY = Math.round(relY * img.height);
+                        cropW = Math.round(relW * img.width);
+                        cropH = Math.round(relH * img.height);
+                      } else {
+                        cropX = Math.round(img.width * selRect.x / 100);
+                        cropY = Math.round(img.height * selRect.y / 100);
+                        cropW = Math.round(img.width * selRect.width / 100);
+                        cropH = Math.round(img.height * selRect.height / 100);
+                      }
+                      cropX = Math.max(0, Math.min(cropX, img.width - 1));
+                      cropY = Math.max(0, Math.min(cropY, img.height - 1));
+                      cropW = Math.max(1, Math.min(cropW, img.width - cropX));
+                      cropH = Math.max(1, Math.min(cropH, img.height - cropY));
+                      const cropCanvas = document.createElement('canvas');
+                      cropCanvas.width = cropW; cropCanvas.height = cropH;
+                      const ctx = cropCanvas.getContext('2d')!;
+                      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cropW, cropH);
+                      ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+                      const croppedDataUrl = cropCanvas.toDataURL('image/png');
+                      setPendingCropDataUrl(croppedDataUrl);
+                      // 跳到下一頁
+                      const nextPage = currentPage + 1;
+                      setCurrentPage(nextPage);
+                      toast.success('第一張已暫存！請在下一頁框選跨頁的內容，再點「✓ OCR 辨識」', { duration: 4000 });
+                    } catch { toast.error('截圖處理失敗'); }
+                  }}
                   onFullPage={async () => {
                     setIsOcrMode(false);
                     // 圖片模式：直接用整張圖片
@@ -1001,56 +1088,7 @@ export default function GetExamPaper() {
                   >
                     {isMergingNextPage && mergedExtraPages < 1 ? <svg className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg> : mergedExtraPages === 1 ? '✓ +1頁 (點擊還原)' : '+1頁'}
                   </button>
-                  <button
-                    className={`flex-1 flex items-center justify-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors ${
-                      mergedExtraPages === 2 ? 'bg-orange-500 text-white border-orange-500' : 'bg-card text-muted-foreground border-border hover:border-orange-400 hover:text-orange-600'
-                    }`}
-                    disabled={isMergingNextPage}
-                    onClick={async () => {
-                      if (mergedExtraPages === 2) { setScreenshotDataUrl(baseScreenshotDataUrl); setMergedExtraPages(0); toast.success('已還原為原始截圖'); return; }
-                      if (!readerUrl || !baseScreenshotDataUrl) return;
-                      setIsMergingNextPage(true);
-                      try {
-                        const { pdfjs } = await import('react-pdf');
-                        if (!pdfjs.GlobalWorkerOptions.workerSrc) {
-                          pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
-                        }
-                        const effectiveUrl2 = (readerUrl.startsWith('blob:') || readerUrl.startsWith('data:') || readerUrl.startsWith('/')) ? readerUrl : `/api/pdf-proxy?url=${encodeURIComponent(readerUrl)}`;
-                        const loadingTask = pdfjs.getDocument({ url: effectiveUrl2 });
-                        const doc = await loadingTask.promise;
-                        // 先載入原始截圖取得寬度，以此計算後面頁面的 scale（確保解析度一致）
-                        const baseImg2 = new Image(); baseImg2.src = baseScreenshotDataUrl;
-                        await new Promise(r => { baseImg2.onload = r; });
-                        const targetWidth2 = baseImg2.width;
-                        const extraUrls: string[] = [];
-                        for (let i = 1; i <= 2; i++) {
-                          const tp = currentPage + i; if (tp > doc.numPages) break;
-                          try {
-                            const pg = await doc.getPage(tp);
-                            const vp1x = pg.getViewport({ scale: 1.0 });
-                            const sc = targetWidth2 / vp1x.width;
-                            const vp = pg.getViewport({ scale: sc });
-                            const oc2 = document.createElement('canvas'); oc2.width = vp.width; oc2.height = vp.height;
-                            const oc2ctx = oc2.getContext('2d')!; oc2ctx.fillStyle = '#ffffff'; oc2ctx.fillRect(0, 0, oc2.width, oc2.height);
-                            await pg.render({ canvasContext: oc2ctx, viewport: vp }).promise;
-                            extraUrls.push(oc2.toDataURL('image/png'));
-                          } catch { /* 單頁失敗跳過 */ }
-                        }
-                        const extraImgs = await Promise.all(extraUrls.map(url => new Promise<HTMLImageElement>(r => { const img = new Image(); img.onload = () => r(img); img.src = url; })));
-                        const allImgs = [baseImg2, ...extraImgs];
-                        const mw2 = targetWidth2;
-                        const mc2 = document.createElement('canvas'); mc2.width = mw2; mc2.height = allImgs.reduce((s, i) => s + i.height, 0);
-                        const mc2ctx = mc2.getContext('2d')!; mc2ctx.fillStyle = '#ffffff'; mc2ctx.fillRect(0, 0, mc2.width, mc2.height);
-                        let y2 = 0; for (const img of allImgs) { mc2ctx.drawImage(img, 0, y2); y2 += img.height; }
-                        const mergedUrl2 = mc2.toDataURL('image/png');
-                        setScreenshotDataUrl(mergedUrl2); setMergedExtraPages(2);
-                        mc2.toBlob(async (blob) => { if (blob && navigator.clipboard?.write) { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); } catch {} } }, 'image/png');
-                        toast.success('已合併 ' + extraUrls.length + ' 頁，圖片已更新到剪貼簿');
-                      } catch (e) { console.error(e); toast.error('合併失敗'); } finally { setIsMergingNextPage(false); }
-                    }}
-                  >
-                    {isMergingNextPage && mergedExtraPages < 2 ? <svg className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg> : mergedExtraPages === 2 ? '✓ +2頁 (點擊還原)' : '+2頁'}
-                  </button>
+
                 </div>
 
                 {/* 模式切換按鈕 */}

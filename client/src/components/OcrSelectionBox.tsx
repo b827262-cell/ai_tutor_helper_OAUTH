@@ -23,8 +23,12 @@ interface OcrSelectionBoxProps {
   onFullPage?: () => void;
   /** 取消 */
   onCancel: () => void;
-  /** 遮答案模式：改變提示文字和按鈕樣式 */
+  /** 遷答案模式：改變提示文字和按鈕樣式 */
   maskMode?: boolean;
+  /** 跨頁功能：暫存目前框選並跳到下一頁再框選（帶入目前框選的 rect） */
+  onNextPage?: (rect: SelectionRect) => void;
+  /** 是否已有第一張暫存截圖（顯示「+1頁」按鈕樣式變化） */
+  hasPendingCrop?: boolean;
 }
 
 const HANDLE_SIZE = 32; // px，觸控控制點大小（iPad 友善）
@@ -41,6 +45,8 @@ export default function OcrSelectionBox({
   onFullPage,
   onCancel,
   maskMode = false,
+  onNextPage,
+  hasPendingCrop = false,
 }: OcrSelectionBoxProps) {
   // 初始選取框：置中 60% x 40%
   const [rect, setRect] = useState<SelectionRect>({ x: 20, y: 10, width: 60, height: 40 });
@@ -316,6 +322,28 @@ export default function OcrSelectionBox({
               onClick={onFullPage}
             >
               📄 整頁
+            </button>
+          )}
+          {!maskMode && onNextPage && (
+            <button
+              style={{
+                padding: '10px 16px',
+                background: hasPendingCrop ? '#16a34a' : '#7c3aed',
+                color: 'white',
+                border: 'none',
+                borderRadius: 20,
+                fontSize: 14,
+                fontWeight: 600,
+                cursor: 'pointer',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
+                touchAction: 'manipulation',
+                display: 'block',
+              }}
+              onMouseDown={e => e.stopPropagation()}
+              onTouchStart={e => { e.stopPropagation(); e.preventDefault(); }}
+              onClick={() => onNextPage(rect)}
+            >
+              {hasPendingCrop ? '✔ +1頁已暫存' : '+1頁跨頁'}
             </button>
           )}
           <button

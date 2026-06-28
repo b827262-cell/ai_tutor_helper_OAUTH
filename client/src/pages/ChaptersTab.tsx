@@ -259,6 +259,9 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [baseOcrScreenshotDataUrl, setBaseOcrScreenshotDataUrl] = useState<string>(''); // 原始截圖（合併前）
   const [showChapterScreenshotZoom, setShowChapterScreenshotZoom] = useState(false); // 截圖放大模態
   const [screenshotCropSrc, setScreenshotCropSrc] = useState<string | null>(null); // 二次框選裁切暫存
+  const [pendingCropDataUrl, setPendingCropDataUrl] = useState<string | null>(null); // 跨頁第一張暫存截圖
+  const pendingCropRef = React.useRef<string | null>(null); // 用於 closure 讀取最新的 pendingCropDataUrl
+  React.useEffect(() => { pendingCropRef.current = pendingCropDataUrl; }, [pendingCropDataUrl]);
   const [showOcrChoiceMenu, setShowOcrChoiceMenu] = useState(false); // 是否顯示「使用上次截圖 / 重新框選」提示框
   const ocrChoiceBtnRef = React.useRef<HTMLButtonElement | null>(null); // 截圖問 AI 按鈕的 ref（用於定位提示框）
   const pdfViewportCaptureFnRef = React.useRef<(() => string | null) | null>(null); // PdfViewer 暴露的整頁截圖函數
@@ -2942,6 +2945,60 @@ ${base}`;
             visible={isOcrMode}
             containerWidth={ocrBoxSize.width}
             containerHeight={ocrBoxSize.height}
+            hasPendingCrop={!!pendingCropDataUrl}
+            onNextPage={async (selRect) => {
+              // 暫存目前框選的截圖，跳到下一頁讓使用者再框選
+              const fullDataUrl = pdfViewportCaptureFnRef.current?.();
+              if (!fullDataUrl) { toast.error('截圖失敗，請重試'); return; }
+              try {
+                const img = new Image();
+                img.src = fullDataUrl;
+                await new Promise(resolve => { img.onload = resolve; });
+                const container = pdfAreaRef.current;
+                const pdfCanvas = container?.querySelector('canvas:not([style*="position: absolute"])') as HTMLCanvasElement | null
+                  ?? container?.querySelectorAll('canvas')[0] as HTMLCanvasElement | null;
+                let cropX: number, cropY: number, cropW: number, cropH: number;
+                if (pdfCanvas && container) {
+                  const canvasRect = pdfCanvas.getBoundingClientRect();
+                  const containerRect = container.getBoundingClientRect();
+                  const selScreenX = containerRect.left + (selRect.x / 100) * containerRect.width;
+                  const selScreenY = containerRect.top + (selRect.y / 100) * containerRect.height;
+                  const selScreenW = (selRect.width / 100) * containerRect.width;
+                  const selScreenH = (selRect.height / 100) * containerRect.height;
+                  const relX = (selScreenX - canvasRect.left) / canvasRect.width;
+                  const relY = (selScreenY - canvasRect.top) / canvasRect.height;
+                  const relW = selScreenW / canvasRect.width;
+                  const relH = selScreenH / canvasRect.height;
+                  cropX = Math.round(relX * img.width);
+                  cropY = Math.round(relY * img.height);
+                  cropW = Math.round(relW * img.width);
+                  cropH = Math.round(relH * img.height);
+                } else {
+                  cropX = Math.round(img.width * selRect.x / 100);
+                  cropY = Math.round(img.height * selRect.y / 100);
+                  cropW = Math.round(img.width * selRect.width / 100);
+                  cropH = Math.round(img.height * selRect.height / 100);
+                }
+                cropX = Math.max(0, Math.min(cropX, img.width - 1));
+                cropY = Math.max(0, Math.min(cropY, img.height - 1));
+                cropW = Math.max(1, Math.min(cropW, img.width - cropX));
+                cropH = Math.max(1, Math.min(cropH, img.height - cropY));
+                const cropCanvas = document.createElement('canvas');
+                cropCanvas.width = cropW;
+                cropCanvas.height = cropH;
+                const ctx = cropCanvas.getContext('2d')!;
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, cropW, cropH);
+                ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+                const croppedDataUrl = cropCanvas.toDataURL('image/png');
+                setPendingCropDataUrl(croppedDataUrl);
+                // 跳到下一頁
+                const maxPage = selectedBook?.totalPages ?? 9999;
+                const nextPage = Math.min(currentPage + 1, maxPage);
+                navigateToPage(nextPage);
+                toast.success('第一張已暫存！請在下一頁框選跨頁的內容，再點「✓ OCR 辨識」', { duration: 4000 });
+              } catch { toast.error('截圖處理失敗'); }
+            }}
             onFullPage={async () => {
               setIsOcrMode(false);
               const fullDataUrl = pdfViewportCaptureFnRef.current?.();
@@ -3050,23 +3107,59 @@ ${base}`;
                   });
                 } catch { /* 静默失敗 */ }
 
-                // 2. 開啟截圖模式的選 AI 介面（跳過 OCR）
-                setOcrScreenshotDataUrl(croppedDataUrl);
-                setLastOcrScreenshotDataUrl(croppedDataUrl); // 保存上次截圖
-                setBaseOcrScreenshotDataUrl(croppedDataUrl); // 保存原始截圖（合併前）
+                // 2. 若有暫存的第一張截圖，合併兩張
+                let finalDataUrl = croppedDataUrl;
+                let finalCanvas = cropCanvas;
+                const savedPending = pendingCropRef.current; // 用 ref 確保讀到最新值
+                if (savedPending) {
+                  const img1 = new Image();
+                  img1.src = savedPending;
+                  await new Promise(resolve => { img1.onload = resolve; });
+                  const mergedW = Math.max(img1.width, cropW);
+                  const mergedH = img1.height + cropH;
+                  const mergedCanvas = document.createElement('canvas');
+                  mergedCanvas.width = mergedW;
+                  mergedCanvas.height = mergedH;
+                  const mCtx = mergedCanvas.getContext('2d')!;
+                  mCtx.fillStyle = '#ffffff';
+                  mCtx.fillRect(0, 0, mergedW, mergedH);
+                  mCtx.drawImage(img1, 0, 0);
+                  mCtx.drawImage(cropCanvas, 0, img1.height);
+                  finalDataUrl = mergedCanvas.toDataURL('image/png');
+                  finalCanvas = mergedCanvas;
+                  setPendingCropDataUrl(null); // 清除暫存
+                  // 重新複製合併後的圖片
+                  try {
+                    await new Promise<void>((resolve) => {
+                      mergedCanvas.toBlob(async (blob) => {
+                        if (blob && navigator.clipboard?.write) {
+                          try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); clipboardCopied = true; } catch { /* 静默失敗 */ }
+                        }
+                        resolve();
+                      }, 'image/png');
+                    });
+                  } catch { /* 静默失敗 */ }
+                }
+
+                // 3. 開啟截圖模式的選 AI 介面（跳過 OCR）
+                setOcrScreenshotDataUrl(finalDataUrl);
+                setLastOcrScreenshotDataUrl(finalDataUrl); // 保存上次截圖
+                setBaseOcrScreenshotDataUrl(finalDataUrl); // 保存原始截圖（合併前）
                 setMergedExtraPages(0); // 重置合併頁數
                 setIsOcrScreenshot(true);
                 setEditedPageText('');
                 setPageTextNextPageAdded(false);
                 setShowPageTextDialog(true);
-                if (clipboardCopied) {
+                if (savedPending) {
+                  toast.success('跨頁內容已合併✨，選擇 AI 後直接貼上圖片提問！', { duration: 3000 });
+                } else if (clipboardCopied) {
                   toast.success('截圖已複製到剪貼簿 ✂️，選擇 AI 後直接貼上圖片提問！', { duration: 3000 });
                 } else {
                   toast.success('截圖完成！選擇 AI 後手動貼上圖片提問', { duration: 3000 });
                 }
               } catch { toast.error('截圖處理失敗'); }
             }}
-            onCancel={() => setIsOcrMode(false)}
+            onCancel={() => { setIsOcrMode(false); setPendingCropDataUrl(null); }}
           />
 
           {/* 遮答案四角拖拉選取框：直接覆蓋在 PDF canvas 上，座標天然對齊 */}
@@ -4689,83 +4782,7 @@ ${base}`;
                     >
                       ✂️ 框選
                     </button>
-                    <button
-                      className={`flex-1 flex items-center justify-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors ${
-                        mergedExtraPages === 2
-                          ? 'bg-orange-500 text-white border-orange-500'
-                          : 'bg-card text-muted-foreground border-border hover:border-orange-400 hover:text-orange-600'
-                      }`}
-                      disabled={isMergingNextPage}
-                      onClick={async () => {
-                        if (mergedExtraPages === 2) {
-                          setOcrScreenshotDataUrl(baseOcrScreenshotDataUrl);
-                          setMergedExtraPages(0);
-                          toast.success('已還原為原始截圖');
-                          return;
-                        }
-                        if (!pdfUrl || !baseOcrScreenshotDataUrl) return;
-                        const totalExtra = 2;
-                        const maxPage = selectedBook?.totalPages ?? 9999;
-                        if (currentPage + 1 > maxPage) { toast.error('已是最後一頁'); return; }
-                        setIsMergingNextPage(true);
-                        try {
-                          const { pdfjs } = await import('react-pdf');
-                          if (!pdfjs.GlobalWorkerOptions.workerSrc) {
-                            pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
-                          }
-                          const proxyPdfUrl2 = pdfUrl.startsWith('/') || pdfUrl.includes('/api/pdf-proxy') ? pdfUrl : `/api/pdf-proxy?url=${encodeURIComponent(pdfUrl)}`;
-                          const loadingTask = pdfjs.getDocument({ url: proxyPdfUrl2 });
-                          const doc = await loadingTask.promise;
-                          // 先載入原始截圖取得寬度，以此計算後面頁面的 scale（確保解析度一致）
-                          const baseImg2 = new Image(); baseImg2.src = baseOcrScreenshotDataUrl;
-                          await new Promise(r => { baseImg2.onload = r; });
-                          const targetWidth2 = baseImg2.width;
-                          const extraDataUrls: string[] = [];
-                          for (let i = 1; i <= totalExtra; i++) {
-                            const tp = currentPage + i;
-                            if (tp > maxPage) break;
-                            try {
-                              const page = await doc.getPage(tp);
-                              const vp1x = page.getViewport({ scale: 1.0 });
-                              const sc2 = targetWidth2 / vp1x.width;
-                              const viewport = page.getViewport({ scale: sc2 });
-                              const oc = document.createElement('canvas');
-                              oc.width = viewport.width; oc.height = viewport.height;
-                              const octx = oc.getContext('2d')!;
-                              octx.fillStyle = '#ffffff'; octx.fillRect(0, 0, oc.width, oc.height);
-                              await page.render({ canvasContext: octx, viewport }).promise;
-                              extraDataUrls.push(oc.toDataURL('image/png'));
-                            } catch (pageErr) {
-                              console.error(`第 ${tp} 頁載入失敗:`, pageErr);
-                            }
-                          }
-                          const extraImgs2 = await Promise.all(extraDataUrls.map(url => new Promise<HTMLImageElement>(r => { const img = new Image(); img.onload = () => r(img); img.src = url; })));
-                          const allImgs = [baseImg2, ...extraImgs2];
-                          const mergeW = targetWidth2;
-                          const mergeH = allImgs.reduce((s, i) => s + i.height, 0);
-                          const mc = document.createElement('canvas');
-                          mc.width = mergeW; mc.height = mergeH;
-                          const mctx = mc.getContext('2d')!;
-                          mctx.fillStyle = '#ffffff'; mctx.fillRect(0, 0, mergeW, mergeH);
-                          let y = 0;
-                          for (const img of allImgs) { mctx.drawImage(img, 0, y); y += img.height; }
-                          const mergedUrl = mc.toDataURL('image/png');
-                          setOcrScreenshotDataUrl(mergedUrl);
-                          setMergedExtraPages(2);
-                          mc.toBlob(async (blob) => {
-                            if (blob && navigator.clipboard?.write) {
-                              try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); } catch {}
-                            }
-                          }, 'image/png');
-                          toast.success('已合併 ' + extraDataUrls.length + ' 頁，圖片已更新到剪貼簿');
-                        } catch { toast.error('合併失敗'); }
-                        finally { setIsMergingNextPage(false); }
-                      }}
-                    >
-                      {isMergingNextPage && mergedExtraPages < 2 ? (
-                        <svg className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
-                      ) : mergedExtraPages === 2 ? '✓ +2頁 (點擊還原)' : '+2頁'}
-                    </button>
+
                   </div>}
                   {isOcrScreenshot && <p className="text-xs text-muted-foreground text-center">
                     {mergedExtraPages > 0 ? `✅ 已合併 ${mergedExtraPages} 頁，圖片已更新到剪貼簿` : '📸 點任一 AI 按鈕，圖片自動複製到剪貼簿並開啟 AI，貼上圖片後送出即可！'}
