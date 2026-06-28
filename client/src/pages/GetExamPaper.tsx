@@ -30,6 +30,16 @@ function saveExamFavorites(favs: ExamFavorite[]): void {
   localStorage.setItem(EXAM_FAVORITES_KEY, JSON.stringify(favs));
 }
 
+// dataUrl → Blob（相容所有瀏覽器，不依賴 fetch）
+function dataUrlToBlob(dataUrl: string): Blob {
+  const [header, data] = dataUrl.split(',');
+  const mime = header.match(/:(.*?);/)?.[1] ?? 'image/png';
+  const binary = atob(data);
+  const arr = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) arr[i] = binary.charCodeAt(i);
+  return new Blob([arr], { type: mime });
+}
+
 const PdfViewer = lazy(() => import("@/components/PdfViewer"));
 const OcrSelectionBox = lazy(() => import("@/components/OcrSelectionBox"));
 const ImageEditorModal = lazy(() => import("@/components/ImageEditorModal"));
@@ -1130,8 +1140,7 @@ export default function GetExamPaper() {
                               onClick={async () => {
                                 if (!screenshotDataUrl) return;
                                 try {
-                                  const res = await fetch(screenshotDataUrl);
-                                  const blob = await res.blob();
+                                  const blob = dataUrlToBlob(screenshotDataUrl);
                                   await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
                                   toast.success('截圖已複製！直接貼到 AI 對話框即可 📋', { duration: 2500 });
                                 } catch { toast.error('複製失敗'); }
@@ -1261,8 +1270,7 @@ export default function GetExamPaper() {
                       className="flex-1 flex items-center justify-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-600 text-white font-medium transition-colors"
                       onClick={async () => {
                         try {
-                          const res = await fetch(screenshotDataUrl);
-                          const blob = await res.blob();
+                          const blob = dataUrlToBlob(screenshotDataUrl);
                           await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
                           toast.success('截圖已複製！直接貼到 AI 對話框即可 📋', { duration: 2500 });
                         } catch {
@@ -1327,8 +1335,7 @@ export default function GetExamPaper() {
                           // 先複製圖片到剪貼簿
                           let clipboardCopied = false;
                           try {
-                            const res = await fetch(screenshotDataUrl!);
-                            const blob = await res.blob();
+                            const blob = dataUrlToBlob(screenshotDataUrl!);
                             await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
                             clipboardCopied = true;
                           } catch { /* 静默失敗 */ }
@@ -1406,8 +1413,7 @@ export default function GetExamPaper() {
                 setScreenshotDataUrl(croppedDataUrl);
                 // 更新剪貼簿
                 try {
-                  const res = await fetch(croppedDataUrl);
-                  const blob = await res.blob();
+                  const blob = dataUrlToBlob(croppedDataUrl);
                   if (navigator.clipboard?.write) {
                     await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
                     toast.success('✂️ 框選完成！截圖已更新到剪貼簿，直接貼到 AI 送出', { duration: 3000 });

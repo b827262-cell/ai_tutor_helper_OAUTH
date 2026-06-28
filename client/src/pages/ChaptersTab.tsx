@@ -36,6 +36,16 @@ import type { Source, Message } from "./TutorChatTypes";
 import { ExpandableSourceCard, QuizCardGroup, QuizCard, SourceBadge, MessageBubble, OcrConfirmDialog, LessonPointsTab, PasteNoteTabPanel } from "./TutorChatHelpers";
 import OcrSelectionBox from "@/components/OcrSelectionBox";
 
+// dataUrl → Blob（相容所有瀏覽器，不依賴 fetch）
+function dataUrlToBlob(dataUrl: string): Blob {
+  const [header, data] = dataUrl.split(',');
+  const mime = header.match(/:(.*?);/)?.[1] ?? 'image/png';
+  const binary = atob(data);
+  const arr = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) arr[i] = binary.charCodeAt(i);
+  return new Blob([arr], { type: mime });
+}
+
 export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutChapter, fontSize = 14, externalMessages, onMessagesChange, externalSessionId, onSessionIdChange, subjectId, externalJumpPage, onJumpConsumed, onSwitchToSolveTab }: {
   bookId: number;
   pdfUrl?: string | null;
@@ -4913,8 +4923,7 @@ ${base}`;
                                   onClick={async () => {
                                     if (!ocrScreenshotDataUrl) return;
                                     try {
-                                      const res = await fetch(ocrScreenshotDataUrl);
-                                      const blob = await res.blob();
+                                      const blob = dataUrlToBlob(ocrScreenshotDataUrl);
                                       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
                                       toast.success('截圖已複製！直接貼到 AI 對話框即可 📋', { duration: 2500 });
                                     } catch {
@@ -5091,8 +5100,7 @@ ${base}`;
                               onClick={async () => {
                                 if (!ocrScreenshotDataUrl) return;
                                 try {
-                                  const res = await fetch(ocrScreenshotDataUrl);
-                                  const blob = await res.blob();
+                                  const blob = dataUrlToBlob(ocrScreenshotDataUrl);
                                   await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
                                   toast.success('截圖已複製！直接貼到 AI 對話框即可 📋', { duration: 2500 });
                                 } catch {
@@ -5324,8 +5332,7 @@ ${base}`;
                         const newWin = window.open(openUrl, '_blank');
                         // 再 async 複製截圖到剪貼簿
                         try {
-                          const res = await fetch(ocrScreenshotDataUrl);
-                          const blob = await res.blob();
+                          const blob = dataUrlToBlob(ocrScreenshotDataUrl);
                           if (isQuizPromptMode === 'draw') {
                             // draw 模式：先複製圖片到剪貼簿（讓使用者貼圖後再手動貼 Prompt）
                             await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
@@ -5573,9 +5580,10 @@ ${base}`;
                                     // 截圖類：複製圖片 + Prompt，開啟 AI
                                     navigator.clipboard.writeText(toolPrompt).catch(() => {});
                                     if (ocrScreenshotDataUrl) {
-                                      fetch(ocrScreenshotDataUrl).then(r => r.blob()).then(blob => {
-                                        navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]).catch(() => {});
-                                      }).catch(() => {});
+                                      try {
+                                        const blob = dataUrlToBlob(ocrScreenshotDataUrl);
+                                        navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).catch(() => {});
+                                      } catch {}
                                     }
                                     window.open(ai.baseUrl, '_blank');
                                     toast.success(`Prompt 已複製！在 ${ai.label} 貼上圖片後再貼 Prompt 送出 📸`, { duration: 3000 });
@@ -5637,8 +5645,7 @@ ${base}`;
               setOcrScreenshotDataUrl(croppedDataUrl);
               // 更新剪貼簿
               try {
-                const res = await fetch(croppedDataUrl);
-                const blob = await res.blob();
+                const blob = dataUrlToBlob(croppedDataUrl);
                 if (navigator.clipboard?.write) {
                   await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
                   toast.success('✂️ 框選完成！截圖已更新到剪貼簿，直接貼到 AI 送出', { duration: 3000 });
