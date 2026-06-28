@@ -1049,7 +1049,15 @@ function SystemBankPracticeView({
   const [correctCount, setCorrectCount] = useState(0);
   const [wrongIds, setWrongIds] = useState<number[]>([]);
   const [finished, setFinished] = useState(false);
+  const [wrongQsList, setWrongQsList] = useState<Array<{ questionText: string; optionsJson: string[]; answer: string; explanation?: string }>>([]); // 答錯的題目完整資料
   const submitMutation = trpc.questionBankCenter.submitAnswer.useMutation();
+  const saveToWrongBookMutation = trpc.questionBanks.saveToWrongBook.useMutation({
+    onSuccess: (res) => {
+      if (res.addedCount > 0) toast.success(`已將 ${res.addedCount} 題加入「錯題本」`);
+      else toast.info('錯題已在錯題本中，無需重複加入');
+    },
+    onError: (e) => toast.error(e.message),
+  });
 
   const { data: questions, isLoading } = trpc.questionBankCenter.getLinkedSets.useQuery(
     { bankSetId, limit: 999 },
@@ -1083,7 +1091,17 @@ function SystemBankPracticeView({
     setShowResult(true);
     const isCorrect = idx === q.shuffledCorrectIndex;
     if (isCorrect) setCorrectCount(c => c + 1);
-    else setWrongIds(w => [...w, q.id]);
+    else {
+      setWrongIds(w => [...w, q.id]);
+      // 記錄答錯題目完整資料，供結果頁加入錯題本
+      const correctLetter = ['A','B','C','D'][q.shuffledCorrectIndex] || '';
+      setWrongQsList(w => [...w, {
+        questionText: q.question,
+        optionsJson: q.shuffledOptions,
+        answer: correctLetter,
+        explanation: q.explanation || undefined,
+      }]);
+    }
     submitMutation.mutate({
       questionId: q.id,
       shuffledOptions: q.shuffledOptions,
@@ -1121,8 +1139,20 @@ function SystemBankPracticeView({
         共 {finalQs.length} 題，答對 <span className="text-green-600 font-bold">{correctCount}</span> 題，
         正確率 <span className="text-primary font-bold">{Math.round(correctCount / finalQs.length * 100)}%</span>
       </p>
+      {wrongQsList.length > 0 && (
+        <div className="mb-5">
+          <p className="text-sm text-red-600 font-medium mb-2">答錯 {wrongQsList.length} 題</p>
+          <button
+            onClick={() => saveToWrongBookMutation.mutate({ bookId: bankSetId, questions: wrongQsList })}
+            disabled={saveToWrongBookMutation.isPending}
+            className="w-full py-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-medium hover:bg-red-100 transition-colors disabled:opacity-50"
+          >
+            {saveToWrongBookMutation.isPending ? '儲存中...' : `📚 加入錯題本（${wrongQsList.length} 題）`}
+          </button>
+        </div>
+      )}
       <div className="flex gap-3 justify-center">
-        <button onClick={() => { setCurrentIndex(0); setSelected(null); setShowResult(false); setCorrectCount(0); setWrongIds([]); setFinished(false); }}
+        <button onClick={() => { setCurrentIndex(0); setSelected(null); setShowResult(false); setCorrectCount(0); setWrongIds([]); setWrongQsList([]); setFinished(false); }}
           className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-medium">再做一次</button>
         <button onClick={onClose} className="px-4 py-2 rounded-xl bg-muted text-sm">返回列表</button>
       </div>
