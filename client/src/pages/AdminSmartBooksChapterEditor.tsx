@@ -963,7 +963,12 @@ export function ChapterEditor({
   // 只顯示主章節（無 parentChapterId）
   const mainChapters = chapters.filter((ch: any) => !ch.parentChapterId);
   // 取得某章節的子節
-  const getSubTopics = (chId: number) => chapters.filter((ch: any) => ch.parentChapterId === chId);
+  const getSubTopics = (chId: number) => chapters.filter((ch: any) => Number(ch.parentChapterId) === Number(chId));
+  // 遞迴收集某章節的所有後代 id（不含自己）
+  const getAllDescendantIds = (parentId: number): number[] => {
+    const children = chapters.filter((c: any) => Number(c.parentChapterId) === Number(parentId));
+    return children.flatMap((child: any) => [child.id, ...getAllDescendantIds(child.id)]);
+  };
 
   // structureLevel 感知標籤（解題書模式 level=5 使用「主題/題型」，其他使用「章/節」）
   const bookStructureLevel = (data?.book as any)?.structureLevel ?? 2;
@@ -1655,12 +1660,11 @@ export function ChapterEditor({
                               const cur = ch.accessType || 'free';
                               const next = cur === 'free' ? 'points' : cur === 'points' ? 'paid' : 'free';
                               const pts = next === 'points' ? (ch.pointsRequired > 0 ? ch.pointsRequired : 50) : 0;
-                              // 收集所有子章節 id（第二層 + 第三層）
-                              const subIds = subTopics.map((st: any) => st.id);
-                              const secIds = subTopics.flatMap((st: any) => chapters.filter((c: any) => c.parentChapterId === st.id).map((c: any) => c.id));
-                              const allChildIds = [...subIds, ...secIds];
+                              // 遞迴收集所有後代 id（章 + 節）
+                              const allChildIds = getAllDescendantIds(ch.id);
                               // 把自己也加入批次更新，一次 API 呼叫更新所有層級
                               const allIds = [ch.id, ...allChildIds];
+                              console.log('[ch lock] ch.id:', ch.id, 'allChildIds:', allChildIds, 'allIds:', allIds, 'next:', next);
                               batchUpdateChapters.mutate({ ids: allIds, accessType: next, pointsRequired: pts });
                             }}
                           >
@@ -2213,9 +2217,9 @@ export function ChapterEditor({
                             const cur = st.accessType || 'free';
                             const next = cur === 'free' ? 'points' : cur === 'points' ? 'paid' : 'free';
                             const pts = next === 'points' ? (st.pointsRequired > 0 ? st.pointsRequired : 50) : 0;
-                            // 把自己和所有第三層子節一起批次更新
-                            const secIds = stSubSections.map((s: any) => s.id);
-                            const allIds = [st.id, ...secIds];
+                            // 遞迴收集所有後代 id（節）
+                            const allChildIds = getAllDescendantIds(st.id);
+                            const allIds = [st.id, ...allChildIds];
                             batchUpdateChapters.mutate({ ids: allIds, accessType: next, pointsRequired: pts });
                           }}
                         >
