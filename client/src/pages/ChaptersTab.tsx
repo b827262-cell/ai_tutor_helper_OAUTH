@@ -1324,13 +1324,17 @@ ${base}`;
 
   // 章節解鎖
   const [unlockDialog, setUnlockDialog] = React.useState<{ open: boolean; chapterId: number; chapterTitle: string; pointsRequired: number; accessType: string } | null>(null);
+  // 樂觀解鎖 ids：解鎖成功後立即標記，避免 refetch 完成前重複彈出解鎖對話框
+  const [localUnlockedIds, setLocalUnlockedIds] = React.useState<Set<number>>(new Set());
   const unlockChapterMutation = trpc.smartBookStudent.unlockChapter.useMutation({
-    onSuccess: (data) => {
+    onSuccess: (data, variables) => {
       if (data.alreadyUnlocked) {
         toast.success('此章節已解鎖！');
       } else {
         toast.success(`解鎖成功！扣除 ${data.pointsDeducted} 點`);
       }
+      // 樂觀更新：立即標記此章節為已解鎖，不等 refetch
+      setLocalUnlockedIds(prev => { const next = new Set(prev); next.add(variables.chapterId); return next; });
       setUnlockDialog(null);
       refetchChapters();
     },
@@ -1457,7 +1461,7 @@ ${base}`;
   // 帶鎖定檢查的跳頁（用於所有翻頁操作）
   const navigateToPage = React.useCallback((page: number) => {
     const lockedChapter = chapters.find(ch => {
-      const isLocked = ch.accessType !== 'free' && !ch.isUnlocked;
+      const isLocked = ch.accessType !== 'free' && !ch.isUnlocked && !localUnlockedIds.has(ch.id);
       if (!isLocked) return false;
       const start = ch.startPage ?? 0;
       // endPage 為 null 表示未設定完整範圍，不做鎖定檢查
@@ -1478,7 +1482,7 @@ ${base}`;
     }
     jumpToPage(page);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chapters]);
+  }, [chapters, localUnlockedIds]);
 
   // 外部跳頁（手寫筆記點「書本」按鈕時觸發）
   useEffect(() => {
@@ -1486,7 +1490,7 @@ ${base}`;
       // 檢查目標頁碼是否在鎖定章節內
       const targetPage = externalJumpPage;
       const lockedChapter = chapters.find(ch => {
-        const isLocked = ch.accessType !== 'free' && !ch.isUnlocked;
+        const isLocked = ch.accessType !== 'free' && !ch.isUnlocked && !localUnlockedIds.has(ch.id);
         if (!isLocked) return false;
         const start = ch.startPage ?? 0;
         // endPage 為 null 表示未設定完整範圍，不做鎖定檢查
