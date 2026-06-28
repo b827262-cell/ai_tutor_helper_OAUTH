@@ -1454,6 +1454,23 @@ ${base}`;
 
   const jumpToPage = (page: number) => { setCurrentPage(page); setPageInputValue(String(page)); };
 
+  // 帶鎖定檢查的跳頁（用於所有翻頁操作）
+  const navigateToPage = React.useCallback((page: number) => {
+    const lockedChapter = chapters.find(ch => {
+      const isLocked = ch.accessType !== 'free' && !ch.isUnlocked;
+      if (!isLocked) return false;
+      const start = ch.startPage ?? 0;
+      const end = ch.endPage ?? start;
+      return page >= start && page <= end && start > 0;
+    });
+    if (lockedChapter) {
+      setUnlockDialog({ open: true, chapterId: lockedChapter.id, chapterTitle: lockedChapter.title, pointsRequired: lockedChapter.pointsRequired ?? 0, accessType: lockedChapter.accessType ?? 'points' });
+      return;
+    }
+    jumpToPage(page);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chapters]);
+
   // 外部跳頁（手寫筆記點「書本」按鈕時觸發）
   useEffect(() => {
     if (externalJumpPage && externalJumpPage > 0) {
@@ -1536,10 +1553,10 @@ ${base}`;
       if (tag === 'textarea' || tag === 'input') return;
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        setCurrentPage(p => Math.max(1, p - 1));
+        if (currentPage > 1) navigateToPage(currentPage - 1);
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
-        setCurrentPage(p => p + 1);
+        navigateToPage(currentPage + 1);
       } else if (e.key === '+' || e.key === '=') {
         // + 或 = 鍵放大（= 是未按 Shift 的 + 鍵）
         e.preventDefault();
@@ -1552,7 +1569,8 @@ ${base}`;
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPage, navigateToPage, setPdfScale]);
 
   // 書本選擇器 UI
   const bookPickerUI = (
@@ -1943,7 +1961,7 @@ ${base}`;
             <div className="flex items-center gap-1 bg-muted/60 rounded-lg px-1.5 py-1 flex-shrink-0">
               <button
                 className="w-6 h-6 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
-                onClick={() => { if (currentPage > 1) { setCurrentPage(p => p - 1); } }}
+                onClick={() => { if (currentPage > 1) navigateToPage(currentPage - 1); }}
                 disabled={currentPage <= 1}
                 title="上一頁"
               ><ChevronLeft className="w-3.5 h-3.5" /></button>
@@ -1957,14 +1975,14 @@ ${base}`;
                 onBlur={() => {
                   const maxPage = selectedBook?.totalPages ?? 9999;
                   const v = parseInt(pageInputValue);
-                  if (!isNaN(v) && v >= 1 && v <= maxPage) { setCurrentPage(v); setPageInputValue(String(v)); }
-                  else { setCurrentPage(currentPage); setPageInputValue(String(currentPage)); }
+                  if (!isNaN(v) && v >= 1 && v <= maxPage) { navigateToPage(v); }
+                  else { setPageInputValue(String(currentPage)); }
                 }}
                 onKeyDown={e => {
                   if (e.key === 'Enter') {
                     const maxPage = selectedBook?.totalPages ?? 9999;
                     const v = parseInt(pageInputValue);
-                    if (!isNaN(v) && v >= 1 && v <= maxPage) { setCurrentPage(v); setPageInputValue(String(v)); }
+                    if (!isNaN(v) && v >= 1 && v <= maxPage) { navigateToPage(v); }
                     else setPageInputValue(String(currentPage));
                     (e.target as HTMLInputElement).blur();
                   }
@@ -1975,7 +1993,7 @@ ${base}`;
               <span className="text-xs text-muted-foreground">/ {selectedBook?.totalPages ?? ''} 頁</span>
               <button
                 className="w-6 h-6 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
-                onClick={() => { const maxPage = selectedBook?.totalPages ?? 9999; setCurrentPage(p => Math.min(p + 1, maxPage)); }}
+                onClick={() => { const maxPage = selectedBook?.totalPages ?? 9999; navigateToPage(Math.min(currentPage + 1, maxPage)); }}
                 disabled={!!selectedBook?.totalPages && currentPage >= selectedBook.totalPages}
                 title="下一頁"
               ><ChevronRight className="w-3.5 h-3.5" /></button>
