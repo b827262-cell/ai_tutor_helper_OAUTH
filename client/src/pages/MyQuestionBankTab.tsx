@@ -824,7 +824,8 @@ function AppendQuestionsModal({
 
   const appendMutation = trpc.questionBanks.appendQuestions.useMutation({
     onSuccess: (res) => {
-      toast.success(`已新增 ${res.addedCount} 題，題庫共 ${res.newTotal} 題`);
+      const skipMsg = res.skippedCount > 0 ? `（跳過 ${res.skippedCount} 題重複）` : '';
+      toast.success(`已新增 ${res.addedCount} 題${skipMsg}，題庫共 ${res.newTotal} 題`);
       utils.questionBanks.list.invalidate();
       utils.questionBanks.getQuestions.invalidate({ bankId: bank.id });
       onSuccess();

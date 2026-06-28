@@ -151,7 +151,8 @@ export default function GetExamPaper() {
   const examBanks: Array<{ id: number; title: string; questionType: string; questionCount: number }> = (examBanksData?.data as any[]) || [];
   const appendFromScreenshotMutation = trpc.questionBanks.appendFromScreenshot.useMutation({
     onSuccess: (res) => {
-      toast.success(`✅ 已存入考古題庫！共 ${res.newTotal} 題`, { duration: 3000 });
+      const skipMsg2 = res.skippedCount > 0 ? `（跳過 ${res.skippedCount} 題重複）` : '';
+      toast.success(`✅ 已存入考古題庫！新增 ${res.addedCount} 題${skipMsg2}，共 ${res.newTotal} 題`, { duration: 3000 });
       setShowPasteToExamBank(false);
       setPasteJsonText('');
       utils.questionBanks.list.invalidate();

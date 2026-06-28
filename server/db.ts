@@ -9924,8 +9924,17 @@ export async function appendQuestionsToBank(data: {
     .orderBy(desc(bankQuestions.seqNo))
     .limit(1);
   let nextSeq = existing.length > 0 ? existing[0].seqNo + 1 : 1;
-  // 批次插入
+  // 取得現有題目文字（用於防重複）
+  const existingTexts = await db.select({ questionText: bankQuestions.questionText })
+    .from(bankQuestions)
+    .where(eq(bankQuestions.bankId, data.bankId));
+  const existingSet = new Set(existingTexts.map(r => r.questionText?.trim().slice(0, 100)));
+  // 批次插入（跳過重複題目）
+  let skippedCount = 0;
   for (const q of data.questions) {
+    const key = q.questionText?.trim().slice(0, 100);
+    if (existingSet.has(key)) { skippedCount++; continue; }
+    existingSet.add(key);
     await db.insert(bankQuestions).values({
       bankId: data.bankId,
       userId: data.userId,
@@ -9942,7 +9951,7 @@ export async function appendQuestionsToBank(data: {
   await db.update(questionBanks)
     .set({ questionCount: newTotal, updatedAt: new Date().toISOString().slice(0, 19).replace('T', ' ') })
     .where(eq(questionBanks.id, data.bankId));
-  return { addedCount: data.questions.length, newTotal };
+  return { addedCount: data.questions.length - skippedCount, skippedCount, newTotal };
 }
 
 /** 刪除單題 */
