@@ -1269,10 +1269,10 @@ export function MyQuestionBankTab({ bookId, source }: { bookId?: number; source?
   const [showCombined, setShowCombined] = useState(false); // 綜合練習模式
 
   const allBanks: QuestionBank[] = (data?.data as any[]) || [];
-  // 「我的題庫」只顯示非 exam source 的題庫（exam source 的錯題本顯示在系統題庫旁邊）
-  const banks: QuestionBank[] = allBanks.filter((b: any) => (b as any).source !== 'exam');
-  // 系統題庫的錯題本（source='exam'），以 title 對應系統題庫
-  const examWrongBooks: QuestionBank[] = allBanks.filter((b: any) => (b as any).source === 'exam');
+  // 系統題庫的錯題本：title 結尾為「錯題本」（例如「地方政府特考三等-法制 錯題本」）
+  const examWrongBooks: QuestionBank[] = allBanks.filter((b: any) => b.title.endsWith('錯題本') && (b as any).source === 'exam');
+  // 「我的題庫」：排除系統題庫的錯題本，其他全部顯示（包含學生自建題庫、學生的通用錯題本等）
+  const banks: QuestionBank[] = allBanks.filter((b: any) => !(b.title.endsWith('錯題本') && (b as any).source === 'exam'));
   const choiceBanks = banks.filter(b => b.questionType === 'choice');
 
   // 綜合練習：取得指定來源的所有選擇題題庫的題目（用 bookId 或 source 限制範圍）
