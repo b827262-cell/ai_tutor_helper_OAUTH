@@ -1409,14 +1409,22 @@ export function ChapterEditor({
                 <button
                   className="text-xs text-green-600 hover:text-green-800 font-medium px-2 py-0.5 border border-green-300 rounded hover:bg-green-50 disabled:opacity-50"
                   disabled={batchUpdateChapters.isPending}
-                  onClick={() => batchUpdateChapters.mutate({ ids: Array.from(selectedMainIds), accessType: 'free', pointsRequired: 0 })}
+                  onClick={() => {
+                    const selectedIds = Array.from(selectedMainIds);
+                    const allIds = selectedIds.flatMap(id => [id, ...getAllDescendantIds(id)]);
+                    batchUpdateChapters.mutate({ ids: allIds, accessType: 'free', pointsRequired: 0 });
+                  }}
                 >
                   🔓 全部免費
                 </button>
                 <button
                   className="text-xs text-amber-600 hover:text-amber-800 font-medium px-2 py-0.5 border border-amber-300 rounded hover:bg-amber-50 disabled:opacity-50"
                   disabled={batchUpdateChapters.isPending}
-                  onClick={() => batchUpdateChapters.mutate({ ids: Array.from(selectedMainIds), accessType: 'points', pointsRequired: batchLockPointsInput })}
+                  onClick={() => {
+                    const selectedIds = Array.from(selectedMainIds);
+                    const allIds = selectedIds.flatMap(id => [id, ...getAllDescendantIds(id)]);
+                    batchUpdateChapters.mutate({ ids: allIds, accessType: 'points', pointsRequired: batchLockPointsInput });
+                  }}
                 >
                   🔒 點數解鎖
                 </button>
@@ -1431,7 +1439,11 @@ export function ChapterEditor({
                 <button
                   className="text-xs text-red-600 hover:text-red-800 font-medium px-2 py-0.5 border border-red-300 rounded hover:bg-red-50 disabled:opacity-50"
                   disabled={batchUpdateChapters.isPending}
-                  onClick={() => batchUpdateChapters.mutate({ ids: Array.from(selectedMainIds), accessType: 'paid' })}
+                  onClick={() => {
+                    const selectedIds = Array.from(selectedMainIds);
+                    const allIds = selectedIds.flatMap(id => [id, ...getAllDescendantIds(id)]);
+                    batchUpdateChapters.mutate({ ids: allIds, accessType: 'paid' });
+                  }}
                 >
                   🔒 附費訂閱
                 </button>
