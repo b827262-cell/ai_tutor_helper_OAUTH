@@ -2466,6 +2466,41 @@ export function ChapterEditor({
                                   )}
                                 </div>
                               )}
+                              {/* 鎖定設定按鈕 */}
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className={`h-5 w-5 shrink-0 ${
+                                  sec.accessType === 'free' ? 'text-gray-300 hover:text-gray-500'
+                                  : sec.accessType === 'points' ? 'text-amber-500 hover:text-amber-700'
+                                  : 'text-red-500 hover:text-red-700'
+                                }`}
+                                title={`存取：${sec.accessType === 'free' ? '免費' : sec.accessType === 'points' ? `點數解鎖(${sec.pointsRequired}點)` : '附費訂閱'} — 點擊切換`}
+                                onClick={() => {
+                                  const next = sec.accessType === 'free' ? 'points' : sec.accessType === 'points' ? 'paid' : 'free';
+                                  const pts = next === 'points' ? (sec.pointsRequired > 0 ? sec.pointsRequired : 50) : 0;
+                                  updateChapter.mutate({ id: sec.id, accessType: next, pointsRequired: pts });
+                                }}
+                              >
+                                {sec.accessType === 'free'
+                                  ? <Unlock className="w-2.5 h-2.5" />
+                                  : <Lock className="w-2.5 h-2.5" />}
+                              </Button>
+                              {/* 點數解鎖時顯示點數輸入 */}
+                              {sec.accessType === 'points' && (
+                                <input
+                                  type="number"
+                                  min={1}
+                                  value={sec.pointsRequired}
+                                  className="w-9 text-xs border border-amber-300 rounded px-1 py-0.5 text-center focus:outline-none focus:ring-1 focus:ring-amber-400 shrink-0"
+                                  onClick={e => e.stopPropagation()}
+                                  onChange={e => {
+                                    const val = Number(e.target.value);
+                                    if (val > 0) updateChapter.mutate({ id: sec.id, pointsRequired: val });
+                                  }}
+                                  title="解鎖所需點數"
+                                />
+                              )}
                               <Button variant="ghost" size="icon" className="h-5 w-5 text-red-400 hover:text-red-600 shrink-0" onClick={() => deleteChapter.mutate({ id: sec.id })}>
                                 <Trash2 className="w-3 h-3" />
                               </Button>
