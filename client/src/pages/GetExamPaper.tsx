@@ -1031,16 +1031,8 @@ export default function GetExamPaper() {
                     <span className="text-white text-xs bg-black/50 px-2 py-1 rounded-full">🔍 點擊放大</span>
                   </div>
                 </div>
-                {/* 跨頁合併按鈕 */}
-                <div className="flex gap-2">
-                  <button
-                    className="flex-1 flex items-center justify-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors bg-card text-muted-foreground border-border hover:border-blue-400 hover:text-blue-600"
-                    disabled={isMergingNextPage || !screenshotDataUrl}
-                    onClick={() => { if (screenshotDataUrl) setScreenshotCropSrc(screenshotDataUrl); }}
-                    title="在合併大圖上框選要送出的區域"
-                  >
-                    ✂️ 框選
-                  </button>
+                {/* 跨頁合併按鈕（已移至 OcrSelectionBox，此處不再需要） */}
+                <div className="flex gap-2" style={{display:'none'}}>
                   <button
                     className={`flex-1 flex items-center justify-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors ${
                       mergedExtraPages === 1 ? 'bg-orange-500 text-white border-orange-500' : 'bg-card text-muted-foreground border-border hover:border-orange-400 hover:text-orange-600'

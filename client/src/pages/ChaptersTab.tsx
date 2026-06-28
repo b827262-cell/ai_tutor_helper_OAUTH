@@ -4698,8 +4698,8 @@ ${base}`;
                       <span className="text-white text-xs bg-black/50 px-2 py-1 rounded-full">🔍 點擊放大</span>
                     </div>
                   </div>}
-                  {/* 跨頁合併按鈕（截圖模式專用） */}
-                  {isOcrScreenshot && <div className="flex gap-2 w-full">
+                  {/* 跨頁合併按鈕（已移至 OcrSelectionBox，此處不再需要） */}
+                  {false && isOcrScreenshot && <div className="flex gap-2 w-full">
                     <button
                       className={`flex-1 flex items-center justify-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors ${
                         mergedExtraPages === 1
