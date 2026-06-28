@@ -1055,23 +1055,25 @@ function SystemBankPracticeView({
     { staleTime: 60000 }
   );
 
-  // 根據設定處理題目清單
-  const allQs = questions || [];
-  const qs = (() => {
-    let list = [...allQs];
-    if (settings.randomOrder) {
-      for (let i = list.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [list[i], list[j]] = [list[j], list[i]];
+  // 根據設定處理題目清單 — 等資料載入完成後才固定順序
+  const [finalQs, setFinalQs] = useState<typeof questions extends (infer T)[] ? T[] : any[]>([]);
+  const [initialized, setInitialized] = useState(false);
+  useEffect(() => {
+    if (!isLoading && questions && questions.length > 0 && !initialized) {
+      let list = [...questions];
+      if (settings.randomOrder) {
+        for (let i = list.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [list[i], list[j]] = [list[j], list[i]];
+        }
       }
+      if (settings.questionCount > 0 && settings.questionCount < list.length) {
+        list = list.slice(0, settings.questionCount);
+      }
+      setFinalQs(list);
+      setInitialized(true);
     }
-    if (settings.questionCount > 0 && settings.questionCount < list.length) {
-      list = list.slice(0, settings.questionCount);
-    }
-    return list;
-  })();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const [finalQs] = useState(() => qs);
+  }, [isLoading, questions, initialized, settings.randomOrder, settings.questionCount]);
   const q = finalQs[currentIndex];
 
   const handleSelect = (idx: number) => {
@@ -1099,7 +1101,7 @@ function SystemBankPracticeView({
     }
   };
 
-  if (isLoading) return (
+  if (isLoading || (!initialized && !isLoading && questions && questions.length > 0)) return (
     <div className="flex items-center justify-center py-16 text-muted-foreground text-sm">載入題目中...</div>
   );
   if (finalQs.length === 0) return (
