@@ -431,6 +431,9 @@ export default function AdminQuestionBankImport() {
   const { user } = useAuth();
   const [, navigate] = useLocation();
   const [showImportForm, setShowImportForm] = useState(false);
+  // inline 編輯 state
+  const [editingSetId, setEditingSetId] = useState<number | null>(null);
+  const [editingFields, setEditingFields] = useState<{ title: string; examYear: string; examName: string }>({ title: '', examYear: '', examName: '' });
 
   const utils = trpc.useUtils();
   const { data: sets = [], isLoading: setsLoading } = trpc.questionBankAdmin.listSets.useQuery({ status: "all", noBookLink: true });
@@ -484,6 +487,23 @@ export default function AdminQuestionBankImport() {
     deleteSetMutation.mutate({ id: setId });
   };
 
+  const startEdit = (set: { id: number; title: string; examYear?: number | null; examName?: string | null }) => {
+    setEditingSetId(set.id);
+    setEditingFields({ title: set.title, examYear: set.examYear ? String(set.examYear) : '', examName: set.examName ?? '' });
+  };
+
+  const saveEdit = (setId: number) => {
+    if (!editingFields.title.trim()) { toast.error('標題不能為空'); return; }
+    updateSetMutation.mutate({
+      id: setId,
+      title: editingFields.title.trim(),
+      examYear: editingFields.examYear ? Number(editingFields.examYear) : undefined,
+      examName: editingFields.examName.trim() || undefined,
+    }, {
+      onSuccess: () => { setEditingSetId(null); toast.success('已儲存'); },
+    });
+  };
+
   if (!user || user.role !== "admin") {
     return <div className="flex items-center justify-center min-h-screen text-muted-foreground">沒有權限</div>;
   }
@@ -533,21 +553,71 @@ export default function AdminQuestionBankImport() {
                   <div key={set.id} className={`flex items-center gap-4 rounded-xl border px-4 py-3 ${isPublished ? 'border-green-200 bg-green-50 dark:bg-green-950/20 dark:border-green-800' : 'border-border bg-card'}`}>
                     {/* 左側資訊 */}
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-medium text-sm truncate">{set.title}</span>
-                        {isPublished ? (
-                          <Badge className="bg-green-600 text-white text-xs">已發布</Badge>
-                        ) : (
-                          <Badge variant="secondary" className="text-xs">草稿</Badge>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground flex-wrap">
-                        {set.subject && <span>📌 {set.subject}</span>}
-                        {set.examYear && <span>📅 {set.examYear} 年</span>}
-                        {set.examName && <span>📝 {set.examName}</span>}
-                        <span className="text-green-700 dark:text-green-400">✅ 已審核 {approvedQ} 題</span>
-                        {pendingQ > 0 && <span className="text-amber-600">⏳ 待審 {pendingQ} 題</span>}
-                      </div>
+                      {editingSetId === set.id ? (
+                        <div className="flex flex-col gap-1.5">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <Input
+                              className="h-7 text-sm w-48"
+                              value={editingFields.title}
+                              onChange={e => setEditingFields(f => ({ ...f, title: e.target.value }))}
+                              placeholder="標題"
+                              onKeyDown={e => { if (e.key === 'Enter') saveEdit(set.id); if (e.key === 'Escape') setEditingSetId(null); }}
+                              autoFocus
+                            />
+                            <Input
+                              className="h-7 text-sm w-20"
+                              value={editingFields.examYear}
+                              onChange={e => setEditingFields(f => ({ ...f, examYear: e.target.value }))}
+                              placeholder="年度"
+                              type="number"
+                              onKeyDown={e => { if (e.key === 'Enter') saveEdit(set.id); if (e.key === 'Escape') setEditingSetId(null); }}
+                            />
+                            <Input
+                              className="h-7 text-sm w-40"
+                              value={editingFields.examName}
+                              onChange={e => setEditingFields(f => ({ ...f, examName: e.target.value }))}
+                              placeholder="考試名稱"
+                              onKeyDown={e => { if (e.key === 'Enter') saveEdit(set.id); if (e.key === 'Escape') setEditingSetId(null); }}
+                            />
+                            <Button size="sm" className="h-7 text-xs px-2" onClick={() => saveEdit(set.id)} disabled={updateSetMutation.isPending}>儲存</Button>
+                            <Button size="sm" variant="ghost" className="h-7 text-xs px-2" onClick={() => setEditingSetId(null)}>取消</Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span
+                              className="font-medium text-sm truncate cursor-pointer hover:text-primary hover:underline"
+                              onClick={() => startEdit(set)}
+                              title="點擊編輯"
+                            >{set.title}</span>
+                            {isPublished ? (
+                              <Badge className="bg-green-600 text-white text-xs">已發布</Badge>
+                            ) : (
+                              <Badge variant="secondary" className="text-xs">草稿</Badge>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground flex-wrap">
+                            {set.subject && <span>📌 {set.subject}</span>}
+                            {set.examYear && (
+                              <span
+                                className="cursor-pointer hover:text-primary hover:underline"
+                                onClick={() => startEdit(set)}
+                                title="點擊編輯年度"
+                              >📅 {set.examYear} 年</span>
+                            )}
+                            {set.examName && (
+                              <span
+                                className="cursor-pointer hover:text-primary hover:underline"
+                                onClick={() => startEdit(set)}
+                                title="點擊編輯考試名稱"
+                              >📝 {set.examName}</span>
+                            )}
+                            <span className="text-green-700 dark:text-green-400">✅ 已審核 {approvedQ} 題</span>
+                            {pendingQ > 0 && <span className="text-amber-600">⏳ 待審 {pendingQ} 題</span>}
+                          </div>
+                        </>
+                      )}
                     </div>
 
                     {/* 右側操作按鈕 */}
