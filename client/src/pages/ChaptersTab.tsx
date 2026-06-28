@@ -4979,7 +4979,34 @@ ${base}`;
                               </div>
                             )}
                           </div>
-                          <div className="flex gap-1.5">
+                          <div className="flex gap-1.5 flex-wrap">
+                            {/* 貼回AI筆記按鈕 */}
+                            <button
+                              className={`flex items-center gap-1 text-[11px] px-2 py-1 rounded font-medium transition-colors ${
+                                rightPanelMode === 'pasteNote'
+                                  ? 'bg-emerald-500 text-white'
+                                  : 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-200 dark:hover:bg-emerald-800/40 border border-emerald-400'
+                              }`}
+                              onClick={() => {
+                                // 關閉截圖問AI視窗
+                                setShowPageTextDialog(false);
+                                setIsTextSelectDialog(false);
+                                // 開啟貼回AI筆記
+                                setRightPanelMode('pasteNote');
+                                setShowChat(true);
+                                localStorage.setItem('ibrain_show_chat_panel', 'true');
+                                if (pasteNoteSplitView === 'pdf') {
+                                  setPasteNoteSplitView(isTouchDevice ? 'notes' : 'split');
+                                }
+                                if (pasteNoteCards.length === 0) {
+                                  setPasteNoteCards([{ id: Date.now().toString(), title: '', aiKey: 'google_ai', content: '', saving: false, saved: false }]);
+                                }
+                              }}
+                              title="關閉視窗並開啟貼回AI筆記面板"
+                            >
+                              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
+                              貼回AI筆記
+                            </button>
                             {!isTextSelectDialog && (
                             <button
                               className="flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-blue-500 hover:bg-blue-600 text-white font-medium transition-colors"
