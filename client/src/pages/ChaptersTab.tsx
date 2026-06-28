@@ -1819,7 +1819,12 @@ ${base}`;
                     {chapters.filter(c => c.parentChapterId === chapter.id).map(sub => {
                       const sections = chapters.filter(c => c.parentChapterId === sub.id);
                       const hasSections = sections.length > 0;
-                      const subLocked = sub.accessType !== 'free' && !sub.isUnlocked;
+                      // 子節鎖定：本身鎖定 OR 父章節鎖定
+                      const subLocked = (sub.accessType !== 'free' && !sub.isUnlocked) || chapterLocked;
+                      // 解鎖對話框優先顯示父章節（若父章節鎖定）
+                      const subUnlockTarget = chapterLocked
+                        ? { chapterId: chapter.id, chapterTitle: chapter.title, pointsRequired: chapter.pointsRequired ?? 0, accessType: chapter.accessType ?? 'points' }
+                        : { chapterId: sub.id, chapterTitle: sub.title, pointsRequired: sub.pointsRequired ?? 0, accessType: sub.accessType ?? 'points' };
                       return (
                         <div key={sub.id}>
                           <button
@@ -1832,7 +1837,7 @@ ${base}`;
                             }`}
                             onClick={() => {
                               if (subLocked) {
-                                setUnlockDialog({ open: true, chapterId: sub.id, chapterTitle: sub.title, pointsRequired: sub.pointsRequired ?? 0, accessType: sub.accessType ?? 'points' });
+                                setUnlockDialog({ open: true, ...subUnlockTarget });
                                 return;
                               }
                               if (sub.startPage) jumpToPage(sub.startPage);
@@ -1848,10 +1853,10 @@ ${base}`;
                                 ? <Lock className="w-3 h-3 flex-shrink-0 text-amber-500" />
                                 : <span className="text-[0.6em]">▸</span>}
                               {sub.title}
-                              {subLocked && sub.accessType === 'points' && (
-                                <span className="ml-auto flex-shrink-0 text-[9px] text-amber-600 bg-amber-100 px-1 rounded">{sub.pointsRequired}點</span>
+                              {subLocked && subUnlockTarget.accessType === 'points' && (
+                                <span className="ml-auto flex-shrink-0 text-[9px] text-amber-600 bg-amber-100 px-1 rounded">{subUnlockTarget.pointsRequired}點</span>
                               )}
-                              {subLocked && sub.accessType === 'paid' && (
+                              {subLocked && subUnlockTarget.accessType === 'paid' && (
                                 <span className="ml-auto flex-shrink-0 text-[9px] text-red-600 bg-red-100 px-1 rounded">訂閱</span>
                               )}
                             </span>

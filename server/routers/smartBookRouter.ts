@@ -10412,20 +10412,19 @@ export const smartBookStudentRouter = router({
       .limit(1);
     if (existing) return { success: true, alreadyUnlocked: true };
 
-    // 檢查點數是否足夠
-    const [userPts] = await db2.select().from(userPoints)
-      .where(eq(userPoints.userId, ctx.user.id))
-      .limit(1);
-    const currentPoints = userPts?.totalPoints ?? 0;
+    // 檢查點數是否足夠（使用 users 表的 permanentCredits + dailyCredits）
+    const { getUserCredits, deductUserCredits } = await import('../db');
+    const currentPoints = await getUserCredits(ctx.user.id);
     const required = chapter.pointsRequired ?? 0;
     if (currentPoints < required) {
       throw new TRPCError({ code: 'FORBIDDEN', message: `點數不足，需要 ${required} 點，目前有 ${currentPoints} 點` });
     }
 
     // 扣點數
-    await db2.update(userPoints)
-      .set({ totalPoints: sql`total_points - ${required}` })
-      .where(eq(userPoints.userId, ctx.user.id));
+    const deducted = await deductUserCredits(ctx.user.id, required, 'extra_service', `解鎖章節：${chapter.title}`);
+    if (!deducted) {
+      throw new TRPCError({ code: 'FORBIDDEN', message: `點數不足，需要 ${required} 點` });
+    }
 
     // 記錄解鎖
     await db2.insert(userChapterUnlocks).values({
