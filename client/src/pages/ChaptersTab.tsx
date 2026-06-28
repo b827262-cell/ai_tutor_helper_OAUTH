@@ -4979,19 +4979,17 @@ ${base}`;
                               </div>
                             )}
                           </div>
-                          <div className="flex gap-1.5 flex-wrap">
-                            {/* 貼回AI筆記按鈕 */}
+                          <div className="flex flex-col gap-1.5">
+                            {/* 第一行：貼回AI筆記（全寬） */}
                             <button
-                              className={`flex items-center gap-1 text-[11px] px-2 py-1 rounded font-medium transition-colors ${
+                              className={`flex items-center justify-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-medium transition-colors w-full ${
                                 rightPanelMode === 'pasteNote'
                                   ? 'bg-emerald-500 text-white'
-                                  : 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-200 dark:hover:bg-emerald-800/40 border border-emerald-400'
+                                  : 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-800/40 border border-emerald-400'
                               }`}
                               onClick={() => {
-                                // 關閉截圖問AI視窗
                                 setShowPageTextDialog(false);
                                 setIsTextSelectDialog(false);
-                                // 開啟貼回AI筆記
                                 setRightPanelMode('pasteNote');
                                 setShowChat(true);
                                 localStorage.setItem('ibrain_show_chat_panel', 'true');
@@ -5004,12 +5002,14 @@ ${base}`;
                               }}
                               title="關閉視窗並開啟貼回AI筆記面板"
                             >
-                              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
-                              貼回AI筆記
+                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
+                              📝 貼回AI筆記
                             </button>
+                            {/* 第二行：複製圖片 + 複製 Prompt 並排 */}
+                            <div className="flex gap-1.5">
                             {!isTextSelectDialog && (
                             <button
-                              className="flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-blue-500 hover:bg-blue-600 text-white font-medium transition-colors"
+                              className="flex-1 flex items-center justify-center gap-1 text-[11px] px-2 py-1 rounded bg-blue-500 hover:bg-blue-600 text-white font-medium transition-colors"
                               onClick={async () => {
                                 if (!ocrScreenshotDataUrl) return;
                                 try {
@@ -5027,7 +5027,7 @@ ${base}`;
                             </button>
                             )}
                             <button
-                              className="flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-white/70 dark:bg-black/20 border border-current/20 hover:bg-white dark:hover:bg-black/30 font-medium transition-colors"
+                              className="flex-1 flex items-center justify-center gap-1 text-[11px] px-2 py-1 rounded bg-white/70 dark:bg-black/20 border border-current/20 hover:bg-white dark:hover:bg-black/30 font-medium transition-colors"
                               onClick={async () => {
                                 try {
                                   const copyText = isTextSelectDialog ? (() => {
@@ -5057,7 +5057,8 @@ ${base}`;
                               <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" /></svg>
                               複製 Prompt
                             </button>
-                          </div>
+                            </div>{/* end 複製圖片+複製Prompt row */}
+                          </div>{/* end flex-col */}
                         </div>
                         <div className="font-mono text-[10px] leading-relaxed bg-white/50 dark:bg-black/20 rounded p-2 max-h-20 overflow-y-auto whitespace-pre-wrap break-all select-all">{promptText}</div>
                         {/* 選擇題模式：貼入我的題庫按鈕 */}
