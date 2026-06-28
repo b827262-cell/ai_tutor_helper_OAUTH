@@ -1460,20 +1460,15 @@ ${base}`;
 
   // 帶鎖定檢查的跳頁（用於所有翻頁操作）
   const navigateToPage = React.useCallback((page: number) => {
+    // 只檢查頂層章節（parentChapterId 為 null），節的鎖定不影響翻頁
     const lockedChapter = chapters.find(ch => {
+      if (ch.parentChapterId) return false; // 跳過節，只檢查章
       const isLocked = ch.accessType !== 'free' && !ch.isUnlocked && !localUnlockedIds.has(ch.id);
       if (!isLocked) return false;
       const start = ch.startPage ?? 0;
-      // endPage 為 null 表示未設定完整範圍，不做鎖定檢查
-      if (!ch.endPage) return false;
+      if (!ch.endPage || start <= 0) return false;
       const end = ch.endPage;
-      if (!(page >= start && page <= end && start > 0)) return false;
-      // 如果此章節是子節（有 parentChapterId），檢查父章節是否免費或已解鎖
-      if (ch.parentChapterId) {
-        const parent = chapters.find((p: any) => Number(p.id) === Number(ch.parentChapterId));
-        if (parent && (parent.accessType === 'free' || parent.isUnlocked)) return false;
-      }
-      return true;
+      return page >= start && page <= end;
     });
     if (lockedChapter) {
       console.log('[navigateToPage] page', page, 'blocked by chapter:', lockedChapter.id, lockedChapter.title, 'start:', lockedChapter.startPage, 'end:', lockedChapter.endPage, 'parent:', lockedChapter.parentChapterId, 'accessType:', lockedChapter.accessType);
@@ -1489,20 +1484,15 @@ ${base}`;
     if (externalJumpPage && externalJumpPage > 0) {
       // 檢查目標頁碼是否在鎖定章節內
       const targetPage = externalJumpPage;
+      // 只檢查頂層章節（parentChapterId 為 null），節的鎖定不影響翻頁
       const lockedChapter = chapters.find(ch => {
+        if (ch.parentChapterId) return false; // 跳過節，只檢查章
         const isLocked = ch.accessType !== 'free' && !ch.isUnlocked && !localUnlockedIds.has(ch.id);
         if (!isLocked) return false;
         const start = ch.startPage ?? 0;
-        // endPage 為 null 表示未設定完整範圍，不做鎖定檢查
-        if (!ch.endPage) return false;
+        if (!ch.endPage || start <= 0) return false;
         const end = ch.endPage;
-        if (!(targetPage >= start && targetPage <= end && start > 0)) return false;
-        // 如果此章節是子節（有 parentChapterId），檢查父章節是否免費或已解鎖
-        if (ch.parentChapterId) {
-          const parent = chapters.find((p: any) => Number(p.id) === Number(ch.parentChapterId));
-          if (parent && (parent.accessType === 'free' || parent.isUnlocked)) return false;
-        }
-        return true;
+        return targetPage >= start && targetPage <= end;
       });
       if (lockedChapter) {
         setUnlockDialog({ open: true, chapterId: lockedChapter.id, chapterTitle: lockedChapter.title, pointsRequired: lockedChapter.pointsRequired ?? 0, accessType: lockedChapter.accessType ?? 'points' });
