@@ -1955,25 +1955,28 @@ ${base}`;
                 onChange={e => setPageInputValue(e.target.value)}
                 onFocus={e => e.target.select()}
                 onBlur={() => {
+                  const maxPage = selectedBook?.totalPages ?? 9999;
                   const v = parseInt(pageInputValue);
-                  if (!isNaN(v) && v >= 1) { setCurrentPage(v); setPageInputValue(String(v)); }
-                  else setPageInputValue(String(currentPage));
+                  if (!isNaN(v) && v >= 1 && v <= maxPage) { setCurrentPage(v); setPageInputValue(String(v)); }
+                  else { setCurrentPage(currentPage); setPageInputValue(String(currentPage)); }
                 }}
                 onKeyDown={e => {
                   if (e.key === 'Enter') {
+                    const maxPage = selectedBook?.totalPages ?? 9999;
                     const v = parseInt(pageInputValue);
-                    if (!isNaN(v) && v >= 1) { setCurrentPage(v); setPageInputValue(String(v)); }
+                    if (!isNaN(v) && v >= 1 && v <= maxPage) { setCurrentPage(v); setPageInputValue(String(v)); }
                     else setPageInputValue(String(currentPage));
                     (e.target as HTMLInputElement).blur();
                   }
                 }}
                 className="w-10 h-6 text-xs text-center border border-border rounded bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
-                title="目前頁碼（可手動輸入跳頁）"
+                title={`目前頁碼（可手動輸入跳頁，最大 ${selectedBook?.totalPages ?? ''} 頁）`}
               />
-              <span className="text-xs text-muted-foreground">頁</span>
+              <span className="text-xs text-muted-foreground">/ {selectedBook?.totalPages ?? ''} 頁</span>
               <button
-                className="w-6 h-6 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground transition-colors"
-                onClick={() => setCurrentPage(p => p + 1)}
+                className="w-6 h-6 flex items-center justify-center rounded hover:bg-background text-muted-foreground hover:text-foreground disabled:opacity-30 transition-colors"
+                onClick={() => { const maxPage = selectedBook?.totalPages ?? 9999; setCurrentPage(p => Math.min(p + 1, maxPage)); }}
+                disabled={!!selectedBook?.totalPages && currentPage >= selectedBook.totalPages}
                 title="下一頁"
               ><ChevronRight className="w-3.5 h-3.5" /></button>
             </div>
