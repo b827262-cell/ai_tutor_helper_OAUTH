@@ -3,7 +3,7 @@
  * 1. 入口頁：右上角「我的最愛」「考古題筆記」並排按鈕（下拉面板），步驟說明，貼入 PDF 網址
  * 2. 閱讀器頁：嵌入 PdfViewer，工具列有截圖問 AI、貼回 AI 筆記、我的最愛
  */
-import { useState, useRef, lazy, Suspense, useCallback, useEffect } from "react";
+import React, { useState, useRef, lazy, Suspense, useCallback, useEffect } from "react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
