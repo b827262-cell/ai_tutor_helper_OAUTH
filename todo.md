@@ -1219,3 +1219,5 @@ WHERE tutor_subject_video_courses.subject_id = :subjectId
 - [x] 切換 PdfViewer 為 splitPageMode（開啟時只下載當前頁，提升效能）
 - [x] 已上傳書本可在管理後台手動觸發補跑拆頁
 
+- [x] 移除 AdminSmartBooksChapterEditor 的「結束頁」欄位與所有相關顯示，只保留「起始頁」操作
+- [x] 驗證章節編輯器移除結束頁後的新增、編輯與頁碼套用流程，並確認學生端翻頁鎖定仍只檢查頂層章節

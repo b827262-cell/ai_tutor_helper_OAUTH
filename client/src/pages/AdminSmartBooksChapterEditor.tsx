@@ -178,8 +178,8 @@ export function ChapterJsonImportDialog({
                     <span className="font-medium text-slate-800">{chapter.title}</span>
                     <Badge variant="outline" className="shrink-0">
                       {chapter.tocCode
-                        ? `${chapter.tocCode}（PDF ${chapter.startPage}${chapter.endPage ? `-${chapter.endPage}` : ""}）`
-                        : (chapter.startPage > 0 ? `${chapter.startPage}${chapter.endPage ? `-${chapter.endPage}` : ""}` : "待換算")}
+                        ? `${chapter.tocCode}（PDF ${chapter.startPage}）`
+                        : (chapter.startPage > 0 ? `${chapter.startPage}` : "待換算")}
                     </Badge>
                   </div>
                   {(chapter.sections?.length || 0) > 0 && (
@@ -606,7 +606,6 @@ export function ChapterEditor({
     open: boolean;
     chapterId?: number;
     defaultStart?: number;
-    defaultEnd?: number;
   }>({ open: false });
   const [searchRangeStart, setSearchRangeStart] = useState<string>('');
   const [searchRangeEnd, setSearchRangeEnd] = useState<string>('');
@@ -892,7 +891,6 @@ export function ChapterEditor({
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editStart, setEditStart] = useState(1);
-  const [editEnd, setEditEnd] = useState(1);
   // 主章節順序快速編輯
   const [editingOrderId, setEditingOrderId] = useState<number | null>(null);
   const [editingOrderValue, setEditingOrderValue] = useState(1);
@@ -902,7 +900,6 @@ export function ChapterEditor({
   const [showAddForm, setShowAddForm] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newStart, setNewStart] = useState(1);
-  const [newEnd, setNewEnd] = useState(10);
   const [newChapterNum, setNewChapterNum] = useState(1);
   const [splittingId, setSplittingId] = useState<number | null>(null);
   // 預設展開第一個有子節的章節
@@ -913,7 +910,6 @@ export function ChapterEditor({
   // 子節頁碼 inline 編輯
   const [editingSubPageId, setEditingSubPageId] = useState<number | null>(null);
   const [editingSubStart, setEditingSubStart] = useState(1);
-  const [editingSubEnd, setEditingSubEnd] = useState(1);
   const [editingSubTitleId, setEditingSubTitleId] = useState<number | null>(null);
   const [editingSubTitleValue, setEditingSubTitleValue] = useState('');
   const [selectedSubIds, setSelectedSubIds] = useState<Set<number>>(new Set());
@@ -940,7 +936,6 @@ export function ChapterEditor({
   const [addSubForChapterId, setAddSubForChapterId] = useState<number | null>(null);
   const [newSubTitle, setNewSubTitle] = useState('');
   const [newSubStart, setNewSubStart] = useState(1);
-  const [newSubEnd, setNewSubEnd] = useState(1);
 
   const batchDeleteChapters = trpc.smartBookAdmin.batchDeleteChapters.useMutation({
     onSuccess: () => {
@@ -991,18 +986,15 @@ export function ChapterEditor({
   // 書本印刷頁碼 = PDF頁碼 - pageOffset
   const displayPage = currentPdfPage - pageOffset;
 
-  // 找出目前頁碼所在的章節（startPage/endPage 已是書本印刷頁碼）
-  const currentChapter = chapters.find(
-    ch => displayPage >= ch.startPage && displayPage <= ch.endPage
-  );
+  // 找出目前頁碼所在的章節（依 startPage 最近第一個不超過目前頁碼的章節）
+  const currentChapter = [...chapters]
+    .filter(ch => ch.startPage > 0 && displayPage >= ch.startPage)
+    .sort((a, b) => b.startPage - a.startPage)[0];
   const formatChapterPageLabel = (chapter: any, pageCount?: number) => {
-    const pdfRange = chapter.endPage && chapter.endPage !== chapter.startPage
-      ? `PDF ${chapter.startPage}-${chapter.endPage}`
-      : `PDF ${chapter.startPage || '?'}`;
     if (chapter.tocCode) {
-      return `${chapter.tocCode}（${pdfRange}${pageCount ? `，${pageCount}頁` : ""}）`;
+      return `${chapter.tocCode}（PDF ${chapter.startPage || '?'}${pageCount ? `，${pageCount}頁` : ""}）`;
     }
-    return `第 ${chapter.startPage || '?'}-${chapter.endPage} 頁${pageCount ? `（${pageCount}頁）` : ""}`;
+    return `第 ${chapter.startPage || '?'} 頁${pageCount ? `（${pageCount}頁）` : ""}`;
   };
 
   // ===== 共用：計算標題最終顯示格式（與節顯示邏輯保持一致）=====
@@ -1033,7 +1025,6 @@ export function ChapterEditor({
     setEditingId(ch.id);
     setEditTitle(ch.title);
     setEditStart(ch.startPage);
-    setEditEnd(ch.endPage);
   };
 
   const saveEdit = () => {
@@ -1042,7 +1033,6 @@ export function ChapterEditor({
       id: editingId,
       title: editTitle,
       startPage: editStart,
-      endPage: editEnd,
     });
     setEditingId(null);
   };
@@ -1090,7 +1080,6 @@ export function ChapterEditor({
       chapterNumber: newChapterNum,
       title: newTitle,
       startPage: newStart,
-      endPage: newEnd,
     });
     setShowAddForm(false);
     setNewTitle("");
@@ -1103,14 +1092,12 @@ export function ChapterEditor({
       chapterNumber: 0,
       title: newSubTitle,
       startPage: newSubStart,
-      endPage: newSubEnd,
       parentChapterId,
     }, {
       onSuccess: () => {
         setAddSubForChapterId(null);
         setNewSubTitle('');
         setNewSubStart(1);
-        setNewSubEnd(1);
         // 自動展開該章節
         setExpandedId(parentChapterId);
       }
@@ -1459,7 +1446,7 @@ export function ChapterEditor({
             const hasSubs = subTopics.length > 0;
             const isExpanded = expandedId === ch.id;
             const isSplitting = splittingId === ch.id;
-            const chPages = (ch.endPage || ch.startPage) - ch.startPage + 1;
+            const chPages = 0; // endPage 已移除，不再計算頁數
             return (
               <div key={ch.id}>
                 <div
@@ -1536,20 +1523,6 @@ export function ChapterEditor({
                           ← 當前({currentPdfPage - pageOffset})頁
                         </Button>
                       </div>
-                      <div className="flex items-center gap-2 text-sm">
-                        <span className="text-gray-500 whitespace-nowrap">結束頁</span>
-                        <Input
-                          type="number"
-                          value={editEnd}
-                          onChange={e => setEditEnd(parseInt(e.target.value) || 1)}
-                          className="h-7 w-20 text-sm"
-                          min={1}
-                          max={totalPages}
-                        />
-                        <Button variant="outline" size="sm" className="h-7 text-xs px-2" onClick={() => setEditEnd(currentPdfPage - pageOffset)}>
-                          ← 當前({currentPdfPage - pageOffset})頁
-                        </Button>
-                      </div>
                       <div className="flex gap-2">
                         <Button size="sm" className="h-7 text-xs" onClick={saveEdit}>儲存</Button>
                         <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setEditingId(null)}>取消</Button>
@@ -1585,10 +1558,9 @@ export function ChapterEditor({
                           )}
                           <div className="flex items-center gap-2 mt-1">
                             {editingStartPageId === ch.id ? (
-                              <form className="flex items-center gap-1" onSubmit={e => { e.preventDefault(); updateChapter.mutate({ id: ch.id, title: ch.title, startPage: editingStartPageValue, endPage: ch.endPage }); setEditingStartPageId(null); }}>
+                              <form className="flex items-center gap-1" onSubmit={e => { e.preventDefault(); updateChapter.mutate({ id: ch.id, title: ch.title, startPage: editingStartPageValue }); setEditingStartPageId(null); }}>
                                 <span className="text-xs text-gray-400">第</span>
-                                <input autoFocus type="number" min={1} value={editingStartPageValue} onChange={e => setEditingStartPageValue(Number(e.target.value))} onBlur={() => { updateChapter.mutate({ id: ch.id, title: ch.title, startPage: editingStartPageValue, endPage: ch.endPage }); setEditingStartPageId(null); }} onKeyDown={e => e.key === 'Escape' && setEditingStartPageId(null)} className="w-14 text-xs border border-violet-300 rounded px-1 py-0.5 text-center focus:outline-none focus:ring-1 focus:ring-violet-400" />
-                                <span className="text-xs text-gray-400">-{ch.endPage} 頁 ({chPages}頁)</span>
+                                <input autoFocus type="number" min={1} value={editingStartPageValue} onChange={e => setEditingStartPageValue(Number(e.target.value))} onBlur={() => { updateChapter.mutate({ id: ch.id, title: ch.title, startPage: editingStartPageValue }); setEditingStartPageId(null); }} onKeyDown={e => e.key === 'Escape' && setEditingStartPageId(null)} className="w-14 text-xs border border-violet-300 rounded px-1 py-0.5 text-center focus:outline-none focus:ring-1 focus:ring-violet-400" />
                               </form>
                             ) : (
                               <button type="button" className="text-xs text-gray-400 hover:text-violet-600 hover:underline cursor-pointer transition-colors" title="點擊手動設定起始頁" onClick={() => { setEditingStartPageId(ch.id); setEditingStartPageValue(ch.startPage || 1); }}>
@@ -1600,7 +1572,7 @@ export function ChapterEditor({
                                 type="button"
                                 title={`套用 PDF 當前頁碼（第 ${displayPage} 頁）到此章節`}
                                 className="text-gray-300 hover:text-violet-500 transition-colors"
-                                onClick={() => updateChapter.mutate({ id: ch.id, title: ch.title, startPage: displayPage, endPage: ch.endPage }, {
+                                onClick={() => updateChapter.mutate({ id: ch.id, title: ch.title, startPage: displayPage }, {
                                   onSuccess: () => { utils.smartBookAdmin.getById.invalidate({ id: bookId }); toast.success(`已將「${ch.title}」設為第 ${displayPage} 頁`); }
                                 })}
                               >
@@ -1827,10 +1799,9 @@ export function ChapterEditor({
                                   open: true,
                                   chapterId: ch.id,
                                   defaultStart: ch.startPage || undefined,
-                                  defaultEnd: ch.endPage || undefined,
                                 });
                                 setSearchRangeStart(ch.startPage ? String(ch.startPage) : '');
-                                setSearchRangeEnd(ch.endPage ? String(ch.endPage) : '');
+                                setSearchRangeEnd('');
                               }}
                               disabled={recalcSectionPages.isPending}
                               title={`搜尋「${ch.title}」底下各節的頁碼`}
@@ -1853,7 +1824,6 @@ export function ChapterEditor({
                               setAddSubForChapterId(addSubForChapterId === ch.id ? null : ch.id);
                               setNewSubTitle('');
                               setNewSubStart(currentPdfPage || 1);
-                              setNewSubEnd(currentPdfPage || 1);
                               setExpandedId(ch.id);
                             }}
                           >
@@ -1974,9 +1944,6 @@ export function ChapterEditor({
                           <span className="text-gray-500">起</span>
                           <Input type="number" value={newSubStart} onChange={e => setNewSubStart(parseInt(e.target.value) || 1)} className="h-6 w-16 text-xs" />
                           <Button variant="outline" size="sm" className="h-6 text-xs px-1.5" onClick={() => setNewSubStart(currentPdfPage || 1)}>←當前</Button>
-                          <span className="text-gray-500">辺</span>
-                          <Input type="number" value={newSubEnd} onChange={e => setNewSubEnd(parseInt(e.target.value) || 1)} className="h-6 w-16 text-xs" />
-                          <Button variant="outline" size="sm" className="h-6 text-xs px-1.5" onClick={() => setNewSubEnd(currentPdfPage || 1)}>←當前</Button>
                         </div>
                         <div className="flex gap-1">
                           <Button size="sm" className="h-6 text-xs px-2 bg-purple-600 hover:bg-purple-700" onClick={() => handleAddSubSection(ch.id)} disabled={!newSubTitle.trim() || addChapter.isPending}>
@@ -2125,7 +2092,7 @@ export function ChapterEditor({
                                   onChange={e => setEditingSubStart(parseInt(e.target.value) || 1)}
                                   onKeyDown={e => {
                                     if (e.key === 'Enter') {
-                                      updateChapter.mutate({ id: st.id, startPage: editingSubStart, endPage: editingSubStart }, {
+                                      updateChapter.mutate({ id: st.id, startPage: editingSubStart }, {
                                         onSuccess: () => { setEditingSubPageId(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
                                       });
                                     } else if (e.key === 'Escape') setEditingSubPageId(null);
@@ -2167,7 +2134,7 @@ export function ChapterEditor({
                                 <button
                                   className="text-xs text-green-600 hover:text-green-800 px-1"
                                   onClick={() => {
-                                    updateChapter.mutate({ id: st.id, startPage: editingSubStart, endPage: editingSubStart }, {
+                                    updateChapter.mutate({ id: st.id, startPage: editingSubStart }, {
                                       onSuccess: () => { setEditingSubPageId(null); setOcrPageResult(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
                                     });
                                   }}
@@ -2197,7 +2164,7 @@ export function ChapterEditor({
                                   className="text-xs text-gray-300 hover:text-blue-500 shrink-0 px-0.5"
                                   title={`套用 PDF 當前頁碼（第 ${displayPage} 頁）到此節`}
                                   onClick={() => {
-                                    updateChapter.mutate({ id: st.id, startPage: displayPage, endPage: displayPage }, {
+                                    updateChapter.mutate({ id: st.id, startPage: displayPage }, {
                                       onSuccess: () => { utils.smartBookAdmin.getById.invalidate({ id: bookId }); toast.success(`已將「${st.title}」設為第 ${displayPage} 頁`); }
                                     });
                                   }}
@@ -2333,10 +2300,9 @@ export function ChapterEditor({
                                 open: true,
                                 chapterId: st.id,
                                 defaultStart: st.startPage || undefined,
-                                defaultEnd: st.endPage || undefined,
                               });
                               setSearchRangeStart(st.startPage ? String(st.startPage) : '');
-                              setSearchRangeEnd(st.endPage ? String(st.endPage) : '');
+                              setSearchRangeEnd('');
                             }}
                             disabled={recalcSectionPages.isPending}
                             title={`手動指定搜尋節圍，搜尋節頁碼`}
@@ -2454,7 +2420,7 @@ export function ChapterEditor({
                                       className="text-xs text-gray-300 hover:text-blue-600 shrink-0 px-0.5"
                                       title={`套用目前頁碼（第 ${displayPage} 頁）到此節`}
                                       onClick={() => {
-                                        updateChapter.mutate({ id: sec.id, startPage: displayPage, endPage: displayPage }, {
+                                        updateChapter.mutate({ id: sec.id, startPage: displayPage }, {
                                           onSuccess: () => { utils.smartBookAdmin.getById.invalidate({ id: bookId }); toast.success(`已將「${sec.title}」設為第 ${displayPage} 頁`); }
                                         });
                                       }}
@@ -2512,7 +2478,7 @@ export function ChapterEditor({
                                     onChange={e => setEditingSubStart(parseInt(e.target.value) || 1)}
                                     onKeyDown={e => {
                                       if (e.key === 'Enter') {
-                                        updateChapter.mutate({ id: sec.id, startPage: editingSubStart, endPage: editingSubStart }, {
+                                        updateChapter.mutate({ id: sec.id, startPage: editingSubStart }, {
                                           onSuccess: () => { setEditingSubPageId(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
                                         });
                                       } else if (e.key === 'Escape') setEditingSubPageId(null);
@@ -2520,7 +2486,7 @@ export function ChapterEditor({
                                   />
                                   <span className="text-xs text-gray-400">頁</span>
                                   <button className="text-xs text-green-600 hover:text-green-800 px-1" onClick={() => {
-                                    updateChapter.mutate({ id: sec.id, startPage: editingSubStart, endPage: editingSubStart }, {
+                                    updateChapter.mutate({ id: sec.id, startPage: editingSubStart }, {
                                       onSuccess: () => { setEditingSubPageId(null); utils.smartBookAdmin.getById.invalidate({ id: bookId }); }
                                     });
                                   }}>✓</button>
@@ -2540,7 +2506,7 @@ export function ChapterEditor({
                                       className="text-xs text-gray-300 hover:text-blue-500 shrink-0 px-0.5"
                                       title={`套用 PDF 當前頁碼（第 ${displayPage} 頁）到此節`}
                                       onClick={() => {
-                                        updateChapter.mutate({ id: sec.id, startPage: displayPage, endPage: displayPage }, {
+                                        updateChapter.mutate({ id: sec.id, startPage: displayPage }, {
                                           onSuccess: () => { utils.smartBookAdmin.getById.invalidate({ id: bookId }); toast.success(`已將「${sec.title}」設為第 ${displayPage} 頁`); }
                                         });
                                       }}
@@ -2599,9 +2565,6 @@ export function ChapterEditor({
             <span className="text-gray-500 text-xs">起始</span>
             <Input type="number" value={newStart} onChange={e => setNewStart(parseInt(e.target.value) || 1)} className="h-7 w-20 text-sm" />
             <Button variant="outline" size="sm" className="h-7 text-xs px-2" onClick={() => setNewStart(currentPdfPage)}>← 當前</Button>
-            <span className="text-gray-500 text-xs">結束</span>
-            <Input type="number" value={newEnd} onChange={e => setNewEnd(parseInt(e.target.value) || 1)} className="h-7 w-20 text-sm" />
-            <Button variant="outline" size="sm" className="h-7 text-xs px-2" onClick={() => setNewEnd(currentPdfPage)}>← 當前</Button>
           </div>
           <div className="flex gap-2">
             <Button size="sm" className="h-7 text-xs" onClick={handleAdd} disabled={!newTitle}>新增</Button>
@@ -3692,7 +3655,7 @@ export function ChapterEditor({
               </div>
             </div>
             <p className="text-xs text-gray-500">
-              目前節範圍：{searchRangeDialog.defaultStart ?? '?'} – {searchRangeDialog.defaultEnd ?? '?'} 頁
+              目前起始頁：{searchRangeDialog.defaultStart ?? '?'} 頁
             </p>
           </div>
           <DialogFooter className="gap-2">

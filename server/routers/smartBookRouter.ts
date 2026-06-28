@@ -2432,7 +2432,7 @@ export const smartBookAdminRouter = router({
     chapterNumber: z.number(),
     title: z.string(),
     startPage: z.number(),
-    endPage: z.number(),
+    endPage: z.number().optional().nullable(),
     parentChapterId: z.number().optional().nullable(),
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
