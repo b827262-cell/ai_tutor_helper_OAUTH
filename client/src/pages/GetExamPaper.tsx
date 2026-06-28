@@ -123,6 +123,7 @@ export default function GetExamPaper() {
   const [comicStyle, setComicStyle] = useState<'comic_japanese' | 'comic_ancient'>('comic_japanese');
   // ── 選擇題/出題模式 ──
   const [isQuizPromptMode, setIsQuizPromptMode] = useState<false | 'choice' | 'generate'>(false);
+  const [pageFilter, setPageFilter] = useState(''); // 頁碼過濾，支援逗點分隔（如 3,6,8）和範圍（如 1-5）
   const [importToken, setImportToken] = useState<string | null>(null);
   // 貼入考古題庫（generate 模式）
   const [showPasteToExamBank, setShowPasteToExamBank] = useState(false);
@@ -1079,7 +1080,10 @@ export default function GetExamPaper() {
 
                 {/* 出題模式（generate）：兩段 Prompt UI */}
                 {isQuizPromptMode === 'generate' && (() => {
-                  const generatePrompt1 = '請辨識圖片中的文字內容，根據此內容出一道選擇題。只呈現「題目」和「四個選項（A/B/C/D）」，不要附上答案和解析（讓學生先作答）。注意：題目文字中不要加入「根據圖片內容」、「根據上文」等說明語句，直接寫題目本身即可。所有文字使用繁體中文。';
+                  const pageFilterInfo = pageFilter.trim()
+                    ? `\n\n請只處理以下指定頁碼的內容（跳過其他頁）：第 ${pageFilter.trim()} 頁。`
+                    : '';
+                  const generatePrompt1 = `請辨識圖片中的文字內容，根據此內容出一道選擇題。只呈現「題目」和「四個選項（A/B/C/D）」，不要附上答案和解析（讓學生先作答）。注意：題目文字中不要加入「根據圖片內容」、「根據上文」等說明語句，直接寫題目本身即可。所有文字使用繁體中文。${pageFilterInfo}`;
                   const generatePrompt2 = '請公布上面那道題的正確答案，並給出詳細解析。接著請將該題轉成以下 JSON 格式，只輸出 JSON 不要其他說明：\n[{"q":"題目","opts":["選項A","選項B","選項C","選項D"],"ans":"A","explain":"解析"}]';
                   return (
                     <div className="w-full rounded-lg border px-3 py-2 text-xs bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 space-y-2">
@@ -1087,6 +1091,22 @@ export default function GetExamPaper() {
                         <span>📝 出題 Prompt</span>
                         <span className="text-[10px] font-normal text-amber-500 dark:text-amber-400">（兩步驟流程）</span>
                       </div>
+                      {/* 頁碼過濾輸入 */}
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-medium shrink-0">📌 指定頁碼：</span>
+                        <input
+                          type="text"
+                          value={pageFilter}
+                          onChange={e => setPageFilter(e.target.value)}
+                          placeholder="如 3,6,8 或 1-5,10（空白表示全部頁）"
+                          className="flex-1 text-[11px] px-2 py-1 rounded border border-amber-300 dark:border-amber-700 bg-white/70 dark:bg-black/20 text-gray-800 dark:text-gray-200 placeholder:text-gray-400"
+                        />
+                      </div>
+                      {pageFilter.trim() && (
+                        <div className="text-[10px] text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-900/40 rounded px-2 py-1">
+                          ⚠️ Prompt 將指定 AI 只處理第 <strong>{pageFilter.trim()}</strong> 頁
+                        </div>
+                      )}
                       <div className="text-[10px] leading-relaxed bg-amber-100/60 dark:bg-amber-900/20 rounded p-2 space-y-0.5">
                         <div>📌 <span className="font-medium">步驟 1：</span>複製 Prompt 1 + 複製圖片 → 貼到 AI → AI 只出題目和選項（不含答案）→ 先作答！</div>
                         <div>📌 <span className="font-medium">步驟 2（選用）：</span>作答完後 → 複製 Prompt 2 → 貼到<span className="font-medium">同一 AI 對話</span> → AI 公布答案+解析+JSON → 複製 JSON 貼回題庫</div>
