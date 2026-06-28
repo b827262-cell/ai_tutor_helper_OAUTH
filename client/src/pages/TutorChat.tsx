@@ -76,7 +76,12 @@ export default function TutorChat() {
   // 側欄
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Tab
-  const [activeTab, setActiveTab] = useState<"chat" | "practice" | "solve" | "chapters" | "lessonpoints" | "classroom" | "notes" | "lecture" | "calendar" | "drawing_notes" | "my_question_bank">("chat");
+  const [activeTab, setActiveTab] = useState<"chat" | "practice" | "solve" | "chapters" | "lessonpoints" | "classroom" | "notes" | "lecture" | "calendar" | "drawing_notes" | "my_question_bank">(() => {
+    const tabParam = new URLSearchParams(window.location.search).get('tab');
+    const validTabs = ["chat","practice","solve","chapters","lessonpoints","classroom","notes","lecture","calendar","drawing_notes","my_question_bank"];
+    if (tabParam && validTabs.includes(tabParam)) return tabParam as any;
+    return "chapters"; // 預設直接開啟智能書本，避免閃現 chat 頁
+  });
   const activeTabRef = useRef(activeTab);
   // 從 ChaptersTab 切換到 solve tab 時，傳遞的 sessionId 和 solveBookId
   const [solveTabSessionId, setSolveTabSessionId] = useState<number | null>(null);
