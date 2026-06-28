@@ -32,6 +32,7 @@ function saveExamFavorites(favs: ExamFavorite[]): void {
 
 const PdfViewer = lazy(() => import("@/components/PdfViewer"));
 const OcrSelectionBox = lazy(() => import("@/components/OcrSelectionBox"));
+const ImageEditorModal = lazy(() => import("@/components/ImageEditorModal"));
 
 // ─── 貼回筆記卡片型別（舊版，保留相容） ─────────────────────────────────────
 type PasteCard = { id: string; content: string; saving: boolean; saved: boolean };
@@ -118,6 +119,7 @@ export default function GetExamPaper() {
   const [mergedExtraPages, setMergedExtraPages] = useState(0); // 已合併的額外頁數
   const [isMergingNextPage, setIsMergingNextPage] = useState(false); // 是否正在合併
   const [showScreenshotZoom, setShowScreenshotZoom] = useState(false); // 截圖放大模態
+  const [screenshotCropSrc, setScreenshotCropSrc] = useState<string | null>(null); // 二次框選裁切暫存
   const [showAiDialog, setShowAiDialog] = useState(false);
   const [promptMode, setPromptMode] = useState<'brief' | 'detail' | 'plain' | 'keypoints' | 'comic_japanese' | 'comic_ancient'>('detail');
   const [comicStyle, setComicStyle] = useState<'comic_japanese' | 'comic_ancient'>('comic_japanese');
@@ -935,6 +937,14 @@ export default function GetExamPaper() {
                 {/* 跨頁合併按鈕 */}
                 <div className="flex gap-2">
                   <button
+                    className="flex-1 flex items-center justify-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors bg-card text-muted-foreground border-border hover:border-blue-400 hover:text-blue-600"
+                    disabled={isMergingNextPage || !screenshotDataUrl}
+                    onClick={() => { if (screenshotDataUrl) setScreenshotCropSrc(screenshotDataUrl); }}
+                    title="在合併大圖上框選要送出的區域"
+                  >
+                    ✂️ 框選
+                  </button>
+                  <button
                     className={`flex-1 flex items-center justify-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors ${
                       mergedExtraPages === 1 ? 'bg-orange-500 text-white border-orange-500' : 'bg-card text-muted-foreground border-border hover:border-orange-400 hover:text-orange-600'
                     }`}
@@ -1182,8 +1192,26 @@ export default function GetExamPaper() {
                 {/* 解析 Prompt 區（解析模式 or 選擇題模式） */}
                 {isQuizPromptMode !== 'generate' ? <div className="space-y-2">
                   {isQuizPromptMode === 'choice' && (
-                    <div className="text-[10px] leading-relaxed bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 rounded p-2 text-green-700 dark:text-green-300">
-                      ☑️ AI 會回傳 JSON 格式選擇題，複製後點「📥 貼入我的考古題庫」存入題庫
+                    <div className="space-y-1.5">
+                      <div className="text-[10px] leading-relaxed bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 rounded p-2 text-green-700 dark:text-green-300">
+                        ☑️ AI 會回傳 JSON 格式選擇題，複製後點「📥 貼入我的考古題庫」存入題庫
+                      </div>
+                      {/* 頁碼過濾輸入（選擇題模式） */}
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-medium shrink-0 text-green-700 dark:text-green-400">📌 指定頁碼：</span>
+                        <input
+                          type="text"
+                          value={pageFilter}
+                          onChange={e => setPageFilter(e.target.value)}
+                          placeholder="如 3,6,8 或 1-5（空白=全部頁）"
+                          className="flex-1 text-[11px] px-2 py-1 rounded border border-green-300 dark:border-green-700 bg-white/70 dark:bg-black/20 text-gray-800 dark:text-gray-200 placeholder:text-gray-400"
+                        />
+                      </div>
+                      {pageFilter.trim() && (
+                        <div className="text-[10px] text-green-700 dark:text-green-300 bg-green-100 dark:bg-green-900/40 rounded px-2 py-1">
+                          ⚠️ Prompt 將指定 AI 只處理第 <strong>{pageFilter.trim()}</strong> 頁
+                        </div>
+                      )}
                     </div>
                   )}
                   <div className="flex items-center justify-between gap-2">
@@ -1357,8 +1385,42 @@ export default function GetExamPaper() {
                 <X className="w-4 h-4" /> 關閉
               </button>
               <img src={screenshotDataUrl} alt="截圖放大" className="max-w-full max-h-[85vh] object-contain rounded-xl shadow-2xl" />
+              <button
+                className="mt-3 flex items-center gap-1.5 text-sm text-white bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-lg"
+                onClick={() => { setShowScreenshotZoom(false); setScreenshotCropSrc(screenshotDataUrl); }}
+              >
+                ✂️ 框選此圖的區域
+              </button>
             </div>
           </div>
+        )}
+
+        {/* 截圖二次框選裁切（ImageEditorModal） */}
+        {screenshotCropSrc && (
+          <Suspense fallback={null}>
+            <ImageEditorModal
+              src={screenshotCropSrc}
+              showActionChoice={false}
+              onConfirm={async (croppedDataUrl) => {
+                setScreenshotCropSrc(null);
+                setScreenshotDataUrl(croppedDataUrl);
+                // 更新剪貼簿
+                try {
+                  const res = await fetch(croppedDataUrl);
+                  const blob = await res.blob();
+                  if (navigator.clipboard?.write) {
+                    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                    toast.success('✂️ 框選完成！截圖已更新到剪貼簿，直接貼到 AI 送出', { duration: 3000 });
+                  } else {
+                    toast.success('✂️ 框選完成！截圖已更新', { duration: 2500 });
+                  }
+                } catch {
+                  toast.success('✂️ 框選完成！截圖已更新', { duration: 2500 });
+                }
+              }}
+              onCancel={() => setScreenshotCropSrc(null)}
+            />
+          </Suspense>
         )}
 
         {/* 貼入考古題庫對話框 */}

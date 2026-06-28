@@ -248,6 +248,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [mergedExtraPages, setMergedExtraPages] = useState(0); // 已合併的額外頁數（0=只有截圖, 1=+1頁, 2=+2頁）
   const [baseOcrScreenshotDataUrl, setBaseOcrScreenshotDataUrl] = useState<string>(''); // 原始截圖（合併前）
   const [showChapterScreenshotZoom, setShowChapterScreenshotZoom] = useState(false); // 截圖放大模態
+  const [screenshotCropSrc, setScreenshotCropSrc] = useState<string | null>(null); // 二次框選裁切暫存
   const [showOcrChoiceMenu, setShowOcrChoiceMenu] = useState(false); // 是否顯示「使用上次截圖 / 重新框選」提示框
   const ocrChoiceBtnRef = React.useRef<HTMLButtonElement | null>(null); // 截圖問 AI 按鈕的 ref（用於定位提示框）
   const pdfViewportCaptureFnRef = React.useRef<(() => string | null) | null>(null); // PdfViewer 暴露的整頁截圖函數
@@ -4669,6 +4670,16 @@ ${base}`;
                       ) : mergedExtraPages === 1 ? '✓ +1頁 (點擊還原)' : '+1頁'}
                     </button>
                     <button
+                      className="flex-1 flex items-center justify-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors bg-card text-muted-foreground border-border hover:border-blue-400 hover:text-blue-600"
+                      disabled={isMergingNextPage || !ocrScreenshotDataUrl}
+                      onClick={() => {
+                        if (ocrScreenshotDataUrl) setScreenshotCropSrc(ocrScreenshotDataUrl);
+                      }}
+                      title="在合併大圖上框選要送出的區域"
+                    >
+                      ✂️ 框選
+                    </button>
+                    <button
                       className={`flex-1 flex items-center justify-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors ${
                         mergedExtraPages === 2
                           ? 'bg-orange-500 text-white border-orange-500'
@@ -5605,8 +5616,42 @@ ${base}`;
               ✕ 關閉
             </button>
             <img src={ocrScreenshotDataUrl} alt="截圖放大" className="max-w-full max-h-[85vh] object-contain rounded-xl shadow-2xl" />
+            <button
+              className="mt-3 flex items-center gap-1.5 text-sm text-white bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-lg"
+              onClick={() => { setShowChapterScreenshotZoom(false); setScreenshotCropSrc(ocrScreenshotDataUrl); }}
+            >
+              ✂️ 框選此圖的區域
+            </button>
           </div>
         </div>
+      )}
+
+      {/* 截圖二次框選裁切（ImageEditorModal） */}
+      {screenshotCropSrc && (
+        <React.Suspense fallback={null}>
+          <ImageEditorModal
+            src={screenshotCropSrc}
+            showActionChoice={false}
+            onConfirm={async (croppedDataUrl) => {
+              setScreenshotCropSrc(null);
+              setOcrScreenshotDataUrl(croppedDataUrl);
+              // 更新剪貼簿
+              try {
+                const res = await fetch(croppedDataUrl);
+                const blob = await res.blob();
+                if (navigator.clipboard?.write) {
+                  await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                  toast.success('✂️ 框選完成！截圖已更新到剪貼簿，直接貼到 AI 送出', { duration: 3000 });
+                } else {
+                  toast.success('✂️ 框選完成！截圖已更新', { duration: 2500 });
+                }
+              } catch {
+                toast.success('✂️ 框選完成！截圖已更新', { duration: 2500 });
+              }
+            }}
+            onCancel={() => setScreenshotCropSrc(null)}
+          />
+        </React.Suspense>
       )}
 
       {/* 貼入我的題庫對話框 */}
