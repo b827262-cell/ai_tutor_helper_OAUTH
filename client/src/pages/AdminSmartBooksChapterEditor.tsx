@@ -512,6 +512,7 @@ export function ChapterEditor({
   const { data, isLoading } = trpc.smartBookAdmin.getById.useQuery({ id: bookId });
   const updateChapter = trpc.smartBookAdmin.updateChapter.useMutation({
     onSuccess: () => { utils.smartBookAdmin.getById.invalidate({ id: bookId }); },
+    onError: (err) => { toast.error(`更新失敗：${err.message}`); },
   });
   const addChapter = trpc.smartBookAdmin.addChapter.useMutation({
     onSuccess: () => {
@@ -1632,8 +1633,10 @@ export function ChapterEditor({
                               : 'text-red-500 hover:text-red-700'
                             }`}
                             title={`存取：${ch.accessType === 'free' ? '免費' : ch.accessType === 'points' ? `點數解鎖(${ch.pointsRequired}點)` : '附費訂閱'} — 點擊切換`}
-                            onClick={() => {
-                              const next = ch.accessType === 'free' ? 'points' : ch.accessType === 'points' ? 'paid' : 'free';
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const cur = ch.accessType || 'free';
+                              const next = cur === 'free' ? 'points' : cur === 'points' ? 'paid' : 'free';
                               const pts = next === 'points' ? (ch.pointsRequired > 0 ? ch.pointsRequired : 50) : 0;
                               updateChapter.mutate({ id: ch.id, accessType: next, pointsRequired: pts });
                             }}
@@ -2182,9 +2185,12 @@ export function ChapterEditor({
                             : 'text-red-500 hover:text-red-700'
                           }`}
                           title={`存取：${st.accessType === 'free' ? '免費' : st.accessType === 'points' ? `點數解鎖(${st.pointsRequired}點)` : '附費訂閱'} — 點擊切換`}
-                          onClick={() => {
-                            const next = st.accessType === 'free' ? 'points' : st.accessType === 'points' ? 'paid' : 'free';
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const cur = st.accessType || 'free';
+                            const next = cur === 'free' ? 'points' : cur === 'points' ? 'paid' : 'free';
                             const pts = next === 'points' ? (st.pointsRequired > 0 ? st.pointsRequired : 50) : 0;
+                            toast.info(`切換存取：${next}`);
                             updateChapter.mutate({ id: st.id, accessType: next, pointsRequired: pts });
                           }}
                         >
@@ -2427,8 +2433,10 @@ export function ChapterEditor({
                                   : 'text-red-500 hover:text-red-700'
                                 }`}
                                 title={`存取：${sec.accessType === 'free' ? '免費' : sec.accessType === 'points' ? `點數解鎖(${sec.pointsRequired}點)` : '附費訂閱'} — 點擊切換`}
-                                onClick={() => {
-                                  const next = sec.accessType === 'free' ? 'points' : sec.accessType === 'points' ? 'paid' : 'free';
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const cur = sec.accessType || 'free';
+                                  const next = cur === 'free' ? 'points' : cur === 'points' ? 'paid' : 'free';
                                   const pts = next === 'points' ? (sec.pointsRequired > 0 ? sec.pointsRequired : 50) : 0;
                                   updateChapter.mutate({ id: sec.id, accessType: next, pointsRequired: pts });
                                 }}
