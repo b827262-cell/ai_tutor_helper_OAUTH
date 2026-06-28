@@ -1268,7 +1268,11 @@ export function MyQuestionBankTab({ bookId, source }: { bookId?: number; source?
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [showCombined, setShowCombined] = useState(false); // 綜合練習模式
 
-  const banks: QuestionBank[] = (data?.data as any[]) || [];
+  const allBanks: QuestionBank[] = (data?.data as any[]) || [];
+  // 「我的題庫」只顯示非 exam source 的題庫（exam source 的錯題本顯示在系統題庫旁邊）
+  const banks: QuestionBank[] = allBanks.filter((b: any) => (b as any).source !== 'exam');
+  // 系統題庫的錯題本（source='exam'），以 title 對應系統題庫
+  const examWrongBooks: QuestionBank[] = allBanks.filter((b: any) => (b as any).source === 'exam');
   const choiceBanks = banks.filter(b => b.questionType === 'choice');
 
   // 綜合練習：取得指定來源的所有選擇題題庫的題目（用 bookId 或 source 限制範圍）
@@ -1412,34 +1416,56 @@ export function MyQuestionBankTab({ bookId, source }: { bookId?: number; source?
             {filteredSystemSets.length === 0 ? (
               <p className="text-sm text-muted-foreground text-center py-4">沒有符合條件的題庫</p>
             ) : (
-              filteredSystemSets.map((set: any) => (
-                <div key={set.id} className="flex items-center justify-between bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-xl px-4 py-3">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-foreground truncate">{set.title}</p>
-                    <div className="flex items-center flex-wrap gap-1.5 mt-1">
-                      {set.subject && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300">
-                          {set.subject}
-                        </span>
-                      )}
-                      {set.examYear && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
-                          {set.examYear} 年
-                        </span>
-                      )}
-                      <span className="text-xs text-muted-foreground">{set.questionCount} 題</span>
-                      <span className="text-xs bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300 px-1.5 py-0.5 rounded-full font-medium">選擇題</span>
+              filteredSystemSets.map((set: any) => {
+                // 找對應的錯題本（title = '{set.title} 錯題本'）
+                const wrongBook = examWrongBooks.find((b: any) => b.title === `${set.title} 錯題本`);
+                return (
+                  <div key={set.id} className="bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-xl overflow-hidden">
+                    <div className="flex items-center justify-between px-4 py-3">
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-foreground truncate">{set.title}</p>
+                        <div className="flex items-center flex-wrap gap-1.5 mt-1">
+                          {set.subject && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300">
+                              {set.subject}
+                            </span>
+                          )}
+                          {set.examYear && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+                              {set.examYear} 年
+                            </span>
+                          )}
+                          <span className="text-xs text-muted-foreground">{set.questionCount} 題</span>
+                          <span className="text-xs bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300 px-1.5 py-0.5 rounded-full font-medium">選擇題</span>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => setSystemSetSettings({ id: set.id, title: set.title, totalCount: set.questionCount })}
+                        disabled={set.questionCount === 0}
+                        className="ml-3 flex-shrink-0 px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                      >
+                        {set.questionCount === 0 ? '尚無題目' : '開始練習'}
+                      </button>
                     </div>
+                    {/* 對應的錯題本入口 */}
+                    {wrongBook && (
+                      <div className="border-t border-blue-200 dark:border-blue-800 bg-red-50 dark:bg-red-950/20 px-4 py-2 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm">📚</span>
+                          <span className="text-xs font-medium text-red-700 dark:text-red-400">錯題本</span>
+                          <span className="text-xs text-muted-foreground">{wrongBook.questionCount} 題</span>
+                        </div>
+                        <button
+                          onClick={() => setPlayingBank(wrongBook)}
+                          className="px-3 py-1 rounded-lg bg-red-500 text-white text-xs font-medium hover:bg-red-600 transition-colors"
+                        >
+                          練習錯題
+                        </button>
+                      </div>
+                    )}
                   </div>
-                  <button
-                    onClick={() => setSystemSetSettings({ id: set.id, title: set.title, totalCount: set.questionCount })}
-                    disabled={set.questionCount === 0}
-                    className="ml-3 flex-shrink-0 px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                  >
-                    {set.questionCount === 0 ? '尚無題目' : '開始練習'}
-                  </button>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
