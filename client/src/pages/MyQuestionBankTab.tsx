@@ -1050,15 +1050,10 @@ function SystemBankPracticeView({
   const [wrongIds, setWrongIds] = useState<number[]>([]);
   const [wrongQsList, setWrongQsList] = useState<Array<{ questionText: string; optionsJson: string[]; answer: string; explanation?: string }>>([]); // 答錯題目完整資料
   const [finished, setFinished] = useState(false);
-  const [wrongQsList, setWrongQsList] = useState<Array<{ questionText: string; optionsJson: string[]; answer: string; explanation?: string }>>([]); // 答錯的題目完整資料
   const submitMutation = trpc.questionBankCenter.submitAnswer.useMutation();
   const saveToWrongBookMutation = trpc.questionBanks.saveToWrongBook.useMutation({
     onSuccess: (res) => {
-<<<<<<< Updated upstream
-      if (res.addedCount > 0) toast.success(`已將 ${res.addedCount} 題加入「錯題本」`);
-=======
       if (res.addedCount > 0) toast.success(`已將 ${res.addedCount} 題加入「${res.bankTitle}」`);
->>>>>>> Stashed changes
       else toast.info('錯題已在錯題本中，無需重複加入');
     },
     onError: (e) => toast.error(e.message),
@@ -1144,24 +1139,6 @@ function SystemBankPracticeView({
         共 {finalQs.length} 題，答對 <span className="text-green-600 font-bold">{correctCount}</span> 題，
         正確率 <span className="text-primary font-bold">{Math.round(correctCount / finalQs.length * 100)}%</span>
       </p>
-<<<<<<< Updated upstream
-      {wrongQsList.length > 0 && (
-        <div className="mb-5">
-          <p className="text-sm text-red-600 font-medium mb-2">答錯 {wrongQsList.length} 題</p>
-          <button
-            onClick={() => saveToWrongBookMutation.mutate({ bookId: bankSetId, questions: wrongQsList })}
-            disabled={saveToWrongBookMutation.isPending}
-            className="w-full py-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-medium hover:bg-red-100 transition-colors disabled:opacity-50"
-          >
-            {saveToWrongBookMutation.isPending ? '儲存中...' : `📚 加入錯題本（${wrongQsList.length} 題）`}
-          </button>
-        </div>
-      )}
-      <div className="flex gap-3 justify-center">
-        <button onClick={() => { setCurrentIndex(0); setSelected(null); setShowResult(false); setCorrectCount(0); setWrongIds([]); setWrongQsList([]); setFinished(false); }}
-          className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-medium">再做一次</button>
-        <button onClick={onClose} className="px-4 py-2 rounded-xl bg-muted text-sm">返回列表</button>
-=======
       <div className="flex flex-col gap-3 items-center">
         {wrongQsList.length > 0 && (
           <button
@@ -1182,7 +1159,6 @@ function SystemBankPracticeView({
             className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-medium">再做一次</button>
           <button onClick={onClose} className="px-4 py-2 rounded-xl bg-muted text-sm">返回列表</button>
         </div>
->>>>>>> Stashed changes
       </div>
     </div>
   );
