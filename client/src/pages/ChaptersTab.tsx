@@ -1461,17 +1461,15 @@ ${base}`;
   // 帶鎖定檢查的跳頁（用於所有翻頁操作）
   const navigateToPage = React.useCallback((page: number) => {
     // 只檢查頂層章節（parentChapterId 為 null），節的鎖定不影響翻頁
-    const lockedChapter = chapters.find(ch => {
-      if (ch.parentChapterId) return false; // 跳過節，只檢查章
-      const isLocked = ch.accessType !== 'free' && !ch.isUnlocked && !localUnlockedIds.has(ch.id);
-      if (!isLocked) return false;
-      const start = ch.startPage ?? 0;
-      if (!ch.endPage || start <= 0) return false;
-      const end = ch.endPage;
-      return page >= start && page <= end;
-    });
+    // 依 startPage 最近原則：找 startPage <= 目標頁碼的最後一個頂層章節，判斷是否鎖定
+    const topChapters = chapters
+      .filter(ch => !ch.parentChapterId && (ch.startPage ?? 0) > 0 && (ch.startPage ?? 0) <= page)
+      .sort((a, b) => (b.startPage ?? 0) - (a.startPage ?? 0));
+    const owningChapter = topChapters[0];
+    const lockedChapter = owningChapter && owningChapter.accessType !== 'free' && !owningChapter.isUnlocked && !localUnlockedIds.has(owningChapter.id)
+      ? owningChapter : null;
     if (lockedChapter) {
-      console.log('[navigateToPage] page', page, 'blocked by chapter:', lockedChapter.id, lockedChapter.title, 'start:', lockedChapter.startPage, 'end:', lockedChapter.endPage, 'parent:', lockedChapter.parentChapterId, 'accessType:', lockedChapter.accessType);
+      console.log('[navigateToPage] page', page, 'blocked by chapter:', lockedChapter.id, lockedChapter.title, 'start:', lockedChapter.startPage, 'parent:', lockedChapter.parentChapterId, 'accessType:', lockedChapter.accessType);
       setUnlockDialog({ open: true, chapterId: lockedChapter.id, chapterTitle: lockedChapter.title, pointsRequired: lockedChapter.pointsRequired ?? 0, accessType: lockedChapter.accessType ?? 'points' });
       return;
     }
@@ -1485,15 +1483,13 @@ ${base}`;
       // 檢查目標頁碼是否在鎖定章節內
       const targetPage = externalJumpPage;
       // 只檢查頂層章節（parentChapterId 為 null），節的鎖定不影響翻頁
-      const lockedChapter = chapters.find(ch => {
-        if (ch.parentChapterId) return false; // 跳過節，只檢查章
-        const isLocked = ch.accessType !== 'free' && !ch.isUnlocked && !localUnlockedIds.has(ch.id);
-        if (!isLocked) return false;
-        const start = ch.startPage ?? 0;
-        if (!ch.endPage || start <= 0) return false;
-        const end = ch.endPage;
-        return targetPage >= start && targetPage <= end;
-      });
+      // 依 startPage 最近原則：找 startPage <= 目標頁碼的最後一個頂層章節，判斷是否鎖定
+      const topChs = chapters
+        .filter(ch => !ch.parentChapterId && (ch.startPage ?? 0) > 0 && (ch.startPage ?? 0) <= targetPage)
+        .sort((a, b) => (b.startPage ?? 0) - (a.startPage ?? 0));
+      const owningCh = topChs[0];
+      const lockedChapter = owningCh && owningCh.accessType !== 'free' && !owningCh.isUnlocked && !localUnlockedIds.has(owningCh.id)
+        ? owningCh : null;
       if (lockedChapter) {
         setUnlockDialog({ open: true, chapterId: lockedChapter.id, chapterTitle: lockedChapter.title, pointsRequired: lockedChapter.pointsRequired ?? 0, accessType: lockedChapter.accessType ?? 'points' });
         onJumpConsumed?.();
