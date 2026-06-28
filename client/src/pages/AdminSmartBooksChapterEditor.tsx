@@ -2220,6 +2220,41 @@ export function ChapterEditor({
                         >
                           <Eye className="w-3 h-3" />
                         </Button>
+                        {/* 鎖定設定按鈕 */}
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className={`h-6 w-6 shrink-0 ${
+                            st.accessType === 'free' ? 'text-gray-300 hover:text-gray-500'
+                            : st.accessType === 'points' ? 'text-amber-500 hover:text-amber-700'
+                            : 'text-red-500 hover:text-red-700'
+                          }`}
+                          title={`存取：${st.accessType === 'free' ? '免費' : st.accessType === 'points' ? `點數解鎖(${st.pointsRequired}點)` : '附費訂閱'} — 點擊切換`}
+                          onClick={() => {
+                            const next = st.accessType === 'free' ? 'points' : st.accessType === 'points' ? 'paid' : 'free';
+                            const pts = next === 'points' ? (st.pointsRequired > 0 ? st.pointsRequired : 50) : 0;
+                            updateChapter.mutate({ id: st.id, accessType: next, pointsRequired: pts });
+                          }}
+                        >
+                          {st.accessType === 'free'
+                            ? <Unlock className="w-3 h-3" />
+                            : <Lock className="w-3 h-3" />}
+                        </Button>
+                        {/* 點數解鎖時顯示點數輸入 */}
+                        {st.accessType === 'points' && (
+                          <input
+                            type="number"
+                            min={1}
+                            value={st.pointsRequired}
+                            className="w-10 text-xs border border-amber-300 rounded px-1 py-0.5 text-center focus:outline-none focus:ring-1 focus:ring-amber-400 shrink-0"
+                            onClick={e => e.stopPropagation()}
+                            onChange={e => {
+                              const val = Number(e.target.value);
+                              if (val > 0) updateChapter.mutate({ id: st.id, pointsRequired: val });
+                            }}
+                            title="解鎖所需點數"
+                          />
+                        )}
                         <Button
                           variant="ghost"
                           size="icon"
