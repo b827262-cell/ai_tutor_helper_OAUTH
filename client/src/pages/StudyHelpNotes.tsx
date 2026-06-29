@@ -9,7 +9,7 @@
 import { useState, useRef } from "react";
 import { useLocation } from "wouter";
 import { Input } from "@/components/ui/input";
-import MarkdownRenderer from "@/components/MarkdownRenderer";
+import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import {
   ArrowLeft, Search, Trash2, Save, Loader2, BookOpen, Tag,
   FolderOpen, Folder, FileText, Plus,
