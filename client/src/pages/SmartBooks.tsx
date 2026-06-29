@@ -218,8 +218,202 @@ function MultiBookChat({ books, onBack }: { books: any[]; onBack: () => void }) 
   );
 }
 
+// ===== 講義專區頁 =====
+function HandoutList({ onSelectBook, onBack }: { onSelectBook: (book: any) => void; onBack: () => void }) {
+  const { data: books, isLoading } = trpc.smartBookStudent.list.useQuery();
+  const { data: categories, isLoading: catLoading } = trpc.smartBookStudent.listCategories.useQuery();
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
+
+  const loading = isLoading || catLoading;
+
+  // 只取講義
+  const allHandouts = (books ?? []).filter(b => (b as any).contentType === 'handout');
+
+  // 搜尋過濾（書名 + 作者）
+  const filteredHandouts = searchQuery.trim()
+    ? allHandouts.filter(b =>
+        b.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (b as any).author?.toLowerCase().includes(searchQuery.toLowerCase())
+      )
+    : allHandouts;
+
+  if (loading) {
+    return (
+      <div className="p-4 max-w-3xl mx-auto">
+        <div className="flex items-center gap-2 mb-4">
+          <button onClick={onBack} className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-800">
+            <ChevronLeft className="w-4 h-4" />返回書架
+          </button>
+        </div>
+        <div className="space-y-3">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="h-16 bg-gray-100 rounded-xl animate-pulse" />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  // 按科目分組（用現有 categoryId）
+  const allCats = categories ?? [];
+  const handoutCategories = allCats.filter(cat =>
+    allHandouts.some(b => Number((b as any).categoryId) === Number(cat.id))
+  );
+  const uncatHandouts = allHandouts.filter(b => !(b as any).categoryId);
+
+  return (
+    <div className="p-4 max-w-3xl mx-auto">
+      {/* 頁頭 */}
+      <div className="flex items-center gap-3 mb-4">
+        <button onClick={onBack} className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-800 transition-colors">
+          <ChevronLeft className="w-4 h-4" />返回書架
+        </button>
+        <div className="flex items-center gap-2 flex-1">
+          <span className="text-xl">📋</span>
+          <h1 className="text-xl font-bold text-purple-700">講義專區</h1>
+          <span className="text-sm text-gray-400">({allHandouts.length} 本)</span>
+        </div>
+      </div>
+
+      {/* 搜尋框 */}
+      <div className="relative mb-5">
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={e => { setSearchQuery(e.target.value); setSelectedCategoryId(null); }}
+          placeholder="搜尋書名或老師名稱..."
+          className="w-full border border-gray-200 rounded-xl px-4 py-2 pl-9 text-sm focus:outline-none focus:border-purple-400"
+        />
+        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">🔍</span>
+        {searchQuery && (
+          <button onClick={() => setSearchQuery("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs">✕</button>
+        )}
+      </div>
+
+      {allHandouts.length === 0 ? (
+        <div className="text-center py-20 text-gray-400">
+          <FileText className="w-16 h-16 mx-auto mb-4 opacity-30" />
+          <p className="text-lg">目前沒有講義</p>
+          <p className="text-sm mt-1">請稍後再來查看</p>
+        </div>
+      ) : searchQuery.trim() ? (
+        // 搜尋結果
+        <div className="space-y-2">
+          {filteredHandouts.length === 0 ? (
+            <div className="text-center py-16 text-gray-400">
+              <p>找不到符合的講義</p>
+            </div>
+          ) : filteredHandouts.map(book => (
+            <div
+              key={book.id}
+              className="flex items-center gap-3 bg-white border rounded-xl p-3 hover:shadow-md hover:border-purple-200 transition-all cursor-pointer"
+              onClick={() => onSelectBook(book)}
+            >
+              <div className="w-10 h-14 rounded-lg overflow-hidden flex-shrink-0 bg-gradient-to-br from-purple-50 to-indigo-100 flex items-center justify-center">
+                {book.coverImageUrl ? (
+                  <img src={book.coverImageUrl} alt={book.title} className="w-full h-full object-contain" />
+                ) : (
+                  <FileText className="w-5 h-5 text-purple-200" />
+                )}
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="font-semibold text-sm line-clamp-2 leading-snug">{book.title}</h3>
+                {(book as any).author && <p className="text-xs text-gray-400 mt-0.5">{(book as any).author}</p>}
+              </div>
+              <ChevronRight className="w-4 h-4 text-gray-300 flex-shrink-0" />
+            </div>
+          ))}
+        </div>
+      ) : (
+        // 按科目分組顯示
+        <div className="space-y-6">
+          {handoutCategories.map(cat => {
+            const catHandouts = allHandouts.filter(b => Number((b as any).categoryId) === Number(cat.id));
+            if (catHandouts.length === 0) return null;
+            const isExpanded = selectedCategoryId === null || selectedCategoryId === cat.id;
+            return (
+              <div key={cat.id}>
+                {/* 科目大標題 */}
+                <button
+                  className="w-full flex items-center gap-2 mb-3 group"
+                  onClick={() => setSelectedCategoryId(selectedCategoryId === cat.id ? null : cat.id)}
+                >
+                  <span className="text-xl">{cat.icon}</span>
+                  <h2 className="text-base font-bold" style={{ color: cat.color }}>{cat.name}</h2>
+                  <span className="text-xs text-gray-400 ml-1">({catHandouts.length} 本)</span>
+                  <div className="flex-1 h-px bg-gray-100 ml-2" />
+                  <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${isExpanded ? '' : '-rotate-90'}`} />
+                </button>
+                {/* 講義清單 */}
+                {isExpanded && (
+                  <div className="space-y-2">
+                    {catHandouts.map(book => (
+                      <div
+                        key={book.id}
+                        className="flex items-center gap-3 bg-white border rounded-xl p-3 hover:shadow-md hover:border-purple-200 transition-all cursor-pointer"
+                        onClick={() => onSelectBook(book)}
+                      >
+                        <div className="w-10 h-14 rounded-lg overflow-hidden flex-shrink-0 bg-gradient-to-br from-purple-50 to-indigo-100 flex items-center justify-center">
+                          {book.coverImageUrl ? (
+                            <img src={book.coverImageUrl} alt={book.title} className="w-full h-full object-contain" />
+                          ) : (
+                            <FileText className="w-5 h-5 text-purple-200" />
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <h3 className="font-semibold text-sm hover:text-purple-600 transition-colors line-clamp-2 leading-snug">{book.title}</h3>
+                          {(book as any).author && <p className="text-xs text-gray-400 mt-0.5">{(book as any).author}</p>}
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-gray-300 flex-shrink-0" />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {/* 未分類講義 */}
+          {uncatHandouts.length > 0 && (
+            <div>
+              <div className="flex items-center gap-2 mb-3">
+                <span className="text-xl">📂</span>
+                <h2 className="text-base font-bold text-gray-600">其他講義</h2>
+                <span className="text-xs text-gray-400 ml-1">({uncatHandouts.length} 本)</span>
+                <div className="flex-1 h-px bg-gray-100 ml-2" />
+              </div>
+              <div className="space-y-2">
+                {uncatHandouts.map(book => (
+                  <div
+                    key={book.id}
+                    className="flex items-center gap-3 bg-white border rounded-xl p-3 hover:shadow-md hover:border-purple-200 transition-all cursor-pointer"
+                    onClick={() => onSelectBook(book)}
+                  >
+                    <div className="w-10 h-14 rounded-lg overflow-hidden flex-shrink-0 bg-gradient-to-br from-purple-50 to-indigo-100 flex items-center justify-center">
+                      {book.coverImageUrl ? (
+                        <img src={book.coverImageUrl} alt={book.title} className="w-full h-full object-contain" />
+                      ) : (
+                        <FileText className="w-5 h-5 text-purple-200" />
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <h3 className="font-semibold text-sm line-clamp-2 leading-snug">{book.title}</h3>
+                      {(book as any).author && <p className="text-xs text-gray-400 mt-0.5">{(book as any).author}</p>}
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-300 flex-shrink-0" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ===== 書本列表頁 =====
-function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
+function BookList({ onSelectBook, onGoHandouts }: { onSelectBook: (book: any) => void; onGoHandouts: () => void }) {
   const { data: books, isLoading } = trpc.smartBookStudent.list.useQuery();
   const { data: categories, isLoading: catLoading } = trpc.smartBookStudent.listCategories.useQuery();
   // 第一層：選定的類科 ID（null = 顯示類科列表）
@@ -232,13 +426,15 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
 
   const loading = isLoading || catLoading;
 
-  // 過濾書本（書名 + 作者，不區分大小寫）
+  // 過濾書本（書名 + 作者，不區分大小寫；只搜尋書本，不含講義）
   const filteredBooks = searchQuery.trim()
     ? (books ?? []).filter(b =>
-        b.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (b as any).author?.toLowerCase().includes(searchQuery.toLowerCase())
+        (b as any).contentType !== 'handout' && (
+          b.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          (b as any).author?.toLowerCase().includes(searchQuery.toLowerCase())
+        )
       )
-    : (books ?? []);
+    : (books ?? []).filter(b => (b as any).contentType !== 'handout');
 
   if (loading) {
     return (
@@ -403,9 +599,12 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
 
   // 第一層：按類科分組的一頁式書封網格
   const allCategories = categories ?? [];
-  const uncatBooks = books?.filter(b => !Number((b as any).categoryId)) ?? [];
+  // 只顯示書本（非講義）
+  const regularBooksAll = (books ?? []).filter(b => (b as any).contentType !== 'handout');
+  const handoutBooksAll = (books ?? []).filter(b => (b as any).contentType === 'handout');
+  const uncatBooks = regularBooksAll.filter(b => !Number((b as any).categoryId));
 
-  const totalBooks = (books?.length ?? 0);
+  const totalBooks = regularBooksAll.length;
 
   // 搜尋結果頁
   if (searchQuery.trim()) {
@@ -497,14 +696,29 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
         </div>
       ) : (
         <div className="space-y-8">
-          {/* 按類科分組顯示 */}
+          {/* 講義專區入口卡片 */}
+          {handoutBooksAll.length > 0 && (
+            <div
+              className="flex items-center gap-4 bg-gradient-to-r from-purple-50 to-indigo-50 border border-purple-200 rounded-2xl p-4 cursor-pointer hover:shadow-md hover:border-purple-300 transition-all"
+              onClick={onGoHandouts}
+            >
+              <div className="w-12 h-12 rounded-xl bg-purple-100 flex items-center justify-center flex-shrink-0">
+                <span className="text-2xl">📋</span>
+              </div>
+              <div className="flex-1 min-w-0">
+                <h2 className="font-bold text-purple-700 text-base">講義專區</h2>
+                <p className="text-xs text-purple-400 mt-0.5">共 {handoutBooksAll.length} 本講義，按科目分類瀏覽</p>
+              </div>
+              <ChevronRight className="w-5 h-5 text-purple-300 flex-shrink-0" />
+            </div>
+          )}
+          {/* 按類科分組顯示（只顯示書本） */}
           {allCategories.map(cat => {
-            const catBooks = (books?.filter(b => Number((b as any).categoryId) === Number(cat.id)) ?? [])
+            const catBooks = (regularBooksAll.filter(b => Number((b as any).categoryId) === Number(cat.id)))
               .sort((a, b) => ((a as any).sortOrder ?? 0) - ((b as any).sortOrder ?? 0));
             if (catBooks.length === 0) return null;
-            // 依 contentType 分成書本和講義
-            const regularBooks = catBooks.filter(b => (b as any).contentType !== 'handout');
-            const handoutBooks = catBooks.filter(b => (b as any).contentType === 'handout');
+            // 只有書本，不再混入講義
+            const regularBooks = catBooks;
             return (
               <div key={cat.id}>
                 {/* 類科大標題 */}
@@ -538,39 +752,7 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
                     ))}
                   </div>
                 )}
-                {/* 講義區：清單條 */}
-                {handoutBooks.length > 0 && (
-                  <div className={regularBooks.length > 0 ? 'mt-4' : ''}>
-                    {regularBooks.length > 0 && (
-                      <div className="flex items-center gap-2 mb-2">
-                        <span className="text-xs font-semibold text-purple-600 bg-purple-50 px-2 py-0.5 rounded-full">📄 講義</span>
-                        <div className="flex-1 h-px bg-purple-100" />
-                      </div>
-                    )}
-                    <div className="space-y-2">
-                      {handoutBooks.map(book => (
-                        <div
-                          key={book.id}
-                          className="flex items-center gap-3 bg-white border rounded-xl p-3 hover:shadow-md hover:border-purple-200 transition-all cursor-pointer"
-                          onClick={() => onSelectBook(book)}
-                        >
-                          <div className="w-10 h-14 rounded-lg overflow-hidden flex-shrink-0 bg-gradient-to-br from-purple-50 to-indigo-100 flex items-center justify-center">
-                            {book.coverImageUrl ? (
-                              <img src={book.coverImageUrl} alt={book.title} className="w-full h-full object-contain" />
-                            ) : (
-                              <BookOpen className="w-5 h-5 text-purple-200" />
-                            )}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <h3 className="font-semibold text-sm hover:text-purple-600 transition-colors line-clamp-2 leading-snug">{book.title}</h3>
-                            {(book as any).author && <p className="text-xs text-gray-400 mt-0.5">{(book as any).author}</p>}
-                          </div>
-                          <ChevronRight className="w-4 h-4 text-gray-300 flex-shrink-0" />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+
               </div>
             );
           })}
@@ -1023,7 +1205,7 @@ export default function SmartBooks() {
   const { user } = useAuth();
   const utils = trpc.useUtils();
 
-  const [view, setView] = useState<"list" | "verify" | "detail" | "chapter">("list");
+  const [view, setView] = useState<"list" | "verify" | "detail" | "chapter" | "handouts">("list");
   const [selectedBook, setSelectedBook] = useState<any>(null);
   const [selectedChapter, setSelectedChapter] = useState<any>(null);
 
@@ -1072,5 +1254,14 @@ export default function SmartBooks() {
     );
   }
 
-  return <BookList onSelectBook={handleSelectBook} />;
+  if (view === "handouts") {
+    return (
+      <HandoutList
+        onSelectBook={handleSelectBook}
+        onBack={() => setView("list")}
+      />
+    );
+  }
+
+  return <BookList onSelectBook={handleSelectBook} onGoHandouts={() => setView("handouts")} />;
 }
