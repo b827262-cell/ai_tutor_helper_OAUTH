@@ -227,7 +227,7 @@ function HandoutList({ onSelectBook, onBack }: { onSelectBook: (book: any) => vo
 
   const loading = isLoading || catLoading;
 
-  // 只取講義
+  // 講義書本： contentType === 'handout'
   const allHandouts = (books ?? []).filter(b => (b as any).contentType === 'handout');
 
   // 搜尋過濾（書名 + 作者）
@@ -602,6 +602,13 @@ function BookList({ onSelectBook, onGoHandouts }: { onSelectBook: (book: any) =>
   // 只顯示書本（非講義）
   const regularBooksAll = (books ?? []).filter(b => (b as any).contentType !== 'handout');
   const handoutBooksAll = (books ?? []).filter(b => (b as any).contentType === 'handout');
+  const handoutSubCats = (categories ?? []).filter(c =>
+    handoutBooksAll.some(b => Number((b as any).categoryId) === Number(c.id))
+  );
+  // 書架顯示的分類：只顯示有書本的分類
+  const regularCategories = (categories ?? []).filter(c =>
+    regularBooksAll.some(b => Number((b as any).categoryId) === Number(c.id))
+  );
   const uncatBooks = regularBooksAll.filter(b => !Number((b as any).categoryId));
 
   const totalBooks = regularBooksAll.length;
@@ -707,17 +714,16 @@ function BookList({ onSelectBook, onGoHandouts }: { onSelectBook: (book: any) =>
               </div>
               <div className="flex-1 min-w-0">
                 <h2 className="font-bold text-purple-700 text-base">講義專區</h2>
-                <p className="text-xs text-purple-400 mt-0.5">共 {handoutBooksAll.length} 本講義，按科目分類瀏覽</p>
+                <p className="text-xs text-purple-400 mt-0.5">共 {handoutBooksAll.length} 本講義{handoutSubCats.length > 0 ? `，涉及 ${handoutSubCats.length} 個科目` : ''}，點擊瀏覽</p>
               </div>
               <ChevronRight className="w-5 h-5 text-purple-300 flex-shrink-0" />
             </div>
           )}
           {/* 按類科分組顯示（只顯示書本） */}
-          {allCategories.map(cat => {
+          {regularCategories.map(cat => {
             const catBooks = (regularBooksAll.filter(b => Number((b as any).categoryId) === Number(cat.id)))
               .sort((a, b) => ((a as any).sortOrder ?? 0) - ((b as any).sortOrder ?? 0));
             if (catBooks.length === 0) return null;
-            // 只有書本，不再混入講義
             const regularBooks = catBooks;
             return (
               <div key={cat.id}>

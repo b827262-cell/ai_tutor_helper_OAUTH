@@ -6921,6 +6921,8 @@ ${chapterText}`
     color: z.string().default('#6366f1'),
     icon: z.string().default('📚'),
     sortOrder: z.number().default(0),
+    parentId: z.number().nullable().optional(),
+    isHandoutRoot: z.number().default(0),
   })).mutation(async ({ input, ctx }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -6929,6 +6931,8 @@ ${chapterText}`
       color: input.color,
       icon: input.icon,
       sortOrder: input.sortOrder,
+      parentId: input.parentId ?? null,
+      isHandoutRoot: input.isHandoutRoot ?? 0,
       createdBy: ctx.user.id,
     });
     return { id: (result as any).insertId, ...input };
@@ -6941,6 +6945,8 @@ ${chapterText}`
     color: z.string().optional(),
     icon: z.string().optional(),
     sortOrder: z.number().optional(),
+    parentId: z.number().nullable().optional(),
+    isHandoutRoot: z.number().optional(),
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -12641,13 +12647,17 @@ ${lessonPointPrompt || modePrompt}
       .from(smartBooks)
       .where(isAdmin ? undefined : eq(smartBooks.isPublic, 1));
     const usedCategoryIds = [...new Set(books.map(b => b.categoryId).filter(Boolean))] as number[];
-    if (usedCategoryIds.length === 0) return [];
-    // 取得這些類科的詳細資料
-    const categories = await db2
+    // 取得所有分類（含子分類），並包含 is_handout_root 的頂層分類
+    const allCategories = await db2
       .select()
       .from(smartBookCategories)
-      .where(inArray(smartBookCategories.id, usedCategoryIds))
       .orderBy(asc(smartBookCategories.sortOrder), asc(smartBookCategories.id));
+    // 找出 is_handout_root 的頂層分類 id
+    const handoutRootIds = allCategories.filter(c => c.isHandoutRoot === 1).map(c => c.id);
+    // 展示的分類：有書本的分類 + is_handout_root 頂層 + 子分類（parent_id 在 handoutRootIds 中）
+    const subCategoryIds = allCategories.filter(c => c.parentId != null && handoutRootIds.includes(c.parentId)).map(c => c.id);
+    const visibleIds = new Set([...usedCategoryIds, ...handoutRootIds, ...subCategoryIds]);
+    const categories = allCategories.filter(c => visibleIds.has(c.id));
     return categories;
   }),
 

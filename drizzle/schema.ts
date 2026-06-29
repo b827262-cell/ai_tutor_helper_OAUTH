@@ -2348,6 +2348,8 @@ export const smartBookCategories = mysqlTable("smart_book_categories", {
   color: varchar("color", { length: 20 }).default('#6366f1').notNull(), // hex color
   icon: varchar("icon", { length: 50 }).default('📚').notNull(), // emoji or icon name
   sortOrder: int("sort_order").default(0).notNull(),
+  parentId: int("parent_id"), // 父分類 ID，null 表示頂層分類
+  isHandoutRoot: tinyint("is_handout_root").default(0).notNull(), // 1=講義頂層分類（書架上顯示講義專區入口）
   createdBy: int("created_by"),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),

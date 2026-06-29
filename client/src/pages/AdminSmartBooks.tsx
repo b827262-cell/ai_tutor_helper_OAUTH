@@ -362,52 +362,80 @@ function CategoryManagerDialog({ open, onClose }: { open: boolean; onClose: () =
   const [newName, setNewName] = useState('');
   const [newColor, setNewColor] = useState('#6366f1');
   const [newIcon, setNewIcon] = useState('📚');
+  const [newParentId, setNewParentId] = useState<number | null>(null);
+  const [newIsHandoutRoot, setNewIsHandoutRoot] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editName, setEditName] = useState('');
   const [editColor, setEditColor] = useState('');
   const [editIcon, setEditIcon] = useState('');
+  const [editIsHandoutRoot, setEditIsHandoutRoot] = useState(false);
   const PRESET_COLORS = ['#6366f1','#3b82f6','#10b981','#f59e0b','#ef4444','#8b5cf6','#ec4899','#14b8a6','#f97316','#6b7280'];
-  const PRESET_ICONS = ['📚','📖','📝','🎓','💡','🔬','📐','🌍','💻','🎨','📊','🏛️','⚗️','🧮','📜'];
+  const PRESET_ICONS = ['📚','📖','📝','🎓','💡','🔬','📐','🌍','💻','🎨','📊','🏙️','⚗️','🧮','📜'];
+
+  const sortedCats = [...(categories ?? [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+  // 頂層分類（parentId 為 null）
+  const rootCats = sortedCats.filter(c => !(c as any).parentId);
+  // 子分類（parentId 非 null）
+  const subCats = sortedCats.filter(c => (c as any).parentId != null);
+  // 講義頂層分類
+  const handoutRoots = rootCats.filter(c => (c as any).isHandoutRoot === 1);
+
   return (
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent className="max-w-lg">
         <DialogHeader><DialogTitle className="flex items-center gap-2"><FolderOpen className="w-5 h-5 text-indigo-500" />書本分類管理</DialogTitle></DialogHeader>
-        <div className="space-y-4 max-h-96 overflow-y-auto">
+        <div className="space-y-2 max-h-96 overflow-y-auto">
           {isLoading ? <div className="text-center py-4"><Loader2 className="w-5 h-5 animate-spin mx-auto" /></div> : (
             <>
-              {[...(categories ?? [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((cat, idx, arr) => (
-                <div key={cat.id} className="flex items-center gap-2 p-2 rounded-lg border">
-                  {editingId === cat.id ? (
-                    <>
-                      <input value={editIcon} onChange={e => setEditIcon(e.target.value)} className="w-10 text-center border rounded p-1" />
-                      <Input value={editName} onChange={e => setEditName(e.target.value)} className="flex-1 h-8 text-sm" />
-                      <input type="color" value={editColor} onChange={e => setEditColor(e.target.value)} className="w-8 h-8 rounded cursor-pointer" />
-                      <Button size="sm" className="h-7 text-xs" onClick={() => updateCategory.mutate({ id: cat.id, name: editName, color: editColor, icon: editIcon })} disabled={updateCategory.isPending}>儲存</Button>
-                      <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setEditingId(null)}>取消</Button>
-                    </>
-                  ) : (
-                    <>
-                      <input
-                        type="number"
-                        min={0}
-                        defaultValue={cat.sortOrder ?? idx * 10}
-                        className="w-12 h-7 text-center text-xs border rounded px-1 focus:outline-none focus:ring-1 focus:ring-indigo-400"
-                        title="排序數字（小的排前面）"
-                        onBlur={e => {
-                          const val = parseInt(e.target.value);
-                          if (!isNaN(val) && val !== (cat.sortOrder ?? idx * 10)) {
-                            reorderMutation.mutate({ orders: [{ id: cat.id, sortOrder: val }] });
-                          }
-                        }}
-                        onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-                      />
-                      <span className="text-lg w-8 text-center">{cat.icon}</span>
-                      <span className="flex-1 font-medium text-sm">{cat.name}</span>
-                      <div className="w-4 h-4 rounded-full border" style={{ backgroundColor: cat.color }} />
-                      <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { setEditingId(cat.id); setEditName(cat.name); setEditColor(cat.color); setEditIcon(cat.icon); }}><Pencil className="w-3 h-3" /></Button>
-                      <Button size="sm" variant="ghost" className="h-7 text-xs text-red-500" onClick={() => deleteCategory.mutate({ id: cat.id })} disabled={deleteCategory.isPending}><Trash2 className="w-3 h-3" /></Button>
-                    </>
-                  )}
+              {rootCats.map((cat, idx) => (
+                <div key={cat.id}>
+                  {/* 頂層分類 */}
+                  <div className={`flex items-center gap-2 p-2 rounded-lg border ${ (cat as any).isHandoutRoot === 1 ? 'border-purple-200 bg-purple-50' : 'border-gray-200' }`}>
+                    {editingId === cat.id ? (
+                      <>
+                        <input value={editIcon} onChange={e => setEditIcon(e.target.value)} className="w-10 text-center border rounded p-1" />
+                        <Input value={editName} onChange={e => setEditName(e.target.value)} className="flex-1 h-8 text-sm" />
+                        <input type="color" value={editColor} onChange={e => setEditColor(e.target.value)} className="w-8 h-8 rounded cursor-pointer" />
+                        <label className="flex items-center gap-1 text-xs text-purple-600 cursor-pointer whitespace-nowrap">
+                          <input type="checkbox" checked={editIsHandoutRoot} onChange={e => setEditIsHandoutRoot(e.target.checked)} className="w-3 h-3" />
+                          講義入口
+                        </label>
+                        <Button size="sm" className="h-7 text-xs" onClick={() => updateCategory.mutate({ id: cat.id, name: editName, color: editColor, icon: editIcon, isHandoutRoot: editIsHandoutRoot ? 1 : 0 })} disabled={updateCategory.isPending}>儲存</Button>
+                        <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setEditingId(null)}>取消</Button>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-lg w-8 text-center">{cat.icon}</span>
+                        <span className="flex-1 font-medium text-sm">{cat.name}</span>
+                        {(cat as any).isHandoutRoot === 1 && <span className="text-xs text-purple-500 bg-purple-100 px-1.5 py-0.5 rounded-full">📋 講義入口</span>}
+                        <div className="w-4 h-4 rounded-full border" style={{ backgroundColor: cat.color }} />
+                        <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { setEditingId(cat.id); setEditName(cat.name); setEditColor(cat.color); setEditIcon(cat.icon); setEditIsHandoutRoot((cat as any).isHandoutRoot === 1); }}><Pencil className="w-3 h-3" /></Button>
+                        <Button size="sm" variant="ghost" className="h-7 text-xs text-red-500" onClick={() => deleteCategory.mutate({ id: cat.id })} disabled={deleteCategory.isPending}><Trash2 className="w-3 h-3" /></Button>
+                      </>
+                    )}
+                  </div>
+                  {/* 子分類（屬於此頂層） */}
+                  {subCats.filter(s => (s as any).parentId === cat.id).map(sub => (
+                    <div key={sub.id} className="flex items-center gap-2 p-2 rounded-lg border border-dashed border-gray-200 ml-6 mt-1">
+                      {editingId === sub.id ? (
+                        <>
+                          <input value={editIcon} onChange={e => setEditIcon(e.target.value)} className="w-10 text-center border rounded p-1" />
+                          <Input value={editName} onChange={e => setEditName(e.target.value)} className="flex-1 h-8 text-sm" />
+                          <input type="color" value={editColor} onChange={e => setEditColor(e.target.value)} className="w-8 h-8 rounded cursor-pointer" />
+                          <Button size="sm" className="h-7 text-xs" onClick={() => updateCategory.mutate({ id: sub.id, name: editName, color: editColor, icon: editIcon })} disabled={updateCategory.isPending}>儲存</Button>
+                          <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setEditingId(null)}>取消</Button>
+                        </>
+                      ) : (
+                        <>
+                          <span className="text-sm w-6 text-center">{sub.icon}</span>
+                          <span className="flex-1 text-sm text-gray-700">{sub.name}</span>
+                          <div className="w-3 h-3 rounded-full border" style={{ backgroundColor: sub.color }} />
+                          <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { setEditingId(sub.id); setEditName(sub.name); setEditColor(sub.color); setEditIcon(sub.icon); }}><Pencil className="w-3 h-3" /></Button>
+                          <Button size="sm" variant="ghost" className="h-7 text-xs text-red-500" onClick={() => deleteCategory.mutate({ id: sub.id })} disabled={deleteCategory.isPending}><Trash2 className="w-3 h-3" /></Button>
+                        </>
+                      )}
+                    </div>
+                  ))}
                 </div>
               ))}
               {(!categories || categories.length === 0) && <p className="text-sm text-gray-400 text-center py-2">尚無分類，請新增</p>}
@@ -418,17 +446,40 @@ function CategoryManagerDialog({ open, onClose }: { open: boolean; onClose: () =
           <p className="text-sm font-medium">新增分類</p>
           <div className="flex gap-2">
             <input value={newIcon} onChange={e => setNewIcon(e.target.value)} placeholder="圖示" className="w-12 text-center border rounded p-1 text-lg" />
-            <Input value={newName} onChange={e => setNewName(e.target.value)} placeholder="分類名稱（如：資料庫）" className="flex-1" />
+            <Input value={newName} onChange={e => setNewName(e.target.value)} placeholder="分類名稱（如：刑法講義）" className="flex-1" />
             <input type="color" value={newColor} onChange={e => setNewColor(e.target.value)} className="w-10 h-10 rounded cursor-pointer border" title="選擇顏色" />
           </div>
+          {/* 子分類選擇：選擇父分類（講義頂層） */}
+          {handoutRoots.length > 0 && (
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-gray-600 whitespace-nowrap">屬於：</label>
+              <select
+                value={newParentId ?? ''}
+                onChange={e => setNewParentId(e.target.value ? Number(e.target.value) : null)}
+                className="flex-1 border rounded px-2 py-1 text-sm"
+              >
+                <option value="">頂層分類（不屬於任何分類）</option>
+                {handoutRoots.map(r => (
+                  <option key={r.id} value={r.id}>{r.icon} {r.name}（講義專區子分類）</option>
+                ))}
+              </select>
+            </div>
+          )}
+          {/* 講義入口標記（只有頂層分類才能勾選） */}
+          {!newParentId && (
+            <label className="flex items-center gap-2 text-sm cursor-pointer">
+              <input type="checkbox" checked={newIsHandoutRoot} onChange={e => setNewIsHandoutRoot(e.target.checked)} className="w-4 h-4" />
+              <span className="text-purple-600">📋 設為講義專區入口（書架頁面會顯示講義專區入口卡片）</span>
+            </label>
+          )}
           <div className="flex gap-1 flex-wrap">
             {PRESET_ICONS.map(ic => <button key={ic} onClick={() => setNewIcon(ic)} className={`text-lg p-1 rounded hover:bg-gray-100 ${newIcon === ic ? 'bg-indigo-100 ring-1 ring-indigo-400' : ''}`}>{ic}</button>)}
           </div>
           <div className="flex gap-1 flex-wrap">
             {PRESET_COLORS.map(c => <button key={c} onClick={() => setNewColor(c)} className={`w-6 h-6 rounded-full border-2 ${newColor === c ? 'border-gray-800 scale-110' : 'border-transparent'}`} style={{ backgroundColor: c }} />)}
           </div>
-          <Button className="w-full" onClick={() => createCategory.mutate({ name: newName, color: newColor, icon: newIcon })} disabled={!newName.trim() || createCategory.isPending}>
-            <Plus className="w-4 h-4 mr-1" />建立分類
+          <Button className="w-full" onClick={() => createCategory.mutate({ name: newName, color: newColor, icon: newIcon, parentId: newParentId, isHandoutRoot: newIsHandoutRoot ? 1 : 0 })} disabled={!newName.trim() || createCategory.isPending}>
+            <Plus className="w-4 h-4 mr-1" />{newParentId ? '建立子分類' : '建立分類'}
           </Button>
         </div>
       </DialogContent>
