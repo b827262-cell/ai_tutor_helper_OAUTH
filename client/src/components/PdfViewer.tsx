@@ -614,12 +614,14 @@ export default function PdfViewer({
     if (!el) return;
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        const w = entry.contentRect.width;
-        if (w > 0) setContainerWidth(w);
+        const w = Math.round(entry.contentRect.width);
+        if (w > 0) {
+          setContainerWidth(prev => Math.abs(prev - w) > 1 ? w : prev);
+        }
       }
     });
     observer.observe(el);
-    setContainerWidth(el.clientWidth || 800);
+    setContainerWidth(Math.round(el.clientWidth) || 800);
     return () => observer.disconnect();
   }, []);
 
@@ -1597,7 +1599,7 @@ export default function PdfViewer({
 
   return (
     <div
-      className={`flex flex-col ${className}`}
+      className={`flex flex-col min-h-0 min-w-0 ${className}`}
       style={height ? { height } : undefined}
       onContextMenu={(e) => e.preventDefault()}
     >
@@ -1699,7 +1701,7 @@ export default function PdfViewer({
       {/* PDF 內容區：flex-1 撐滿剩餘高度，overflow-auto 讓放大後可滾動 */}
       <div
         ref={containerRef}
-        className={`pdf-viewer-no-print flex-1 bg-muted/20 border border-border relative ${drawingMode ? 'overflow-hidden' : 'overflow-auto'} ${allowTextSelection && !highlightMode ? "select-text" : "select-none"} ${showToolbar ? "rounded-b-lg border-t-0" : "rounded-lg"}`}
+        className={`pdf-viewer-no-print flex-1 min-h-0 min-w-0 bg-muted/20 border border-border relative ${drawingMode ? 'overflow-hidden' : 'overflow-auto'} ${allowTextSelection && !highlightMode ? "select-text" : "select-none"} ${showToolbar ? "rounded-b-lg border-t-0" : "rounded-lg"}`}
         style={{
           minHeight: 0,
           // 書寫模式下強制禁止文字選取（防止 iOS 選取選單）

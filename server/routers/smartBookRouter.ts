@@ -9393,16 +9393,24 @@ print(json.dumps({"pages": len(output)}))
   /** 取得書本單頁 URL（閱讀器使用） */
   getBookPageUrl: protectedProcedure
     .input(z.object({ bookId: z.number(), pageNumber: z.number() }))
-    .query(async ({ input }) => {
-      const db2 = await getDb();
-      if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
-      const { smartBookPages } = await import('../../drizzle/schema');
-      const [page] = await db2.select().from(smartBookPages)
-        .where(and(eq(smartBookPages.bookId, input.bookId), eq(smartBookPages.pageNumber, input.pageNumber)))
-        .limit(1);
-      if (!page) return { url: null };
-      return { url: page.pageUrl };
-    }),
+      .query(async ({ input }) => {
+        const db2 = await getDb();
+        if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+        const { smartBookPages } = await import('../../drizzle/schema');
+        let page: typeof smartBookPages.$inferSelect | undefined;
+        try {
+          [page] = await db2.select().from(smartBookPages)
+            .where(and(eq(smartBookPages.bookId, input.bookId), eq(smartBookPages.pageNumber, input.pageNumber)))
+            .limit(1);
+        } catch (error: any) {
+          if (error?.code === 'ER_NO_SUCH_TABLE' || String(error?.message ?? '').includes('smart_book_pages')) {
+            return { url: null };
+          }
+          throw error;
+        }
+        if (!page) return { url: null };
+        return { url: page.pageUrl };
+      }),
   /** 對已就緒的多本書批次觸發全自動一條龍處理 */
   getBookGenerationStatus: adminProcedure.input(z.object({ bookId: z.number() })).query(async ({ input }) => {
     const db2 = await getDb();
@@ -10446,41 +10454,91 @@ export const smartBookStudentRouter = router({
     if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
 
     // 取得章節資訊
-    const [chapter] = await db2.select().from(smartBookChapters)
-      .where(and(eq(smartBookChapters.id, input.chapterId), eq(smartBookChapters.bookId, input.bookId)))
-      .limit(1);
+    const allChapters = await db2.select().from(smartBookChapters)
+      .where(eq(smartBookChapters.bookId, input.bookId));
+    const chapterById = new Map(allChapters.map(ch => [ch.id, ch]));
+    const chapter = chapterById.get(input.chapterId);
     if (!chapter) throw new TRPCError({ code: 'NOT_FOUND', message: '章節不存在' });
-    if (chapter.accessType === 'free') throw new TRPCError({ code: 'BAD_REQUEST', message: '此章節已是免費章節' });
-    if (chapter.accessType === 'paid') throw new TRPCError({ code: 'FORBIDDEN', message: '此章節需要訂閱才能解鎖' });
+
+    // 解鎖以最上層「章」為單位：點到節也會回到父章扣點，避免章節重複扣點。
+    let targetChapter = chapter;
+    const seen = new Set<number>();
+    while (targetChapter.parentChapterId && !seen.has(targetChapter.id)) {
+      seen.add(targetChapter.id);
+      const parent = chapterById.get(targetChapter.parentChapterId);
+      if (!parent) break;
+      targetChapter = parent;
+    }
+
+    if (targetChapter.accessType === 'free') throw new TRPCError({ code: 'BAD_REQUEST', message: '此章節已是免費章節' });
+    if (targetChapter.accessType === 'paid') throw new TRPCError({ code: 'FORBIDDEN', message: '此章節需要訂閱才能解鎖' });
+
+    const childMap = new Map<number, Array<typeof allChapters[number]>>();
+    for (const ch of allChapters) {
+      if (!ch.parentChapterId) continue;
+      const siblings = childMap.get(ch.parentChapterId) ?? [];
+      siblings.push(ch);
+      childMap.set(ch.parentChapterId, siblings);
+    }
+    const collectDescendants = (chapterId: number): number[] => {
+      const children = childMap.get(chapterId) ?? [];
+      return children.flatMap(child => [child.id, ...collectDescendants(child.id)]);
+    };
+    const chapterIdsToUnlock = [targetChapter.id, ...collectDescendants(targetChapter.id)];
+
+    const isLocalDevAdmin = process.env.NODE_ENV === "development" && ctx.user.openId === "local-dev-admin";
+    let unlockTableAvailable = true;
 
     // 檢查是否已解鎖
-    const [existing] = await db2.select().from(userChapterUnlocks)
-      .where(and(eq(userChapterUnlocks.userId, ctx.user.id), eq(userChapterUnlocks.chapterId, input.chapterId)))
-      .limit(1);
-    if (existing) return { success: true, alreadyUnlocked: true };
+    let existing: typeof userChapterUnlocks.$inferSelect | undefined;
+    try {
+      [existing] = await db2.select().from(userChapterUnlocks)
+        .where(and(eq(userChapterUnlocks.userId, ctx.user.id), eq(userChapterUnlocks.chapterId, targetChapter.id)))
+        .limit(1);
+    } catch (error: any) {
+      if (isLocalDevAdmin && (error?.code === 'ER_NO_SUCH_TABLE' || String(error?.message ?? '').includes('user_chapter_unlocks'))) {
+        unlockTableAvailable = false;
+      } else {
+        throw error;
+      }
+    }
+    if (existing) {
+      for (const chapterId of chapterIdsToUnlock) {
+        await db2.insert(userChapterUnlocks).values({
+          userId: ctx.user.id,
+          chapterId,
+          bookId: input.bookId,
+        }).onDuplicateKeyUpdate({ set: { bookId: input.bookId } });
+      }
+      return { success: true, alreadyUnlocked: true, unlockedChapterIds: chapterIdsToUnlock };
+    }
 
     // 檢查點數是否足夠（使用 users 表的 permanentCredits + dailyCredits）
     const { getUserCredits, deductUserCredits } = await import('../db');
-    const currentPoints = await getUserCredits(ctx.user.id);
-    const required = chapter.pointsRequired ?? 0;
+    const currentPoints = isLocalDevAdmin ? 999 : await getUserCredits(ctx.user.id);
+    const required = targetChapter.pointsRequired ?? 0;
     if (currentPoints < required) {
       throw new TRPCError({ code: 'FORBIDDEN', message: `點數不足，需要 ${required} 點，目前有 ${currentPoints} 點` });
     }
 
     // 扣點數
-    const deducted = await deductUserCredits(ctx.user.id, required, 'extra_service', `解鎖章節：${chapter.title}`);
+    const deducted = isLocalDevAdmin || await deductUserCredits(ctx.user.id, required, 'extra_service', `解鎖章節：${targetChapter.title}`);
     if (!deducted) {
       throw new TRPCError({ code: 'FORBIDDEN', message: `點數不足，需要 ${required} 點` });
     }
 
-    // 記錄解鎖
-    await db2.insert(userChapterUnlocks).values({
-      userId: ctx.user.id,
-      chapterId: input.chapterId,
-      bookId: input.bookId,
-    });
+    if (unlockTableAvailable) {
+      // 記錄整章解鎖，包含底下所有節，方便後續查詢與統計。
+      for (const chapterId of chapterIdsToUnlock) {
+        await db2.insert(userChapterUnlocks).values({
+          userId: ctx.user.id,
+          chapterId,
+          bookId: input.bookId,
+        }).onDuplicateKeyUpdate({ set: { bookId: input.bookId } });
+      }
+    }
 
-    return { success: true, alreadyUnlocked: false, pointsDeducted: required };
+    return { success: true, alreadyUnlocked: false, pointsDeducted: required, unlockedChapterIds: chapterIdsToUnlock };
   }),
 
   /** 取得驗證問題 */
@@ -10949,7 +11007,7 @@ export const smartBookStudentRouter = router({
           const mdPages: number[] = [];
           for (let p = mdRangeStart; p <= mdRangeEnd; p++) mdPages.push(p);
 
-          const mdResults = await db
+          const mdResults = await db2
             .select({ page: pageAiResponseCache.page, response: pageAiResponseCache.response })
             .from(pageAiResponseCache)
             .where(and(

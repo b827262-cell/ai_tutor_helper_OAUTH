@@ -37,6 +37,8 @@ import { ExpandableSourceCard, QuizCardGroup, QuizCard, SourceBadge, MessageBubb
 import OcrSelectionBox from "@/components/OcrSelectionBox";
 
 // dataUrl → Blob（相容所有瀏覽器，不依賴 fetch）
+const DEFAULT_SCREENSHOT_PROMPT = '請解析下方題目或課本內容，說明重點、解題步驟、答案與常見錯誤。';
+
 function dataUrlToBlob(dataUrl: string): Blob {
   const [header, data] = dataUrl.split(',');
   const mime = header.match(/:(.*?);/)?.[1] ?? 'image/png';
@@ -44,6 +46,48 @@ function dataUrlToBlob(dataUrl: string): Blob {
   const arr = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) arr[i] = binary.charCodeAt(i);
   return new Blob([arr], { type: mime });
+}
+
+async function mergePromptIntoScreenshot(dataUrl: string, prompt: string): Promise<{ blob: Blob; dataUrl: string }> {
+  const img = new Image();
+  img.src = dataUrl;
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve();
+    img.onerror = () => reject(new Error('image load failed'));
+  });
+
+  const width = Math.max(img.width, 900);
+  const ratio = width / img.width;
+  const imageHeight = Math.round(img.height * ratio);
+  const padding = 28;
+  const bannerFont = '24px "Noto Sans TC", "Microsoft JhengHei", sans-serif';
+  const canvas = document.createElement('canvas');
+  const bannerHeight = 86;
+  const promptHeight = bannerHeight + 14;
+  canvas.width = width;
+  canvas.height = promptHeight + imageHeight;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.fillStyle = 'rgba(255, 251, 235, 0.96)';
+  ctx.fillRect(0, 0, width, bannerHeight);
+  ctx.strokeStyle = '#f59e0b';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(0, 0, width, bannerHeight);
+  ctx.fillStyle = '#92400e';
+  ctx.font = bannerFont;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`AI 解析提示：${prompt}`, padding, bannerHeight / 2);
+
+  ctx.drawImage(img, 0, promptHeight, width, imageHeight);
+
+  const mergedDataUrl = canvas.toDataURL('image/png');
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(nextBlob => nextBlob ? resolve(nextBlob) : reject(new Error('canvas export failed')), 'image/png');
+  });
+  return { blob, dataUrl: mergedDataUrl };
 }
 
 export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAskAboutChapter, fontSize = 14, externalMessages, onMessagesChange, externalSessionId, onSessionIdChange, subjectId, externalJumpPage, onJumpConsumed, onSwitchToSolveTab }: {
@@ -226,10 +270,27 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [isOcrMode, setIsOcrMode] = useState(false); // 是否進入 OCR 框選截圖模式
   const [isOcrLoading, setIsOcrLoading] = useState(false); // OCR 辨識中
   const [isOcrScreenshot, setIsOcrScreenshot] = useState(false); // 截圖模式（圖片已複製到剪貼簿）
+  const [showScreenshotAdvanced, setShowScreenshotAdvanced] = useState(false);
   const [isTextSelectDialog, setIsTextSelectDialog] = useState(false); // 框選文字問 AI 模式（隱藏截圖專用功能）
   const [ocrScreenshotDataUrl, setOcrScreenshotDataUrl] = useState<string>(''); // 截圖 dataUrl
+  const [mergedPromptScreenshotDataUrl, setMergedPromptScreenshotDataUrl] = useState<string>('');
   const [isQuizPromptMode, setIsQuizPromptMode] = useState<false | 'choice' | 'essay' | 'draw' | 'mindmap' | 'generate'>(false); // false=解析模式, 'choice'=選擇題測驗, 'essay'=申論題文字辨識, 'draw'=畫圖模式, 'generate'=出選擇題
   const [analyzePromptDetail, setAnalyzePromptDetail] = useState<'brief' | 'detail' | 'plain' | 'keypoints' | 'mnemonic' | 'manga' | 'cute' | 'illustration' | 'realistic' | 'sketch' | 'mindmap_manga' | 'mindmap_cute' | 'mindmap_illustration' | 'mindmap_realistic' | 'mindmap_sketch'>('detail'); // 解析模式：精簡 or 詳細；畫圖模式：風格選擇
+  React.useEffect(() => {
+    let cancelled = false;
+    if (!isOcrScreenshot || !ocrScreenshotDataUrl) {
+      setMergedPromptScreenshotDataUrl('');
+      return;
+    }
+    mergePromptIntoScreenshot(ocrScreenshotDataUrl, DEFAULT_SCREENSHOT_PROMPT)
+      .then(({ dataUrl }) => {
+        if (!cancelled) setMergedPromptScreenshotDataUrl(dataUrl);
+      })
+      .catch(() => {
+        if (!cancelled) setMergedPromptScreenshotDataUrl('');
+      });
+    return () => { cancelled = true; };
+  }, [isOcrScreenshot, ocrScreenshotDataUrl]);
   const [showEssayPromptPanel, setShowEssayPromptPanel] = useState(false); // 申論題：顯示 Prompt 複製面板
   const [importToken, setImportToken] = useState<string | null>(null); // 一次性匯入驗證碼
   const generateImportTokenMutation = trpc.questionBanks.generateImportToken.useMutation({
@@ -1283,15 +1344,26 @@ ${base}`;
   React.useEffect(() => {
     const el = pdfAreaRef.current;
     if (!el) return;
+    const updateSize = () => setOcrBoxSize({ width: el.clientWidth, height: el.clientHeight });
     const ro = new ResizeObserver(entries => {
       for (const entry of entries) {
         setOcrBoxSize({ width: entry.contentRect.width, height: entry.contentRect.height });
       }
     });
     ro.observe(el);
-    setOcrBoxSize({ width: el.clientWidth, height: el.clientHeight });
-    return () => ro.disconnect();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    updateSize();
+    const raf = window.requestAnimationFrame(updateSize);
+    const timer = window.setTimeout(updateSize, 300);
+    window.addEventListener('resize', updateSize);
+    window.addEventListener('orientationchange', updateSize);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+      window.removeEventListener('resize', updateSize);
+      window.removeEventListener('orientationchange', updateSize);
+      ro.disconnect();
+    };
+  }, [isOcrMode, selectedBook?.id, rightPanelMode, showChat, showSidebar, isPdfFullscreen, pdfScale]);
   // PDF 框選文字→問 AI popup
   const [pdfSelectionPopup, setPdfSelectionPopup] = useState<{ x: number; y: number; text: string } | null>(null);
   // 貼回筆記：展開輸入框
@@ -1356,8 +1428,13 @@ ${base}`;
       } else {
         toast.success(`解鎖成功！扣除 ${data.pointsDeducted} 點`);
       }
-      // 樂觀更新：立即標記此章節為已解鎖，不等 refetch
-      setLocalUnlockedIds(prev => { const next = new Set(prev); next.add(variables.chapterId); return next; });
+      // 樂觀更新：立即標記整章為已解鎖，不等 refetch
+      setLocalUnlockedIds(prev => {
+        const next = new Set(prev);
+        next.add(variables.chapterId);
+        data.unlockedChapterIds?.forEach((id: number) => next.add(id));
+        return next;
+      });
       setUnlockDialog(null);
       refetchChapters();
     },
@@ -1825,7 +1902,7 @@ ${base}`;
                     <button
                       className={`w-full text-left px-2 py-2 rounded-md transition-colors ${
                         chapterLocked
-                          ? 'text-muted-foreground/60 hover:bg-amber-50 hover:text-amber-700'
+                          ? 'text-muted-foreground/70 hover:bg-amber-50 hover:text-amber-700'
                           : `hover:bg-primary/10 hover:text-primary ${
                             (currentPage >= (chapter.startPage ?? 1) && currentPage <= (chapter.endPage ?? chapter.startPage ?? 1)) ? 'bg-primary/10 text-primary font-semibold' : ''
                           }`
@@ -1845,7 +1922,7 @@ ${base}`;
                       }}
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <span className={`block break-words whitespace-normal leading-relaxed flex-1 font-semibold flex items-center gap-1 ${chapterLocked ? 'text-muted-foreground/60' : 'text-primary'}`} style={{ fontSize: `${Math.max(11, fontSize - 2)}px` }}>
+                        <span className={`block break-words whitespace-normal leading-relaxed flex-1 font-semibold flex items-center gap-1 ${chapterLocked ? 'text-muted-foreground/70' : 'text-primary'}`} style={{ fontSize: `${Math.max(11, fontSize - 2)}px` }}>
                           {chapterLocked && <Lock className="w-3 h-3 flex-shrink-0 text-amber-500" />}
                           {chapter.title}
                         </span>
@@ -1853,7 +1930,7 @@ ${base}`;
                           <span className="flex-shrink-0 bg-yellow-400 text-yellow-900 text-[9px] font-bold px-1 py-0.5 rounded-full leading-none" title={`${markedPages} 頁有螢光筆標記`}>{markedPages}</span>
                         )}
                         {chapterLocked && chapter.accessType === 'points' && (
-                          <span className="flex-shrink-0 text-[9px] text-amber-600 bg-amber-100 px-1 rounded">{chapter.pointsRequired}點</span>
+                          <span className="flex-shrink-0 text-[9px] text-amber-600 bg-amber-100/70 px-1 rounded">{chapter.pointsRequired}點</span>
                         )}
                         {chapterLocked && chapter.accessType === 'paid' && (
                           <span className="flex-shrink-0 text-[9px] text-red-600 bg-red-100 px-1 rounded">訂閱</span>
@@ -1866,10 +1943,8 @@ ${base}`;
                     {chapters.filter(c => c.parentChapterId === chapter.id).map(sub => {
                       const sections = chapters.filter(c => c.parentChapterId === sub.id);
                       const hasSections = sections.length > 0;
-                      // 子節鎖定：本身鎖定 OR 父章節鎖定
-                      // 子層（主題）根據自己的 accessType 鎖定，不繼承父層
-                      const subLocked = sub.accessType !== 'free' && !sub.isUnlocked;
-                      // 解鎖對話框優先顯示父章節（若父章節鎖定）
+                      // 子節跟隨父章鎖定，不獨立扣點，避免章節重複收費。
+                      const subLocked = chapterLocked;
                       const subUnlockTarget = chapterLocked
                         ? { chapterId: chapter.id, chapterTitle: chapter.title, pointsRequired: chapter.pointsRequired ?? 0, accessType: chapter.accessType ?? 'points' }
                         : { chapterId: sub.id, chapterTitle: sub.title, pointsRequired: sub.pointsRequired ?? 0, accessType: sub.accessType ?? 'points' };
@@ -1878,7 +1953,7 @@ ${base}`;
                           <button
                             className={`w-full text-left pl-4 pr-2 py-1.5 rounded-md transition-colors ${
                               subLocked
-                                ? 'text-muted-foreground/50 hover:bg-amber-50 hover:text-amber-700'
+                                ? 'text-muted-foreground/55 hover:bg-amber-50 hover:text-amber-700'
                                 : `hover:text-primary hover:bg-primary/5 ${
                                   (currentPage >= (sub.startPage ?? 1) && currentPage <= (sub.endPage ?? sub.startPage ?? 1)) ? 'text-primary font-medium' : 'text-muted-foreground'
                                 }`
@@ -1901,23 +1976,17 @@ ${base}`;
                                 ? <Lock className="w-3 h-3 flex-shrink-0 text-amber-500" />
                                 : <span className="text-[0.6em]">▸</span>}
                               {sub.title}
-                              {subLocked && subUnlockTarget.accessType === 'points' && (
-                                <span className="ml-auto flex-shrink-0 text-[9px] text-amber-600 bg-amber-100 px-1 rounded">{subUnlockTarget.pointsRequired}點</span>
-                              )}
-                              {subLocked && subUnlockTarget.accessType === 'paid' && (
-                                <span className="ml-auto flex-shrink-0 text-[9px] text-red-600 bg-red-100 px-1 rounded">訂閱</span>
-                              )}
                             </span>
                           </button>
                           {/* 節（第三層） */}
                           {hasSections && !subLocked && sections.map(sec => {
-                            const secLocked = sec.accessType !== 'free' && !sec.isUnlocked;
+                            const secLocked = false;
                             return (
                               <button
                                 key={sec.id}
                                 className={`w-full text-left pl-7 pr-2 py-1 rounded-md transition-colors ${
                                   secLocked
-                                    ? 'text-muted-foreground/40 hover:bg-amber-50 hover:text-amber-700'
+                                    ? 'text-muted-foreground/45 hover:bg-amber-50 hover:text-amber-700'
                                     : `hover:text-primary hover:bg-primary/5 ${
                                       (currentPage >= (sec.startPage ?? 1) && currentPage <= (sec.endPage ?? sec.startPage ?? 1)) ? 'text-primary font-medium' : 'text-muted-foreground/70'
                                     }`
@@ -1938,9 +2007,6 @@ ${base}`;
                                 <span className="flex items-center gap-1 break-words whitespace-normal leading-relaxed" style={{ fontSize: `${Math.max(9, fontSize - 4)}px` }}>
                                   {secLocked ? <Lock className="w-2.5 h-2.5 flex-shrink-0 text-amber-500" /> : <span className="text-[0.6em]">–</span>}
                                   {sec.title}
-                                  {secLocked && sec.accessType === 'points' && (
-                                    <span className="ml-auto flex-shrink-0 text-[9px] text-amber-600 bg-amber-100 px-1 rounded">{sec.pointsRequired}點</span>
-                                  )}
                                 </span>
                               </button>
                             );
@@ -2220,6 +2286,7 @@ ${base}`;
                         // 有上次截圖圖片：恢復截圖模式
                         setOcrScreenshotDataUrl(lastOcrScreenshotDataUrl);
                         setIsOcrScreenshot(true);
+                        setShowScreenshotAdvanced(false);
                         setEditedPageText('');
                         setPageTextNextPageAdded(false);
                         setShowPageTextDialog(true);
@@ -2954,6 +3021,7 @@ ${base}`;
             visible={isOcrMode}
             containerWidth={ocrBoxSize.width}
             containerHeight={ocrBoxSize.height}
+            confirmLabel="✓ 完成截圖"
             hasPendingCrop={!!pendingCropDataUrl}
             onNextPage={async (selRect) => {
               // 暫存目前框選的截圖，跳到下一頁讓使用者再框選
@@ -3038,6 +3106,7 @@ ${base}`;
                 setBaseOcrScreenshotDataUrl(fullDataUrl); // 保存原始截圖（合併前）
                 setMergedExtraPages(0); // 重置合併頁數
                 setIsOcrScreenshot(true);
+                setShowScreenshotAdvanced(false);
                 setEditedPageText('');
                 setPageTextNextPageAdded(false);
                 setShowPageTextDialog(true);
@@ -3156,6 +3225,7 @@ ${base}`;
                 setBaseOcrScreenshotDataUrl(finalDataUrl); // 保存原始截圖（合併前）
                 setMergedExtraPages(0); // 重置合併頁數
                 setIsOcrScreenshot(true);
+                setShowScreenshotAdvanced(false);
                 setEditedPageText('');
                 setPageTextNextPageAdded(false);
                 setShowPageTextDialog(true);
@@ -4691,7 +4761,7 @@ ${base}`;
                   <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
                   重新擷取
                 </button>}
-                <button className="text-muted-foreground hover:text-foreground" onClick={() => { if (editedPageText && !isTextSelectDialog) setLastOcrText(editedPageText); setShowPageTextDialog(false); setIsOcrScreenshot(false); setOcrScreenshotDataUrl(''); setIsQuizPromptMode(false); setIsTextSelectDialog(false); }}>
+                <button className="text-muted-foreground hover:text-foreground" onClick={() => { if (editedPageText && !isTextSelectDialog) setLastOcrText(editedPageText); setShowPageTextDialog(false); setIsOcrScreenshot(false); setShowScreenshotAdvanced(false); setOcrScreenshotDataUrl(''); setIsQuizPromptMode(false); setIsTextSelectDialog(false); }}>
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
               </div>
@@ -4702,11 +4772,47 @@ ${base}`;
               {(isOcrScreenshot || isTextSelectDialog) ? (
                 <div className="flex flex-col items-center gap-3">
                   {isOcrScreenshot && <div className="relative group cursor-zoom-in w-full" onClick={() => setShowChapterScreenshotZoom(true)} title="點擊放大">
-                    <img src={ocrScreenshotDataUrl} alt="截圖預覽" className="max-w-full max-h-48 rounded-lg border border-border object-contain w-full" />
+                    <img src={mergedPromptScreenshotDataUrl || ocrScreenshotDataUrl} alt="截圖預覽" className="max-w-full max-h-48 rounded-lg border border-border object-contain w-full" />
                     <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/20 rounded-lg">
                       <span className="text-white text-xs bg-black/50 px-2 py-1 rounded-full">🔍 點擊放大</span>
                     </div>
                   </div>}
+                  {isOcrScreenshot && (
+                    <div className="w-full rounded-lg border border-violet-200 bg-violet-50/70 p-3 dark:border-violet-800 dark:bg-violet-950/20">
+                      <button
+                        className="w-full flex items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-violet-700"
+                        onClick={async () => {
+                          const googleAi = EXTERNAL_AIS.find(ai => ai.key === 'google_ai');
+                          const openUrl = googleAi?.baseUrl ?? 'https://www.google.com/search?udm=50';
+                          const newWin = window.open(openUrl, '_blank');
+                          try {
+                            const blob = mergedPromptScreenshotDataUrl
+                              ? dataUrlToBlob(mergedPromptScreenshotDataUrl)
+                              : (await mergePromptIntoScreenshot(ocrScreenshotDataUrl, DEFAULT_SCREENSHOT_PROMPT)).blob;
+                            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                            toast.success('含解析提示的截圖已複製，開啟 Google AI 後直接貼上送出');
+                          } catch {
+                            toast.warning('已開啟 Google AI；若合成截圖失敗，請用下方「更多工具」複製原圖');
+                          }
+                          if (!newWin) {
+                            toast.info('瀏覽器封鎖了新分頁，請允許彈出視窗後再試一次');
+                          }
+                        }}
+                      >
+                        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" /></svg>
+                        複製含提示的截圖並開啟 Google AI
+                      </button>
+                      <div className="mt-2 flex items-center justify-between gap-2">
+                        <p className="text-xs text-violet-700 dark:text-violet-300">圖片上方已含解析提示，開啟後貼上圖片即可送出。</p>
+                        <button
+                          className="shrink-0 text-xs font-medium text-violet-700 underline-offset-2 hover:underline dark:text-violet-300"
+                          onClick={() => setShowScreenshotAdvanced(v => !v)}
+                        >
+                          {showScreenshotAdvanced ? '收起工具' : '更多工具'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {/* 跨頁合併按鈕（已移至 OcrSelectionBox，此處不再需要） */}
                   {false && isOcrScreenshot && <div className="flex gap-2 w-full">
                     <button
@@ -4793,15 +4899,15 @@ ${base}`;
                     </button>
 
                   </div>}
-                  {isOcrScreenshot && <p className="text-xs text-muted-foreground text-center">
+                  {isOcrScreenshot && showScreenshotAdvanced && <p className="text-xs text-muted-foreground text-center">
                     {mergedExtraPages > 0 ? `✅ 已合併 ${mergedExtraPages} 頁，圖片已更新到剪貼簿` : '📸 點任一 AI 按鈕，圖片自動複製到剪貼簿並開啟 AI，貼上圖片後送出即可！'}
                   </p>}
-                  {isOcrScreenshot && <div className="w-full rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 px-3 py-2 text-xs text-blue-700 dark:text-blue-300 flex items-start gap-2">
+                  {isOcrScreenshot && showScreenshotAdvanced && <div className="w-full rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 px-3 py-2 text-xs text-blue-700 dark:text-blue-300 flex items-start gap-2">
                     <span className="text-base leading-none mt-0.5">💡</span>
                     <span><strong>小技巧：</strong>建議使用瀏覽器的<strong>分割畫面功能</strong>，左邊開 iBrain 學習，右邊開 AI 問答，截圖後點「複製圖片」直接貼到右邊 AI，不需要切換視窗！</span>
                   </div>}
                   {/* Prompt 模式切換按鈕 */}
-                  <div className="flex gap-2 w-full">
+                  {(!isOcrScreenshot || showScreenshotAdvanced) && <div className="flex gap-2 w-full">
                     <button
                       className={`flex-1 flex items-center justify-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium transition-colors border ${
                         isQuizPromptMode === false
@@ -4874,9 +4980,9 @@ ${base}`;
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" strokeWidth={2}/><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v3m0 12v3M3 12h3m12 0h3m-3.5-6.5-2 2m-7 7-2 2m0-11 2 2m7 7 2 2" /></svg>
                       🧠 心智圖
                     </button>
-                  </div>
+                  </div>}
                   {/* 目前模式說明 + Prompt 複製 */}
-                  {(() => {
+                  {(!isOcrScreenshot || showScreenshotAdvanced) && (() => {
                     const tokenStr = importToken ?? '';
                     const promptText = isQuizPromptMode === 'choice'
                       ? `請辨識圖片中的選擇題，只處理題目和四個選項都完整的題目，忽略不完整的題目。請回傳 JSON 陣列格式（不要有其他說明文字）：\n[{"q":"題目文字（不含選項），如有表格用 HTML <table> 輸出","opts":["\u9078\u9805\u4e00\u7684\u5167\u5bb9","\u9078\u9805\u4e8c\u7684\u5167\u5bb9","\u9078\u9805\u4e09\u7684\u5167\u5bb9","\u9078\u9805\u56db\u7684\u5167\u5bb9"],"ans":"A","explain":"解析說明","_token":"${tokenStr}"}]\n注意：1) opts 陣列中每個選項只寫選項內容，不要包含 A. B. C. D. 前綴。 2) ans 只填選項字母（A/B/C/D），explain 請給出詳細解析。3) 每一題都必須包含 _token 欄位，內容不變。4) 題目中如有表格，必須用 HTML <table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px;"> 格式輸出，禁止用空格模擬對齊。`
@@ -5274,7 +5380,7 @@ ${base}`;
             </div>}
 
             {/* AI 按鈕列 */}
-            <div className="px-4 pb-4 flex-shrink-0">
+            <div className={`px-4 pb-4 flex-shrink-0 ${isOcrScreenshot && !showScreenshotAdvanced ? 'hidden' : ''}`}>
               {isOcrScreenshot && isQuizPromptMode === 'essay' && (
                 <div className="text-[10px] text-amber-600 dark:text-amber-400 mb-1.5 flex items-center gap-1">
                   <svg className="w-3 h-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd"/></svg>

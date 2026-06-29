@@ -5,8 +5,11 @@ export const getLoginUrl = () => {
   const oauthPortalUrl = import.meta.env.VITE_OAUTH_PORTAL_URL;
   const appId = import.meta.env.VITE_APP_ID;
   
-  // If OAuth is not configured, return a placeholder URL
+  // Local development can sign in without the external OAuth portal.
   if (!oauthPortalUrl || !appId) {
+    if (import.meta.env.DEV) {
+      return "/api/dev-login";
+    }
     return "#";
   }
   

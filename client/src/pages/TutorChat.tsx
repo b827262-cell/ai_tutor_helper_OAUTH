@@ -592,7 +592,7 @@ export default function TutorChat() {
       <div className="sticky top-0 z-10 bg-background/95 backdrop-blur border-b border-border">
         <div className="max-w-4xl mx-auto px-4 h-14 flex items-center gap-3">
           {/* 歷史側欄按鈕：講義書本沒有 AI 對話，隱藏此按鈕 */}
-          {!fromHandouts && (
+          {false && !fromHandouts && (
             <Button variant="ghost" className="flex-shrink-0 text-sm gap-1.5 px-2.5" onClick={() => setSidebarOpen(true)} title="對話歷史">
               <PanelLeftOpen className="w-4 h-4" />
               <span>歷史對話</span>

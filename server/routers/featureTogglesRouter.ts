@@ -177,6 +177,16 @@ const VALID_FEATURE_KEYS = [
 
 type FeatureKey = typeof VALID_FEATURE_KEYS[number];
 
+function getDefaultFeatureToggles(scope: "external" | "internal" = "external"): Record<string, boolean> {
+  const suffix = scope === "internal" ? "_internal" : "";
+  return Object.fromEntries(
+    VALID_FEATURE_KEYS.map((key) => {
+      const fullKey = `feature_toggle_${key}${suffix}`;
+      return [key, DEFAULT_TOGGLES[fullKey] ?? true];
+    })
+  );
+}
+
 export const featureTogglesRouter = router({
   // ===== TutorChat Tab 開關（公開查詢，學生端需要） =====
   getTutorTabToggles: publicProcedure
@@ -377,7 +387,7 @@ export const featureTogglesRouter = router({
       if (!database) {
         return {
           success: true,
-          toggles: Object.fromEntries(VALID_FEATURE_KEYS.map(k => [k, true])),
+          toggles: getDefaultFeatureToggles(),
         };
       }
       const rows = await database.select().from(systemSettings);
@@ -395,7 +405,7 @@ export const featureTogglesRouter = router({
       console.error("[featureToggles.getAll] 錯誤:", error);
       return {
         success: true,
-        toggles: Object.fromEntries(VALID_FEATURE_KEYS.map(k => [k, true])),
+        toggles: getDefaultFeatureToggles(),
       };
     }
   }),
@@ -407,8 +417,8 @@ export const featureTogglesRouter = router({
       if (!database) {
         return {
           success: true,
-          external: Object.fromEntries(VALID_FEATURE_KEYS.map(k => [k, true])),
-          internal: Object.fromEntries(VALID_FEATURE_KEYS.map(k => [k, true])),
+          external: getDefaultFeatureToggles("external"),
+          internal: getDefaultFeatureToggles("internal"),
         };
       }
       const rows = await database.select().from(systemSettings);
@@ -432,8 +442,8 @@ export const featureTogglesRouter = router({
       console.error("[featureToggles.getAllAdmin] 錯誤:", error);
       return {
         success: true,
-        external: Object.fromEntries(VALID_FEATURE_KEYS.map(k => [k, true])),
-        internal: Object.fromEntries(VALID_FEATURE_KEYS.map(k => [k, true])),
+        external: getDefaultFeatureToggles("external"),
+        internal: getDefaultFeatureToggles("internal"),
       };
     }
   }),

@@ -904,9 +904,9 @@ export default function StudyHelp() {
         )}
 
         {/* 主體：閱讀器 + 貼回筆記面板 */}
-        <div className="flex flex-1 overflow-hidden">
-          <div className={`flex flex-col ${showPastePanel ? 'w-1/2' : 'w-full max-w-4xl mx-auto'} overflow-hidden bg-white dark:bg-card shadow-lg relative transition-all`}>
-            <div ref={pdfAreaRef} className="flex-1 overflow-hidden flex flex-col relative">
+        <div className="flex flex-1 min-h-0 min-w-0 overflow-hidden">
+          <div className={`flex flex-col min-h-0 min-w-0 ${showPastePanel ? 'w-1/2' : 'w-full max-w-4xl mx-auto'} overflow-hidden bg-white dark:bg-card shadow-lg relative transition-all`}>
+            <div ref={pdfAreaRef} className="flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col relative">
 
               {/* 圖片模式 */}
               {viewMode === 'image' ? (
@@ -942,7 +942,7 @@ export default function StudyHelp() {
                 }>
                   <PdfViewer
                     url={readerUrl}
-                    className="flex-1"
+                    className="flex-1 min-h-0 min-w-0"
                     showToolbar={true}
                     allowTextSelection={true}
                     onPageChange={setCurrentPage}
@@ -970,7 +970,7 @@ export default function StudyHelp() {
 
           {/* 貼回 AI 筆記面板 */}
           {showPastePanel && (
-            <div className="w-1/2 border-l border-border flex flex-col bg-card overflow-hidden">
+            <div className="w-1/2 min-w-0 border-l border-border flex flex-col bg-card overflow-hidden">
               <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">
                 <div>
                   <p className="text-sm font-semibold text-foreground">📚 貼回 AI 筆記</p>
