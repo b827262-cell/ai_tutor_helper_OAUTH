@@ -55,6 +55,8 @@ export default function TutorChat() {
   const { bookId } = useParams<{ bookId: string }>();
   const [, navigate] = useLocation();
   const { user, loading: authLoading } = useAuth();
+  // 判斷是否從講義專區進入
+  const fromHandouts = new URLSearchParams(window.location.search).get('from') === 'handouts';
   const isTouchDevice = useIsTouchDevice(); // 偵測觸控裝置（iPad/平板）
   const { openNotepad, isOpen: isNotepadOpen, payload: notepadPayload } = useFloatingNotepad();
   const [messages, setMessages] = useState<Message[]>([]);
@@ -594,9 +596,16 @@ export default function TutorChat() {
             <PanelLeftOpen className="w-4 h-4" />
             <span>歷史對話</span>
           </Button>
-          <Button variant="ghost" size="icon" className="flex-shrink-0" onClick={() => navigate("/tutor")}>
-            <ArrowLeft className="w-5 h-5" />
-          </Button>
+          {fromHandouts ? (
+            <Button variant="ghost" size="sm" className="flex-shrink-0 gap-1.5 px-2.5 text-sm" onClick={() => navigate("/smart-books?view=handouts&from=home")}>
+              <ArrowLeft className="w-4 h-4" />
+              <span>返回講義專區</span>
+            </Button>
+          ) : (
+            <Button variant="ghost" size="icon" className="flex-shrink-0" onClick={() => navigate("/tutor")}>
+              <ArrowLeft className="w-5 h-5" />
+            </Button>
+          )}
           {book?.coverImageUrl ? (
             <img src={book.coverImageUrl} alt={book.title ?? ""} className="w-8 h-10 object-cover rounded flex-shrink-0" />
           ) : (

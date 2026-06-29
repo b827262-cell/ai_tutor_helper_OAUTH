@@ -221,7 +221,7 @@ function MultiBookChat({ books, onBack }: { books: any[]; onBack: () => void }) 
 // ===== 講義專區頁 =====
 function HandoutList({ onBack }: { onBack: () => void }) {
   const [, navigate] = useLocation();
-  const goToBook = (book: any) => { navigate(`/tutor/chat/${book.id}`); };
+  const goToBook = (book: any) => { navigate(`/tutor/chat/${book.id}?from=handouts`); };
   const { data: books, isLoading } = trpc.smartBookStudent.list.useQuery();
   const { data: categories, isLoading: catLoading } = trpc.smartBookStudent.listCategories.useQuery();
   const [searchQuery, setSearchQuery] = useState("");
