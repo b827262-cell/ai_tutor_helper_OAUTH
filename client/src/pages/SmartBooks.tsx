@@ -229,6 +229,7 @@ function HandoutList({ onSelectBook, onBack }: { onSelectBook: (book: any) => vo
 
   // 講義書本： contentType === 'handout'
   const allHandouts = (books ?? []).filter(b => (b as any).contentType === 'handout');
+  console.log('[HandoutList] books total:', books?.length, 'allHandouts:', allHandouts.length, 'sample:', books?.slice(0, 3).map(b => ({ id: (b as any).id, contentType: (b as any).contentType })));
 
   // 搜尋過濾（書名 + 作者）
   const filteredHandouts = searchQuery.trim()

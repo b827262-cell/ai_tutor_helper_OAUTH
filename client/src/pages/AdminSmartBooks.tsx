@@ -661,10 +661,17 @@ export default function AdminSmartBooks() {
   };
 
   // 分類筛選邏輯
+  // 取得某分類及其所有子分類的 id 集合
+  const getCategoryAndSubIds = (catId: number): Set<number> => {
+    const ids = new Set<number>([catId]);
+    categories?.forEach(c => { if ((c as any).parentId === catId) ids.add(c.id); });
+    return ids;
+  };
   const filteredBooks = books?.filter(book => {
     if (filterCategoryId === 'all') return true;
     if (filterCategoryId === 'uncategorized') return !(book as any).categoryId;
-    return (book as any).categoryId === filterCategoryId;
+    const ids = getCategoryAndSubIds(filterCategoryId as number);
+    return ids.has((book as any).categoryId);
   })?.sort((a, b) => ((a as any).sortOrder ?? 0) - ((b as any).sortOrder ?? 0));
 
   // 排序模式下的書本順序
@@ -751,7 +758,7 @@ export default function AdminSmartBooks() {
             style={filterCategoryId === cat.id ? { backgroundColor: cat.color } : {}}
           >
             <span>{cat.icon}</span>
-            <span>{cat.name}（{books?.filter(b => (b as any).categoryId === cat.id).length || 0}）</span>
+            <span>{cat.name}（{books?.filter(b => getCategoryAndSubIds(cat.id).has((b as any).categoryId)).length || 0}）</span>
           </button>
         ))}
         <button

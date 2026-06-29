@@ -6984,7 +6984,20 @@ ${chapterText}`
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-    await db2.update(smartBooks).set({ categoryId: input.categoryId }).where(eq(smartBooks.id, input.bookId));
+    // 判斷目標分類是否為講義子分類（parent_id 屬於 is_handout_root 的分類）
+    let newContentType: 'book' | 'handout' = 'book';
+    if (input.categoryId != null) {
+      const [targetCat] = await db2.select().from(smartBookCategories).where(eq(smartBookCategories.id, input.categoryId)).limit(1);
+      if (targetCat?.parentId != null) {
+        // 檢查父分類是否為 is_handout_root
+        const [parentCat] = await db2.select().from(smartBookCategories).where(eq(smartBookCategories.id, targetCat.parentId)).limit(1);
+        if (parentCat?.isHandoutRoot === 1) newContentType = 'handout';
+      } else if (targetCat?.isHandoutRoot === 1) {
+        // 直接放在講義頂層分類下
+        newContentType = 'handout';
+      }
+    }
+    await db2.update(smartBooks).set({ categoryId: input.categoryId, contentType: newContentType }).where(eq(smartBooks.id, input.bookId));
     return { success: true };
   }),
 
@@ -10310,6 +10323,9 @@ export const smartBookStudentRouter = router({
         .orderBy(desc(smartBookVerifications.passedAt));
     }
 
+    // DEBUG: 印出 contentType 分布
+    const handoutCount = books.filter(b => b.contentType === 'handout').length;
+    console.log(`[DEBUG] smartBookStudent.list: total=${books.length}, handout=${handoutCount}, sample contentTypes=`, books.slice(0, 3).map(b => ({ id: b.id, title: b.title?.slice(0, 20), contentType: b.contentType })));
     return books.map(book => {
       // 取最新的 passed 驗證記錄，避免舊的過期記錄影響判斷
       const verification = verifications.find(v => v.bookId === book.id);
