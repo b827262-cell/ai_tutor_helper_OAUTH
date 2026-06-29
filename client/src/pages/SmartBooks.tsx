@@ -1211,8 +1211,18 @@ type QuizMode = 'select' | 'doing' | 'result';
 export default function SmartBooks() {
   const { user } = useAuth();
   const utils = trpc.useUtils();
+  const [location] = useLocation();
 
-  const [view, setView] = useState<"list" | "verify" | "detail" | "chapter" | "handouts">("list");
+  // 讀取 URL query 參數，支援 ?view=handouts 直接進入講義專區
+  const initialView = (() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('view') === 'handouts') return 'handouts' as const;
+    }
+    return 'list' as const;
+  })();
+
+  const [view, setView] = useState<"list" | "verify" | "detail" | "chapter" | "handouts">(initialView);
   const [selectedBook, setSelectedBook] = useState<any>(null);
   const [selectedChapter, setSelectedChapter] = useState<any>(null);
 

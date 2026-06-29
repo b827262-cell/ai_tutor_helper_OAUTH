@@ -197,46 +197,68 @@ function SubjectList({
               </div>
             ) : (
               <div className="space-y-10">
-                {groupedBooks.map((group) => (
-                  <div key={group.subjectId}>
-                    {/* 分類標題 */}
-                    <div className="flex items-center gap-2 mb-4 pb-2 border-b border-gray-100">
-                      <span className="text-2xl">{group.iconEmoji}</span>
-                      <h2 className="text-lg font-bold text-foreground">{group.subjectName}</h2>
-                      <span className="text-xs text-muted-foreground bg-gray-100 rounded-full px-2 py-0.5 ml-1">{group.books.length} 本</span>
-                    </div>
-                    {/* 書本列表：少於等於 3 本用置中九宮格，多於 3 本用 auto-fill 自適應 */}
-                    <div
-                      className="grid gap-4"
-                      style={{
-                        gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
-                        justifyContent: 'start',
-                      }}
-                    >
-                      {group.books.map((book) => (
-                        <button
-                          key={book.id}
-                          onClick={() => navigate(`/tutor/chat/${book.id}`)}
-                          className="group flex flex-col items-start text-left w-full"
-                        >
-                          {/* 書本封面卡片（3:4 比例，像真實書本） */}
-                          <div className="w-full aspect-[3/4] rounded-xl border-2 border-gray-200 bg-gradient-to-br from-blue-50 to-indigo-50 group-hover:border-primary/50 group-hover:shadow-lg transition-all group-hover:-translate-y-1 flex items-center justify-center overflow-hidden">
-                            {book.coverImageUrl ? (
-                              <img src={book.coverImageUrl} alt={book.title ?? ''} className="w-full h-full object-contain p-1" />
-                            ) : (
-                              <BookImg className="w-12 h-12 opacity-30" />
-                            )}
+                {groupedBooks.map((group) => {
+                  // 講義入口：顯示為大卡片
+                  if ((group as any).isHandoutEntry) {
+                    return (
+                      <button
+                        key={group.subjectId}
+                        onClick={() => navigate('/smart-books?view=handouts')}
+                        className="w-full text-left"
+                      >
+                        <div className="rounded-2xl bg-gradient-to-r from-purple-500 to-indigo-600 p-5 flex items-center gap-4 shadow-md hover:shadow-lg hover:-translate-y-0.5 transition-all">
+                          <div className="text-4xl">📋</div>
+                          <div className="flex-1">
+                            <h2 className="text-xl font-bold text-white">{group.subjectName}</h2>
+                            <p className="text-purple-200 text-sm mt-0.5">共 {(group as any).handoutCount} 本講義，點擊進入瀏覽</p>
                           </div>
-                          {/* 書名 + 作者 */}
-                          <div className="mt-2 w-full">
-                            <p className="font-semibold text-xs text-foreground line-clamp-2 leading-snug text-left">{book.title}</p>
-                            {book.author && <p className="text-xs text-muted-foreground mt-0.5 text-left">{book.author}</p>}
-                          </div>
-                        </button>
-                      ))}
+                          <div className="text-white/60 text-2xl">›</div>
+                        </div>
+                      </button>
+                    );
+                  }
+                  // 一般分類
+                  return (
+                    <div key={group.subjectId}>
+                      {/* 分類標題 */}
+                      <div className="flex items-center gap-2 mb-4 pb-2 border-b border-gray-100">
+                        <span className="text-2xl">{group.iconEmoji}</span>
+                        <h2 className="text-lg font-bold text-foreground">{group.subjectName}</h2>
+                        <span className="text-xs text-muted-foreground bg-gray-100 rounded-full px-2 py-0.5 ml-1">{group.books.length} 本</span>
+                      </div>
+                      {/* 書本列表 */}
+                      <div
+                        className="grid gap-4"
+                        style={{
+                          gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
+                          justifyContent: 'start',
+                        }}
+                      >
+                        {group.books.map((book) => (
+                          <button
+                            key={book.id}
+                            onClick={() => navigate(`/tutor/chat/${book.id}`)}
+                            className="group flex flex-col items-start text-left w-full"
+                          >
+                            {/* 書本封面卡片（3:4 比例，像真實書本） */}
+                            <div className="w-full aspect-[3/4] rounded-xl border-2 border-gray-200 bg-gradient-to-br from-blue-50 to-indigo-50 group-hover:border-primary/50 group-hover:shadow-lg transition-all group-hover:-translate-y-1 flex items-center justify-center overflow-hidden">
+                              {book.coverImageUrl ? (
+                                <img src={book.coverImageUrl} alt={book.title ?? ''} className="w-full h-full object-contain p-1" />
+                              ) : (
+                                <BookImg className="w-12 h-12 opacity-30" />
+                              )}
+                            </div>
+                            {/* 書名 + 作者 */}
+                            <div className="mt-2 w-full">
+                              <p className="font-semibold text-xs text-foreground line-clamp-2 leading-snug text-left">{book.title}</p>
+                              {book.author && <p className="text-xs text-muted-foreground mt-0.5 text-left">{book.author}</p>}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </>

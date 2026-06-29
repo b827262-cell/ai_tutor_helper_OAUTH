@@ -1504,6 +1504,12 @@ export const tutorPublicRouter = router({
       .select()
       .from(smartBookCategories)
       .orderBy(asc(smartBookCategories.sortOrder), asc(smartBookCategories.id));
+    // 找出講義頂層分類及其子分類 id
+    const handoutRootCats = categories.filter(c => c.isHandoutRoot === 1);
+    const handoutRootIds = new Set(handoutRootCats.map(c => c.id));
+    const handoutSubCatIds = new Set(categories.filter(c => c.parentId != null && handoutRootIds.has(c.parentId)).map(c => c.id));
+    const allHandoutCatIds = new Set([...handoutRootIds, ...handoutSubCatIds]);
+
     // 取得所有公開書本（含 categoryId）
     const books = await db2
       .select({
@@ -1515,37 +1521,73 @@ export const tutorPublicRouter = router({
         pdfUrl: smartBooksTable.pdfUrl,
         categoryId: smartBooksTable.categoryId,
         sortOrder: smartBooksTable.sortOrder,
+        contentType: smartBooksTable.contentType,
       })
       .from(smartBooksTable)
       .where(eq(smartBooksTable.isPublic, 1))
       .orderBy(asc(smartBooksTable.sortOrder), asc(smartBooksTable.id));
-    // 按分類分組
-    const categoryMap = new Map<number, typeof books>();
-    for (const book of books) {
+
+    // 分離講義和書本
+    const handoutBooks = books.filter(b => b.contentType === 'handout' || (b.categoryId != null && allHandoutCatIds.has(b.categoryId)));
+    const regularBooks = books.filter(b => b.contentType !== 'handout' && !(b.categoryId != null && allHandoutCatIds.has(b.categoryId)));
+
+    // 按分類分組（只包含一般書本）
+    const categoryMap = new Map<number, typeof regularBooks>();
+    for (const book of regularBooks) {
       if (!book.categoryId) continue;
       if (!categoryMap.has(book.categoryId)) categoryMap.set(book.categoryId, []);
       categoryMap.get(book.categoryId)!.push(book);
     }
-    // 組合結果（只回傳有書本的分類）
-    const result = categories
-      .filter(c => categoryMap.has(c.id) && (categoryMap.get(c.id)?.length ?? 0) > 0)
-      .map(c => ({
-        subjectId: c.id,
-        subjectName: c.name,
-        iconEmoji: c.icon,
-        sortOrder: c.sortOrder,
-        books: (categoryMap.get(c.id) ?? []).map(b => ({
-          id: b.id,
-          title: b.title,
-          author: b.author,
-          coverImageUrl: b.coverImageUrl,
-          examType: b.examType,
-          pdfUrl: b.pdfUrl,
-          sortOrder: b.sortOrder ?? 0,
-        })),
-      }));
-    // 找出未分類的書本
-    const unclassified = books.filter(b => !b.categoryId);
+    // 組合結果（只回傳有書本的頂層分類，排除講義相關分類）
+    const result: Array<{
+      subjectId: number;
+      subjectName: string;
+      iconEmoji: string | null;
+      sortOrder: number | null;
+      books: Array<{ id: number; title: string | null; author: string | null; coverImageUrl: string | null; examType: string | null; pdfUrl: string | null; sortOrder: number; }>;
+      isHandoutEntry?: boolean;
+      handoutCount?: number;
+    }> = [];
+
+    for (const c of categories) {
+      // 講義頂層分類：顯示為講義入口卡片
+      if (handoutRootIds.has(c.id)) {
+        if (handoutBooks.length > 0) {
+          result.push({
+            subjectId: c.id,
+            subjectName: c.name,
+            iconEmoji: c.icon,
+            sortOrder: c.sortOrder,
+            books: [],
+            isHandoutEntry: true,
+            handoutCount: handoutBooks.length,
+          });
+        }
+        continue;
+      }
+      // 講義子分類：跳過（不在書架顯示）
+      if (handoutSubCatIds.has(c.id)) continue;
+      // 一般分類
+      if (categoryMap.has(c.id) && (categoryMap.get(c.id)?.length ?? 0) > 0) {
+        result.push({
+          subjectId: c.id,
+          subjectName: c.name,
+          iconEmoji: c.icon,
+          sortOrder: c.sortOrder,
+          books: (categoryMap.get(c.id) ?? []).map(b => ({
+            id: b.id,
+            title: b.title,
+            author: b.author,
+            coverImageUrl: b.coverImageUrl,
+            examType: b.examType,
+            pdfUrl: b.pdfUrl,
+            sortOrder: b.sortOrder ?? 0,
+          })),
+        });
+      }
+    }
+    // 未分類的一般書本
+    const unclassified = regularBooks.filter(b => !b.categoryId);
     if (unclassified.length > 0) {
       result.push({
         subjectId: -1,
