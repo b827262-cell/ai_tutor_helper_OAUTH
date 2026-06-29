@@ -502,7 +502,9 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
             const catBooks = (books?.filter(b => Number((b as any).categoryId) === Number(cat.id)) ?? [])
               .sort((a, b) => ((a as any).sortOrder ?? 0) - ((b as any).sortOrder ?? 0));
             if (catBooks.length === 0) return null;
-            const isLecture = cat.name === '講義';
+            // 依 contentType 分成書本和講義
+            const regularBooks = catBooks.filter(b => (b as any).contentType !== 'handout');
+            const handoutBooks = catBooks.filter(b => (b as any).contentType === 'handout');
             return (
               <div key={cat.id}>
                 {/* 類科大標題 */}
@@ -514,34 +516,10 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
                   <span className="text-xs text-gray-400 ml-1">{catBooks.length} 本</span>
                   <div className="flex-1 h-px bg-gray-100 ml-2" />
                 </div>
-                {isLecture ? (
-                  /* 講義：清單條顯示 */
-                  <div className="space-y-2">
-                    {catBooks.map(book => (
-                      <div
-                        key={book.id}
-                        className="flex items-center gap-3 bg-white border rounded-xl p-3 hover:shadow-md hover:border-indigo-200 transition-all cursor-pointer"
-                        onClick={() => onSelectBook(book)}
-                      >
-                        <div className="w-10 h-14 rounded-lg overflow-hidden flex-shrink-0 bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
-                          {book.coverImageUrl ? (
-                            <img src={book.coverImageUrl} alt={book.title} className="w-full h-full object-contain" />
-                          ) : (
-                            <BookOpen className="w-5 h-5 text-blue-200" />
-                          )}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <h3 className="font-semibold text-sm hover:text-indigo-600 transition-colors line-clamp-2 leading-snug">{book.title}</h3>
-                          {(book as any).author && <p className="text-xs text-gray-400 mt-0.5">{(book as any).author}</p>}
-                        </div>
-                        <ChevronRight className="w-4 h-4 text-gray-300 flex-shrink-0" />
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  /* 一般分類：書封網格 */
+                {/* 書本區：卡片格 */}
+                {regularBooks.length > 0 && (
                   <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
-                    {catBooks.map(book => (
+                    {regularBooks.map(book => (
                       <div
                         key={book.id}
                         className="cursor-pointer group"
@@ -558,6 +536,39 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
                         {book.author && <p className="text-xs text-gray-400 mt-0.5 truncate">{book.author}</p>}
                       </div>
                     ))}
+                  </div>
+                )}
+                {/* 講義區：清單條 */}
+                {handoutBooks.length > 0 && (
+                  <div className={regularBooks.length > 0 ? 'mt-4' : ''}>
+                    {regularBooks.length > 0 && (
+                      <div className="flex items-center gap-2 mb-2">
+                        <span className="text-xs font-semibold text-purple-600 bg-purple-50 px-2 py-0.5 rounded-full">📄 講義</span>
+                        <div className="flex-1 h-px bg-purple-100" />
+                      </div>
+                    )}
+                    <div className="space-y-2">
+                      {handoutBooks.map(book => (
+                        <div
+                          key={book.id}
+                          className="flex items-center gap-3 bg-white border rounded-xl p-3 hover:shadow-md hover:border-purple-200 transition-all cursor-pointer"
+                          onClick={() => onSelectBook(book)}
+                        >
+                          <div className="w-10 h-14 rounded-lg overflow-hidden flex-shrink-0 bg-gradient-to-br from-purple-50 to-indigo-100 flex items-center justify-center">
+                            {book.coverImageUrl ? (
+                              <img src={book.coverImageUrl} alt={book.title} className="w-full h-full object-contain" />
+                            ) : (
+                              <BookOpen className="w-5 h-5 text-purple-200" />
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <h3 className="font-semibold text-sm hover:text-purple-600 transition-colors line-clamp-2 leading-snug">{book.title}</h3>
+                            {(book as any).author && <p className="text-xs text-gray-400 mt-0.5">{(book as any).author}</p>}
+                          </div>
+                          <ChevronRight className="w-4 h-4 text-gray-300 flex-shrink-0" />
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>

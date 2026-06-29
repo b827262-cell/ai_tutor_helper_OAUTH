@@ -387,10 +387,20 @@ function CategoryManagerDialog({ open, onClose }: { open: boolean; onClose: () =
                     </>
                   ) : (
                     <>
-                      <div className="flex flex-col gap-0.5">
-                        <button className={`h-6 w-6 flex items-center justify-center rounded text-xs transition-colors ${idx === 0 ? 'text-gray-300 cursor-not-allowed' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-800 cursor-pointer'}`} disabled={idx === 0} onClick={() => moveCategory(idx, -1)} title="上移">▲</button>
-                        <button className={`h-6 w-6 flex items-center justify-center rounded text-xs transition-colors ${idx === arr.length - 1 ? 'text-gray-300 cursor-not-allowed' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-800 cursor-pointer'}`} disabled={idx === arr.length - 1} onClick={() => moveCategory(idx, 1)} title="下移">▼</button>
-                      </div>
+                      <input
+                        type="number"
+                        min={0}
+                        defaultValue={cat.sortOrder ?? idx * 10}
+                        className="w-12 h-7 text-center text-xs border rounded px-1 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                        title="排序數字（小的排前面）"
+                        onBlur={e => {
+                          const val = parseInt(e.target.value);
+                          if (!isNaN(val) && val !== (cat.sortOrder ?? idx * 10)) {
+                            reorderMutation.mutate({ orders: [{ id: cat.id, sortOrder: val }] });
+                          }
+                        }}
+                        onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                      />
                       <span className="text-lg w-8 text-center">{cat.icon}</span>
                       <span className="flex-1 font-medium text-sm">{cat.name}</span>
                       <div className="w-4 h-4 rounded-full border" style={{ backgroundColor: cat.color }} />

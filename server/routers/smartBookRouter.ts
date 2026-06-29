@@ -10268,6 +10268,8 @@ export const smartBookStudentRouter = router({
         bypassPassword: smartBooks.bypassPassword,
         categoryId: smartBooks.categoryId,
         sortOrder: smartBooks.sortOrder,
+        contentType: smartBooks.contentType,
+        examType: smartBooks.examType,
       })
       .from(smartBooks)
       .where(isAdmin ? undefined : eq(smartBooks.isPublic, 1))
