@@ -1222,6 +1222,15 @@ export default function SmartBooks() {
     return 'list' as const;
   })();
 
+  // 偵測是否從首頁進入（from=home 參數）
+  const fromHome = (() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('from') === 'home';
+    }
+    return false;
+  })();
+
   const [view, setView] = useState<"list" | "verify" | "detail" | "chapter" | "handouts">(initialView);
   const [selectedBook, setSelectedBook] = useState<any>(null);
   const [selectedChapter, setSelectedChapter] = useState<any>(null);
@@ -1275,7 +1284,13 @@ export default function SmartBooks() {
     return (
       <HandoutList
         onSelectBook={handleSelectBook}
-        onBack={() => setView("list")}
+        onBack={() => {
+          if (fromHome) {
+            window.location.href = '/';
+          } else {
+            setView("list");
+          }
+        }}
       />
     );
   }

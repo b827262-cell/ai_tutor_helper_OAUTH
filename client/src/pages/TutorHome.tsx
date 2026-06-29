@@ -203,7 +203,7 @@ function SubjectList({
                   return (
                     <button
                       key="handout-entry"
-                      onClick={() => { window.location.href = '/smart-books?view=handouts'; }}
+                      onClick={() => { window.location.href = '/smart-books?view=handouts&from=home'; }}
                       className="w-full text-left"
                     >
                       <div className="rounded-2xl border border-gray-200 bg-white p-4 flex items-center gap-4 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all">
