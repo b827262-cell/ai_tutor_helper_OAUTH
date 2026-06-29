@@ -347,13 +347,16 @@ function CategoryManagerDialog({ open, onClose }: { open: boolean; onClose: () =
   });
   const moveCategory = (idx: number, dir: -1 | 1) => {
     if (!categories) return;
-    const sorted = [...categories].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    const sorted = [...categories].filter(c => !(c as any).parentId).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
     const targetIdx = idx + dir;
     if (targetIdx < 0 || targetIdx >= sorted.length) return;
     const newSorted = [...sorted];
     [newSorted[idx], newSorted[targetIdx]] = [newSorted[targetIdx], newSorted[idx]];
     const orders = newSorted.map((cat, i) => ({ id: cat.id, sortOrder: i * 10 }));
     reorderMutation.mutate({ orders });
+  };
+  const setSortOrder = (catId: number, val: number) => {
+    reorderMutation.mutate({ orders: [{ id: catId, sortOrder: val }] });
   };
   const deleteCategory = trpc.smartBookAdmin.deleteCategory.useMutation({
     onSuccess: () => { utils.smartBookAdmin.listCategories.invalidate(); toast.success('分類已刪除'); },
@@ -405,6 +408,17 @@ function CategoryManagerDialog({ open, onClose }: { open: boolean; onClose: () =
                       </>
                     ) : (
                       <>
+                        <div className="flex flex-col gap-0.5">
+                          <button onClick={() => moveCategory(idx, -1)} disabled={idx === 0} className="text-gray-400 hover:text-gray-700 disabled:opacity-20 leading-none text-xs">▲</button>
+                          <button onClick={() => moveCategory(idx, 1)} disabled={idx === rootCats.length - 1} className="text-gray-400 hover:text-gray-700 disabled:opacity-20 leading-none text-xs">▼</button>
+                        </div>
+                        <input
+                          type="number"
+                          defaultValue={cat.sortOrder ?? idx * 10}
+                          onBlur={e => setSortOrder(cat.id, Number(e.target.value))}
+                          className="w-12 text-center border rounded text-xs py-0.5"
+                          title="排序數字（越小越前面）"
+                        />
                         <span className="text-lg w-8 text-center">{cat.icon}</span>
                         <span className="flex-1 font-medium text-sm">{cat.name}</span>
                         {(cat as any).isHandoutRoot === 1 && <span className="text-xs text-purple-500 bg-purple-100 px-1.5 py-0.5 rounded-full">📋 講義入口</span>}
@@ -1041,7 +1055,7 @@ export default function AdminSmartBooks() {
       <Dialog open={!!setCategoryBookId} onOpenChange={() => setSetCategoryBookId(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle className="flex items-center gap-2"><Tag className="w-5 h-5 text-indigo-500" />設定書本分類</DialogTitle></DialogHeader>
-          <div className="space-y-2">
+          <div className="space-y-1">
             <button
               onClick={() => setBookCategory.mutate({ bookId: setCategoryBookId!, categoryId: null })}
               className={`w-full text-left px-3 py-2 rounded-lg border text-sm hover:bg-gray-50 ${
@@ -1050,19 +1064,42 @@ export default function AdminSmartBooks() {
             >
               📂 未分類
             </button>
-            {categories?.map(cat => (
-              <button
-                key={cat.id}
-                onClick={() => setBookCategory.mutate({ bookId: setCategoryBookId!, categoryId: cat.id })}
-                className={`w-full text-left px-3 py-2 rounded-lg border text-sm hover:bg-gray-50 flex items-center gap-2 ${
-                  books?.find(b => b.id === setCategoryBookId)?.categoryId === cat.id ? 'border-indigo-400 bg-indigo-50' : ''
-                }`}
-              >
-                <span>{cat.icon}</span>
-                <span>{cat.name}</span>
-                <div className="w-3 h-3 rounded-full ml-auto" style={{ backgroundColor: cat.color }} />
-              </button>
-            ))}
+            {(() => {
+              const sortedCatList = [...(categories ?? [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+              const rootList = sortedCatList.filter(c => !(c as any).parentId);
+              const subList = sortedCatList.filter(c => (c as any).parentId != null);
+              const currentCatId = books?.find(b => b.id === setCategoryBookId)?.categoryId;
+              return rootList.map(cat => (
+                <div key={cat.id}>
+                  <button
+                    onClick={() => setBookCategory.mutate({ bookId: setCategoryBookId!, categoryId: cat.id })}
+                    className={`w-full text-left px-3 py-2 rounded-lg border text-sm hover:bg-gray-50 flex items-center gap-2 ${
+                      currentCatId === cat.id ? 'border-indigo-400 bg-indigo-50' : ''
+                    }`}
+                  >
+                    <span>{cat.icon}</span>
+                    <span className="font-medium">{cat.name}</span>
+                    {(cat as any).isHandoutRoot === 1 && <span className="text-xs text-purple-400">📋講義</span>}
+                    <div className="w-3 h-3 rounded-full ml-auto" style={{ backgroundColor: cat.color }} />
+                  </button>
+                  {/* 子分類 */}
+                  {subList.filter(s => (s as any).parentId === cat.id).map(sub => (
+                    <button
+                      key={sub.id}
+                      onClick={() => setBookCategory.mutate({ bookId: setCategoryBookId!, categoryId: sub.id })}
+                      className={`w-full text-left px-3 py-2 rounded-lg border text-sm hover:bg-gray-50 flex items-center gap-2 ml-4 mt-0.5 ${
+                        currentCatId === sub.id ? 'border-indigo-400 bg-indigo-50' : 'border-dashed'
+                      }`}
+                    >
+                      <span className="text-xs">↳</span>
+                      <span>{sub.icon}</span>
+                      <span>{sub.name}</span>
+                      <div className="w-3 h-3 rounded-full ml-auto" style={{ backgroundColor: sub.color }} />
+                    </button>
+                  ))}
+                </div>
+              ));
+            })()}
             {(!categories || categories.length === 0) && (
               <p className="text-sm text-gray-400 text-center py-4">尚無分類，請先建立分類</p>
             )}
