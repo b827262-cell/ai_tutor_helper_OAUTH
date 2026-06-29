@@ -1512,6 +1512,7 @@ export function UploadBookDialog({
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
   const [description, setDescription] = useState("");
+  const [uploadContentType, setUploadContentType] = useState<"book" | "handout">("book");
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [converting, setConverting] = useState(false);
@@ -1783,7 +1784,7 @@ export function UploadBookDialog({
 
   const handleClose = () => {
     setStep('form');
-    setTitle(''); setAuthor(''); setDescription('');
+    setTitle(''); setAuthor(''); setDescription(''); setUploadContentType('book');
     setPdfFile(null); setCoverFile(null);
     setCachedPdfBase64(''); setCachedFileName('');
     setCachedPdfUrl(''); setCachedTempKey(''); setUploadProgress('');
@@ -1836,6 +1837,7 @@ export function UploadBookDialog({
         title: title.trim(),
         author,
         description,
+        contentType: uploadContentType,
         pdfUrl: tempResult.pdfUrl,
         tempKey: tempResult.tempKey,
         fileName: tempResult.fileName,
@@ -2093,6 +2095,7 @@ export function UploadBookDialog({
 
     uploadWithOutline.mutate({
       title: title.trim(), author, description,
+      contentType: uploadContentType,
       // 優先使用 S3 URL（新流程），fallback 到 base64（舊流程向後相容）
       ...(cachedPdfUrl ? { pdfUrl: cachedPdfUrl } : { pdfBase64: cachedPdfBase64 }),
       fileName: cachedFileName,
@@ -2257,6 +2260,23 @@ export function UploadBookDialog({
 
         {step === 'form' && (
           <div className="flex-1 overflow-y-auto space-y-4 py-2 pr-1">
+            {/* 內容類型選擇 */}
+            <div>
+              <Label className="text-sm font-medium">內容類型</Label>
+              <div className="flex gap-2 mt-1">
+                <button type="button" onClick={() => setUploadContentType("book")}
+                  className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${
+                    uploadContentType === "book" ? "bg-blue-600 text-white border-blue-600" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                  }`}>📚 書本</button>
+                <button type="button" onClick={() => setUploadContentType("handout")}
+                  className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${
+                    uploadContentType === "handout" ? "bg-purple-600 text-white border-purple-600" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                  }`}>📋 講義</button>
+              </div>
+              <p className="text-xs text-gray-400 mt-1">
+                {uploadContentType === "book" ? "書本：學生需輸入購書憑證才能使用" : "講義：學生需輸入學員編號才能使用"}
+              </p>
+            </div>
             <div>
               <Label className="text-sm">書名 *</Label>
               <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="輸入書名" className="mt-1" />
