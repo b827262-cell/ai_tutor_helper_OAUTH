@@ -229,8 +229,8 @@ function HandoutList({ onBack }: { onBack: () => void }) {
 
   const loading = isLoading || catLoading;
 
-  // 講義書本： contentType === 'handout'
-  const allHandouts = (books ?? []).filter(b => (b as any).contentType === 'handout');
+  // 講義書本： contentType === 'handout' 且 isPublic（前台只顯示已公開的）
+  const allHandouts = (books ?? []).filter(b => (b as any).contentType === 'handout' && (b as any).isPublic === 1);
   console.log('[HandoutList] books total:', books?.length, 'allHandouts:', allHandouts.length, 'sample:', books?.slice(0, 3).map(b => ({ id: (b as any).id, contentType: (b as any).contentType })));
 
   // 搜尋過濾（書名 + 作者）
