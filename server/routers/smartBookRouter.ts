@@ -2016,6 +2016,8 @@ export const smartBookAdminRouter = router({
     fileName: z.string(),
     coverBase64: z.string().optional(),
     coverFileName: z.string().optional(),
+    contentType: z.enum(["book", "handout"]).optional(), // 內容類型
+    categoryId: z.number().optional(), // 分類 ID
   })).mutation(async ({ input, ctx }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -2066,6 +2068,8 @@ export const smartBookAdminRouter = router({
         processingStatus: "ready",
         processingStep: `Word 檔處理完成：${estimatedPages} 頁（估算）`,
         createdBy: ctx.user.id,
+        contentType: input.contentType ?? "book",
+        categoryId: input.categoryId ?? null,
       });
 
       const bookId = (result as any).insertId;
@@ -2120,6 +2124,8 @@ export const smartBookAdminRouter = router({
       processingStatus: "pending",
       processingStep: "等待處理...",
       createdBy: ctx.user.id,
+      contentType: input.contentType ?? "book",
+      categoryId: input.categoryId ?? null,
     });
 
     const bookId = (result as any).insertId;
@@ -2140,6 +2146,7 @@ export const smartBookAdminRouter = router({
     totalPages: z.number().optional(),
     coverBase64: z.string().optional(),
     coverFileName: z.string().optional(),
+    contentType: z.enum(["book", "handout"]).optional(), // 內容類型
   })).mutation(async ({ input, ctx }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -2163,6 +2170,7 @@ export const smartBookAdminRouter = router({
       processingStatus: "processing",
       processingStep: "📄 PDF 已上傳，準備拆頁中...",
       createdBy: ctx.user.id,
+      contentType: input.contentType ?? "book",
     });
 
     const bookId = (result as any).insertId;
@@ -6472,6 +6480,7 @@ ${chapterText}`
     coverFileName: z.string().optional(),
     categoryId: z.number().nullable().optional(),
     difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
+    contentType: z.enum(["book", "handout"]).optional(), // 內容類型
   })).mutation(async ({ input, ctx }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
@@ -6501,6 +6510,7 @@ ${chapterText}`
       processingStatus: 'processing',
       processingStep: '正在提取文字...',
       createdBy: ctx.user.id,
+      contentType: input.contentType ?? "book",
     });
     const bookId = (result as any).insertId;
 
@@ -7949,6 +7959,7 @@ ${chapterText}`
     coverBase64: z.string().optional(),
     coverFileName: z.string().optional(),
     structureLevel: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).optional().default(2),
+    contentType: z.enum(["book", "handout"]).optional(), // 內容類型
     chapters: z.array(z.object({
       chapterNumber: z.number(),
       title: z.string(),
@@ -8051,6 +8062,7 @@ ${chapterText}`
       processingStep: pdfTotalPages > 0 ? `章節已建立（共 ${pdfTotalPages} 頁，文字尚未提取，可在後台重新處理）` : "章節已建立（文字尚未提取，可在後台重新處理）",
       structureLevel: input.structureLevel ?? 2,
       createdBy: ctx.user.id,
+      contentType: input.contentType ?? "book",
     });
     const bookId = (result as any).insertId;
 
