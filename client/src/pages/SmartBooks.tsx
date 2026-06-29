@@ -227,8 +227,18 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
   // 多書勾選
   const [selectedBookIds, setSelectedBookIds] = useState<Set<number>>(new Set());
   const [showMultiChat, setShowMultiChat] = useState(false);
+  // 搜尋
+  const [searchQuery, setSearchQuery] = useState("");
 
   const loading = isLoading || catLoading;
+
+  // 過濾書本（書名 + 作者，不區分大小寫）
+  const filteredBooks = searchQuery.trim()
+    ? (books ?? []).filter(b =>
+        b.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (b as any).author?.toLowerCase().includes(searchQuery.toLowerCase())
+      )
+    : (books ?? []);
 
   if (loading) {
     return (
@@ -397,6 +407,63 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
 
   const totalBooks = (books?.length ?? 0);
 
+  // 搜尋結果頁
+  if (searchQuery.trim()) {
+    return (
+      <div className="p-4 max-w-4xl mx-auto">
+        <div className="mb-4">
+          <h1 className="text-xl font-bold flex items-center gap-2 mb-3">
+            <BookOpen className="w-6 h-6 text-blue-600" />
+            智能書本
+          </h1>
+          <div className="relative">
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder="搜尋書名或作者..."
+              className="w-full border border-gray-200 rounded-xl px-4 py-2 pl-9 text-sm focus:outline-none focus:border-indigo-400"
+            />
+            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">🔍</span>
+            {searchQuery && (
+              <button onClick={() => setSearchQuery("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs">✕</button>
+            )}
+          </div>
+        </div>
+        {filteredBooks.length === 0 ? (
+          <div className="text-center py-20 text-gray-400">
+            <BookOpen className="w-16 h-16 mx-auto mb-4 opacity-30" />
+            <p className="text-lg">找不到符合的書本</p>
+            <p className="text-sm mt-1">請嘗試其他關鍵字</p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {filteredBooks.map(book => (
+              <div
+                key={book.id}
+                className="flex items-center gap-4 bg-white border rounded-xl p-4 hover:shadow-md hover:border-indigo-200 transition-all cursor-pointer"
+                onClick={() => onSelectBook(book)}
+              >
+                <div className="w-14 h-20 rounded-lg overflow-hidden flex-shrink-0 bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
+                  {book.coverImageUrl ? (
+                    <img src={book.coverImageUrl} alt={book.title} className="w-full h-full object-contain" />
+                  ) : (
+                    <BookOpen className="w-7 h-7 text-blue-200" />
+                  )}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="font-semibold text-sm hover:text-indigo-600 transition-colors line-clamp-2 leading-snug">{book.title}</h3>
+                  {(book as any).author && <p className="text-xs text-gray-400 mt-1">{(book as any).author}</p>}
+                </div>
+                <ChevronRight className="w-5 h-5 text-gray-300 flex-shrink-0" />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="p-4 max-w-4xl mx-auto">
       {/* 標題 */}
@@ -406,6 +473,20 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
           智能書本
         </h1>
         <p className="text-gray-500 text-xs mt-1">點擊書封，開始 AI 引導式學習</p>
+        {/* 搜尋框 */}
+        <div className="relative mt-3">
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            placeholder="搜尋書名或作者..."
+            className="w-full border border-gray-200 rounded-xl px-4 py-2 pl-9 text-sm focus:outline-none focus:border-indigo-400"
+          />
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">🔍</span>
+          {searchQuery && (
+            <button onClick={() => setSearchQuery("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs">✕</button>
+          )}
+        </div>
       </div>
 
       {totalBooks === 0 ? (
@@ -421,6 +502,7 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
             const catBooks = (books?.filter(b => Number((b as any).categoryId) === Number(cat.id)) ?? [])
               .sort((a, b) => ((a as any).sortOrder ?? 0) - ((b as any).sortOrder ?? 0));
             if (catBooks.length === 0) return null;
+            const isLecture = cat.name === '講義';
             return (
               <div key={cat.id}>
                 {/* 類科大標題 */}
@@ -432,26 +514,52 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
                   <span className="text-xs text-gray-400 ml-1">{catBooks.length} 本</span>
                   <div className="flex-1 h-px bg-gray-100 ml-2" />
                 </div>
-                {/* 書封網格 */}
-                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
-                  {catBooks.map(book => (
-                    <div
-                      key={book.id}
-                      className="cursor-pointer group"
-                      onClick={() => onSelectBook(book)}
-                    >
-                      <div className="aspect-[3/4] rounded-lg overflow-hidden bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center shadow-sm group-hover:shadow-md transition-shadow">
-                        {book.coverImageUrl ? (
-                          <img src={book.coverImageUrl} alt={book.title} className="w-full h-full object-contain" />
-                        ) : (
-                          <BookOpen className="w-8 h-8 text-blue-200" />
-                        )}
+                {isLecture ? (
+                  /* 講義：清單條顯示 */
+                  <div className="space-y-2">
+                    {catBooks.map(book => (
+                      <div
+                        key={book.id}
+                        className="flex items-center gap-3 bg-white border rounded-xl p-3 hover:shadow-md hover:border-indigo-200 transition-all cursor-pointer"
+                        onClick={() => onSelectBook(book)}
+                      >
+                        <div className="w-10 h-14 rounded-lg overflow-hidden flex-shrink-0 bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
+                          {book.coverImageUrl ? (
+                            <img src={book.coverImageUrl} alt={book.title} className="w-full h-full object-contain" />
+                          ) : (
+                            <BookOpen className="w-5 h-5 text-blue-200" />
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <h3 className="font-semibold text-sm hover:text-indigo-600 transition-colors line-clamp-2 leading-snug">{book.title}</h3>
+                          {(book as any).author && <p className="text-xs text-gray-400 mt-0.5">{(book as any).author}</p>}
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-gray-300 flex-shrink-0" />
                       </div>
-                      <p className="text-xs font-medium mt-1.5 leading-snug line-clamp-2 text-gray-700 group-hover:text-indigo-600 transition-colors">{book.title}</p>
-                      {book.author && <p className="text-xs text-gray-400 mt-0.5 truncate">{book.author}</p>}
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                ) : (
+                  /* 一般分類：書封網格 */
+                  <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
+                    {catBooks.map(book => (
+                      <div
+                        key={book.id}
+                        className="cursor-pointer group"
+                        onClick={() => onSelectBook(book)}
+                      >
+                        <div className="aspect-[3/4] rounded-lg overflow-hidden bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center shadow-sm group-hover:shadow-md transition-shadow">
+                          {book.coverImageUrl ? (
+                            <img src={book.coverImageUrl} alt={book.title} className="w-full h-full object-contain" />
+                          ) : (
+                            <BookOpen className="w-8 h-8 text-blue-200" />
+                          )}
+                        </div>
+                        <p className="text-xs font-medium mt-1.5 leading-snug line-clamp-2 text-gray-700 group-hover:text-indigo-600 transition-colors">{book.title}</p>
+                        {book.author && <p className="text-xs text-gray-400 mt-0.5 truncate">{book.author}</p>}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             );
           })}
