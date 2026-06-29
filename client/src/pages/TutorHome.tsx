@@ -35,9 +35,7 @@ function SubjectList({
   // 讀取功能開關（AI 助教群顯示開關）
   const { data: featureTogglesData } = trpc.featureToggles.getAll.useQuery();
   const showAiTutorGroup = featureTogglesData?.toggles?.ai_tutor_group ?? false;
-  // 講義章節側欄開關（關閉時也一併隱藏首頁的「上課講義」按鈕）
-  const { data: handoutSidebarData } = trpc.featureToggles.getHandoutSidebar.useQuery();
-  const showHandoutEntry = handoutSidebarData?.enabled ?? false;
+
 
   // 取得按大分類分組的書本列表
   const { data: groupedBooks = [], isLoading: booksLoading } = trpc.tutorPublic.getBooksGroupedBySubject.useQuery(
@@ -101,7 +99,7 @@ function SubjectList({
           {/* 搜尋欄 + 助教群答疑按鈕 */}
           <div className="flex items-center gap-2 w-full max-w-2xl">
             {/* 講義入口：搜尋框左邊的小按鈕 */}
-            {showHandoutEntry && groupedBooks.some((g) => (g as any).isHandoutEntry) && (
+            {groupedBooks.some((g) => (g as any).isHandoutEntry) && (
               <button
                 onClick={() => { window.location.href = '/smart-books?view=handouts&from=home'; }}
                 className="flex items-center gap-1.5 shrink-0 px-3 h-10 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 hover:border-indigo-300 transition-all text-sm text-gray-600 hover:text-indigo-700"
