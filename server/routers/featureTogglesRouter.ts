@@ -156,6 +156,9 @@ const AI_VARIATION_KEY = "feature_ai_variation_enabled";
 // AI 問答面板開關 key（智能書本右側 AI 問答面板）
 const AI_CHAT_PANEL_KEY = "feature_ai_chat_panel_enabled";
 
+// 講義章節側欄開關 key（講義書本是否顯示章節目錄側欄）
+const HANDOUT_SIDEBAR_KEY = "feature_handout_sidebar_enabled";
+
 const VALID_FEATURE_KEYS = [
   "student_portal",
   "practice_system",
@@ -712,6 +715,38 @@ export const featureTogglesRouter = router({
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "批量更新功能開關失敗",
+        });
+      }
+    }),
+
+  // 查詢講義章節側欄開關（公開，學生端需要）
+  getHandoutSidebar: publicProcedure.query(async () => {
+    try {
+      const database = await getDb();
+      if (!database) return { enabled: false };
+      const rows = await database
+        .select()
+        .from(systemSettings)
+        .where(eq(systemSettings.key, HANDOUT_SIDEBAR_KEY));
+      if (rows.length === 0) return { enabled: false };
+      return { enabled: rows[0].value === 'true' };
+    } catch {
+      return { enabled: false };
+    }
+  }),
+
+  // 管理員設定講義章節側欄開關
+  setHandoutSidebar: adminProcedure
+    .input(z.object({ enabled: z.boolean() }))
+    .mutation(async ({ input }) => {
+      try {
+        await setToggleValue(HANDOUT_SIDEBAR_KEY, input.enabled);
+        return { success: true };
+      } catch (error) {
+        console.error('[featureToggles.setHandoutSidebar] 錯誤:', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: '更新講義章節側欄開關失敗',
         });
       }
     }),

@@ -73,10 +73,17 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const selectedBook = allBooks.find(b => b.id === selectedBookId);
   const bookId = selectedBookId;
   const pdfUrl = selectedBook?.pdfUrl ?? initialPdfUrl;
+  // 判斷是否為講義書本
+  const isHandout = (selectedBook as any)?.contentType === 'handout';
+  // 講義章節側欄開關（從後台讀取）
+  const { data: handoutSidebarData } = trpc.featureToggles.getHandoutSidebar.useQuery();
+  const handoutSidebarEnabled = handoutSidebarData?.enabled ?? false;
+  // 講義書本且開關關閉時，隱藏側欄
+  const shouldHideSidebar = isHandout && !handoutSidebarEnabled;
 
   const [currentPage, setCurrentPage] = useState(1);
   const [pageInputValue, setPageInputValue] = useState("1"); // 頁碼輸入框的顯示値（分離變數與顯示）
-  const [showSidebar, setShowSidebar] = useState(true);
+  const [showSidebar, setShowSidebar] = useState(false); // 預設收合
   // 電腦版預設開啟 AI 問答面板，iPad/觸控裝置預設關閉
   const [showChat, setShowChat] = useState(() => {
     // 知識點面板預設關閉（知識點功能已隱藏，避免空白面板佔版面）
@@ -1782,7 +1789,7 @@ ${base}`;
       )}
 
       {/* 左側章節列表 */}
-      {showSidebar && !isPdfFullscreen && (
+      {showSidebar && !isPdfFullscreen && !shouldHideSidebar && (
         <div className="w-52 flex-shrink-0 border-r border-border overflow-y-auto bg-muted/20" style={{ fontSize: `${Math.max(11, fontSize - 2)}px` }}>
           <div className="p-3">
             <p className="font-semibold text-muted-foreground mb-1 uppercase tracking-wide" style={{ fontSize: `${Math.max(9, fontSize - 5)}px` }}>{topChapters.length > 0 ? '章節目錄' : '頁碼跳頁'}</p>
@@ -1971,6 +1978,7 @@ ${base}`;
         <div className="flex flex-col border-b border-border bg-background flex-shrink-0 select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}>
           {/* 第一排：目錄 + 書本選擇 + 頁碼 + 縮放 + 截圖 + AI問答開關 */}
           <div className="flex items-center gap-1.5 px-3 pt-2 pb-1 min-w-0 flex-wrap select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none' }}>
+            {!shouldHideSidebar && (
             <button
               className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg hover:bg-muted transition-colors flex-shrink-0 text-muted-foreground"
               onClick={() => setShowSidebar(!showSidebar)}
@@ -1979,6 +1987,7 @@ ${base}`;
               <BookMarked className="w-3.5 h-3.5" />
               <span>{showSidebar ? '收合章節' : '展開章節'}</span>
             </button>
+            )}
             <div className="flex-1 min-w-0 overflow-hidden" style={{ minWidth: 80 }}>{bookPickerUI}</div>
             {/* 頁碼控制 */}
             <div className="flex items-center gap-1 bg-muted/60 rounded-lg px-1.5 py-1 flex-shrink-0">

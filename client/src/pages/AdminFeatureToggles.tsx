@@ -6,7 +6,7 @@ import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { BarChart3, BookOpen, FileEdit, Library, Scale, MessageCircle, GraduationCap, Settings2, Eye, EyeOff, Users, Lock, ShieldOff, ShieldCheck, Globe, EyeOff as EyeOffIcon, CheckSquare, Square, FileDown, Calculator, Video, KeyRound, LayoutGrid, Brain } from "lucide-react";
+import { BarChart3, BookOpen, FileEdit, Library, Scale, MessageCircle, GraduationCap, Settings2, Eye, EyeOff, Users, Lock, ShieldOff, ShieldCheck, Globe, EyeOff as EyeOffIcon, CheckSquare, Square, FileDown, Calculator, Video, KeyRound, LayoutGrid, Brain, BookMarked } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -230,6 +230,28 @@ export default function AdminFeatureToggles() {
   const handleAiChatPanelToggle = (enabled: boolean) => {
     setAiChatPanelPending(true);
     setAiChatPanelMutation.mutate({ enabled });
+  };
+
+  // 講義章節側欄開關
+  const { data: handoutSidebarData, isLoading: handoutSidebarLoading, refetch: refetchHandoutSidebar } = trpc.featureToggles.getHandoutSidebar.useQuery();
+  const [handoutSidebarPending, setHandoutSidebarPending] = useState(false);
+  const setHandoutSidebarMutation = trpc.featureToggles.setHandoutSidebar.useMutation({
+    onSuccess: (_, variables) => {
+      toast.success(variables.enabled ? '✅ 已開啟講義章節側欄' : '🔒 已關閉講義章節側欄');
+      refetchHandoutSidebar();
+      setHandoutSidebarPending(false);
+    },
+    onError: (error) => {
+      toast.error(`更新失敗：${error.message}`);
+      setHandoutSidebarPending(false);
+    },
+  });
+  const handoutSidebarEnabled = handoutSidebarPending
+    ? setHandoutSidebarMutation.variables?.enabled ?? (handoutSidebarData?.enabled ?? false)
+    : (handoutSidebarData?.enabled ?? false);
+  const handleHandoutSidebarToggle = (enabled: boolean) => {
+    setHandoutSidebarPending(true);
+    setHandoutSidebarMutation.mutate({ enabled });
   };
 
   // AI 變化題開關
@@ -699,6 +721,37 @@ export default function AdminFeatureToggles() {
               checked={aiChatPanelEnabled}
               onCheckedChange={handleAiChatPanelToggle}
               disabled={aiChatPanelLoading || aiChatPanelPending}
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* 講義章節側欄開關 */}
+      <Card className={`border-2 ${handoutSidebarEnabled ? 'border-orange-300 bg-orange-50/30' : 'border-gray-200'}`}>
+        <CardContent className="pt-6">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <div className={`p-3 rounded-xl ${handoutSidebarEnabled ? 'bg-orange-100' : 'bg-gray-100'}`}>
+                <BookMarked className={`w-6 h-6 ${handoutSidebarEnabled ? 'text-orange-600' : 'text-gray-400'}`} />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <h2 className="text-base font-bold">講義章節側欄</h2>
+                  <Badge className={handoutSidebarEnabled ? 'bg-orange-100 text-orange-700 border-orange-300' : 'bg-gray-100 text-gray-500 border-gray-300'} variant="outline">
+                    {handoutSidebarEnabled ? '✅ 已開啟' : '🔒 已關閉'}
+                  </Badge>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {handoutSidebarEnabled
+                    ? '講義書本左側顯示章節目錄側欄，學生可點擊章節跳頁。'
+                    : '已關閉講義章節側欄，講義書本直接顯示 PDF，不顯示章節目錄。適合單純上傳 PDF 講義不需設定章節的情境。'}
+                </p>
+              </div>
+            </div>
+            <Switch
+              checked={handoutSidebarEnabled}
+              onCheckedChange={handleHandoutSidebarToggle}
+              disabled={handoutSidebarLoading || handoutSidebarPending}
             />
           </div>
         </CardContent>
