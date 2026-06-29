@@ -1657,8 +1657,6 @@ ${base}`;
     </div>
   );
 
-  const isHandout = (selectedBook as any)?.contentType === 'handout';
-
   if (!pdfUrl) return (
     <div className="flex-1 flex flex-col items-center justify-center gap-4">
       <div className="text-center text-muted-foreground">
