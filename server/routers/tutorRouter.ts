@@ -1561,6 +1561,7 @@ export const tutorPublicRouter = router({
             books: [],
             isHandoutEntry: true,
             handoutCount: handoutBooks.length,
+            subjectCount: handoutSubCatIds.size,
           });
         }
         continue;
