@@ -307,10 +307,12 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   React.useEffect(() => {
     if (lastPageData?.lastPage && lastPageData.lastPage > 1 && lastPageRestoredRef.current !== bookId) {
       lastPageRestoredRef.current = bookId ?? null;
-      setCurrentPage(lastPageData.lastPage);
-      setPageInputValue(String(lastPageData.lastPage));
+      const totalPages = selectedBook?.totalPages;
+      const safePage = totalPages ? Math.min(lastPageData.lastPage, totalPages) : lastPageData.lastPage;
+      setCurrentPage(safePage);
+      setPageInputValue(String(safePage));
     }
-  }, [lastPageData, bookId]);
+  }, [lastPageData, bookId, selectedBook?.totalPages]);
   // 換頁時儲存（防抖 2 秒）
   const saveLastPageTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   React.useEffect(() => {
