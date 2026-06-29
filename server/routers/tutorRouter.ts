@@ -731,11 +731,20 @@ export const tutorPublicRouter = router({
         .where(eq(smartBooks.id, input.bookId));
       if (!book) return null;
       // 查詢書本對應的 subjectId
-      const [subjectLink] = await db
-        .select({ subjectId: tutorSubjectBooks.subjectId })
-        .from(tutorSubjectBooks)
-        .where(eq(tutorSubjectBooks.smartBookId, input.bookId))
-        .limit(1);
+      let subjectLink: { subjectId: number | null } | undefined;
+      try {
+        [subjectLink] = await db
+          .select({ subjectId: tutorSubjectBooks.subjectId })
+          .from(tutorSubjectBooks)
+          .where(eq(tutorSubjectBooks.smartBookId, input.bookId))
+          .limit(1);
+      } catch (error) {
+        if (process.env.NODE_ENV === "development" && ctx.user.openId === "local-dev-admin") {
+          console.warn("[tutorPublic.getBookDetail] Skipping subject lookup in local development:", error);
+        } else {
+          throw error;
+        }
+      }
       return { ...book, subjectId: subjectLink?.subjectId ?? null };
     }),
 
@@ -2732,17 +2741,47 @@ ${aiAnswer.slice(0, 1500)}
         })
         .from(smartBookChapters)
         .where(and(eq(smartBookChapters.bookId, input.bookId), eq(smartBookChapters.isEnabled, 1)))
-        .orderBy(asc(smartBookChapters.startPage), asc(smartBookChapters.sortOrder), asc(smartBookChapters.id));
+        .orderBy(asc(smartBookChapters.sortOrder), asc(smartBookChapters.startPage), asc(smartBookChapters.id));
 
       // 取得用戶已解鎖的章節 ID
-      const unlocks = await db.select({ chapterId: userChapterUnlocks.chapterId })
-        .from(userChapterUnlocks)
-        .where(and(eq(userChapterUnlocks.userId, ctx.user.id), eq(userChapterUnlocks.bookId, input.bookId)));
+      let unlocks: Array<{ chapterId: number }> = [];
+      try {
+        unlocks = await db.select({ chapterId: userChapterUnlocks.chapterId })
+          .from(userChapterUnlocks)
+          .where(and(eq(userChapterUnlocks.userId, ctx.user.id), eq(userChapterUnlocks.bookId, input.bookId)));
+      } catch (error) {
+        if (process.env.NODE_ENV === "development" && ctx.user.openId === "local-dev-admin") {
+          console.warn("[tutorChat.getChapters] Skipping unlock lookup in local development:", error);
+        } else {
+          throw error;
+        }
+      }
       const unlockedIds = new Set(unlocks.map(u => u.chapterId));
+      const chapterById = new Map(chapters.map(ch => [ch.id, ch]));
+      const topChapterById = new Map<number, typeof chapters[number]>();
+      const getTopChapter = (chapter: typeof chapters[number]) => {
+        const cached = topChapterById.get(chapter.id);
+        if (cached) return cached;
+        let current = chapter;
+        const seen = new Set<number>();
+        while (current.parentChapterId && !seen.has(current.id)) {
+          seen.add(current.id);
+          const parent = chapterById.get(current.parentChapterId);
+          if (!parent) break;
+          current = parent;
+        }
+        topChapterById.set(chapter.id, current);
+        return current;
+      };
+      const isChapterUnlocked = (chapter: typeof chapters[number]) => {
+        if (chapter.accessType === 'free' || unlockedIds.has(chapter.id)) return true;
+        const topChapter = getTopChapter(chapter);
+        return topChapter.accessType === 'free' || unlockedIds.has(topChapter.id);
+      };
 
       return chapters.map(ch => ({
         ...ch,
-        isUnlocked: ch.accessType === 'free' || unlockedIds.has(ch.id),
+        isUnlocked: isChapterUnlocked(ch),
       }));
     }),
 

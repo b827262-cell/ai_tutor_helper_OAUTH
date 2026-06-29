@@ -158,7 +158,9 @@ class SDKServer {
   }
 
   private getSessionSecret() {
-    const secret = ENV.cookieSecret;
+    const secret =
+      ENV.cookieSecret ||
+      (process.env.NODE_ENV === "development" ? "local-development-cookie-secret" : "");
     return new TextEncoder().encode(secret);
   }
 
@@ -174,7 +176,9 @@ class SDKServer {
     return this.signSession(
       {
         openId,
-        appId: ENV.appId,
+        appId:
+          ENV.appId ||
+          (process.env.NODE_ENV === "development" ? "local-dev-app" : ""),
         name: options.name || "",
       },
       options
@@ -275,6 +279,45 @@ class SDKServer {
 
     // If user not in DB, sync from OAuth server automatically
     if (!user) {
+      if (process.env.NODE_ENV === "development" && sessionUserId === "local-dev-admin") {
+        return {
+          id: 0,
+          openId: sessionUserId,
+          name: session.name || "本機開發管理員",
+          email: "dev-admin@local.test",
+          loginMethod: "dev",
+          role: "admin",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          lastSignedIn: signedInAt.toISOString(),
+          subscriptionPlan: "free",
+          subscriptionExpiresAt: null,
+          examType: null,
+          examTarget: null,
+          studentStatus: null,
+          nickname: "本機管理員",
+          credits: 999,
+          permanentCredits: 999,
+          dailyCredits: 0,
+          subjectCategory: null,
+          teacherId: null,
+          studentType: "general",
+          teachingRole: null,
+          gender: null,
+          chatStyle: "sister_kind",
+          lastDailyGrantDate: null,
+          dailyEarnedCredits: 0,
+          dailyEarnedDate: null,
+          isFirstLogin: 0,
+          isBanned: 0,
+          banReason: null,
+          bannedAt: null,
+          identityType: "ibrain",
+          memberAccount: null,
+          trialResetDate: null,
+          watermarkCode: null,
+        } as unknown as User;
+      }
       try {
         const userInfo = await this.getUserInfoWithJwt(sessionCookie ?? "");
         await db.upsertUser({

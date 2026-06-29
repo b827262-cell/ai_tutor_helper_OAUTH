@@ -29,6 +29,7 @@ interface OcrSelectionBoxProps {
   onNextPage?: (rect: SelectionRect) => void;
   /** 是否已有第一張暫存截圖（顯示「+1頁」按鈕樣式變化） */
   hasPendingCrop?: boolean;
+  confirmLabel?: string;
 }
 
 const HANDLE_SIZE = 32; // px，觸控控制點大小（iPad 友善）
@@ -47,6 +48,7 @@ export default function OcrSelectionBox({
   maskMode = false,
   onNextPage,
   hasPendingCrop = false,
+  confirmLabel,
 }: OcrSelectionBoxProps) {
   // 初始選取框：置中 60% x 40%
   const [rect, setRect] = useState<SelectionRect>({ x: 20, y: 10, width: 60, height: 40 });
@@ -280,7 +282,7 @@ export default function OcrSelectionBox({
             onTouchStart={e => { e.stopPropagation(); e.preventDefault(); }}
             onClick={() => onConfirm(rect)}
           >
-            {maskMode ? '🚫 確認遮住' : '✓ OCR 辨識'}
+            {maskMode ? '🚫 確認遮住' : (confirmLabel ?? '✓ OCR 辨識')}
           </button>
         </div>
 

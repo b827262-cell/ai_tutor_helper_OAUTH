@@ -434,7 +434,15 @@ export const appRouter = router({
       const db2 = await getDb();
       if (!db2) return { order: null, hidden: null };
       const { userPreferences } = await import('../drizzle/schema');
-      const rows = await db2.select().from(userPreferences).where(eq(userPreferences.userId, ctx.user.id)).limit(1);
+      let rows: Array<typeof userPreferences.$inferSelect> = [];
+      try {
+        rows = await db2.select().from(userPreferences).where(eq(userPreferences.userId, ctx.user.id)).limit(1);
+      } catch (error: any) {
+        if (error?.code === 'ER_NO_SUCH_TABLE' || String(error?.message ?? '').includes('user_preferences')) {
+          return { order: null, hidden: null };
+        }
+        throw error;
+      }
       if (rows.length === 0) return { order: null, hidden: null };
       let order: string[] | null = null;
       let hidden: string[] | null = null;
@@ -453,14 +461,20 @@ export const appRouter = router({
         const db2 = await getDb();
         if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
         const { userPreferences } = await import('../drizzle/schema');
-        const existing = await db2.select().from(userPreferences).where(eq(userPreferences.userId, ctx.user.id)).limit(1);
-        const now = Date.now();
-        const updateData: any = { sidebarOrder: JSON.stringify(input.order), updatedAt: now };
-        if (input.hidden !== undefined) updateData.sidebarHidden = JSON.stringify(input.hidden);
-        if (existing.length > 0) {
-          await db2.update(userPreferences).set(updateData).where(eq(userPreferences.userId, ctx.user.id));
-        } else {
-          await db2.insert(userPreferences).values({ userId: ctx.user.id, ...updateData });
+        try {
+          const existing = await db2.select().from(userPreferences).where(eq(userPreferences.userId, ctx.user.id)).limit(1);
+          const now = Date.now();
+          const updateData: any = { sidebarOrder: JSON.stringify(input.order), updatedAt: now };
+          if (input.hidden !== undefined) updateData.sidebarHidden = JSON.stringify(input.hidden);
+          if (existing.length > 0) {
+            await db2.update(userPreferences).set(updateData).where(eq(userPreferences.userId, ctx.user.id));
+          } else {
+            await db2.insert(userPreferences).values({ userId: ctx.user.id, ...updateData });
+          }
+        } catch (error: any) {
+          if (!(error?.code === 'ER_NO_SUCH_TABLE' || String(error?.message ?? '').includes('user_preferences'))) {
+            throw error;
+          }
         }
         return { success: true };
       }),
@@ -13080,6 +13094,15 @@ ${contentSummary}`;
     // 獲取用戶點數餘額
     getBalance: protectedProcedure
       .query(async ({ ctx }) => {
+        if (process.env.NODE_ENV === "development" && ctx.user.openId === "local-dev-admin") {
+          return {
+            success: true,
+            balance: 999,
+            permanentCredits: 999,
+            dailyCredits: 0,
+          };
+        }
+
         const detail = await db.getUserCreditsDetail(ctx.user.id);
         return {
           success: true,
@@ -13197,6 +13220,20 @@ ${contentSummary}`;
       }))
       .mutation(async ({ ctx, input }) => {
         try {
+          if (process.env.NODE_ENV === "development" && ctx.user.openId === "local-dev-admin") {
+            console.log('[deductCredits] local-dev-admin development bypass:', {
+              amount: input.amount,
+              type: input.type,
+              description: input.description,
+            });
+            return {
+              success: true,
+              balance: 999,
+              permanentCredits: 999,
+              dailyCredits: 0,
+            };
+          }
+
           console.log('[deductCredits] 開始扣點:', { userId: ctx.user.id, amount: input.amount, type: input.type });
           
           const success = await db.deductUserCredits(
@@ -13356,6 +13393,19 @@ ${contentSummary}`;
     // 自動發放首次登入贈點和每日贈點（登入時呼叫）
     autoGrant: protectedProcedure
       .mutation(async ({ ctx }) => {
+        if (process.env.NODE_ENV === "development" && ctx.user.openId === "local-dev-admin") {
+          return {
+            success: true,
+            initialGranted: false,
+            initialAmount: 0,
+            dailyGranted: false,
+            dailyAmount: 0,
+            balance: 999,
+            permanentCredits: 999,
+            dailyCredits: 0,
+          };
+        }
+
         const [initialResult, dailyResult] = await Promise.all([
           db.grantInitialCreditsIfNeeded(ctx.user.id),
           db.grantDailyCreditsIfNeeded(ctx.user.id),
