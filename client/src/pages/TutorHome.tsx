@@ -97,6 +97,17 @@ function SubjectList({
           )}
           {/* 搜尋欄 + 助教群答疑按鈕 */}
           <div className="flex items-center gap-2 w-full max-w-2xl">
+            {/* 講義入口：搜尋框左邊的小按鈕 */}
+            {groupedBooks.some((g) => (g as any).isHandoutEntry) && (
+              <button
+                onClick={() => { window.location.href = '/smart-books?view=handouts&from=home'; }}
+                className="flex items-center gap-1.5 shrink-0 px-3 h-10 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 hover:border-indigo-300 transition-all text-sm text-gray-600 hover:text-indigo-700"
+                title="講義專區"
+              >
+                <span className="text-base">📋</span>
+                <span className="font-medium">講義</span>
+              </button>
+            )}
             <div className="relative flex-1">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
@@ -197,26 +208,7 @@ function SubjectList({
               </div>
             ) : (
               <div className="space-y-10">
-                {/* 講義入口：固定顯示在最上方 */}
-                {groupedBooks.some((g) => (g as any).isHandoutEntry) && (() => {
-                  const handoutGroup = groupedBooks.find((g) => (g as any).isHandoutEntry)!;
-                  return (
-                    <button
-                      key="handout-entry"
-                      onClick={() => { window.location.href = '/smart-books?view=handouts&from=home'; }}
-                      className="w-full text-left"
-                    >
-                      <div className="rounded-2xl border border-gray-200 bg-white p-4 flex items-center gap-4 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all">
-                        <div className="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center text-xl flex-shrink-0">📋</div>
-                        <div className="flex-1">
-                          <h2 className="text-base font-bold text-foreground">{handoutGroup.subjectName}</h2>
-                          <p className="text-muted-foreground text-xs mt-0.5">共 {(handoutGroup as any).handoutCount} 本講義，涉及 {(handoutGroup as any).subjectCount} 個科目，點擊瀏覽</p>
-                        </div>
-                        <div className="text-muted-foreground text-xl">›</div>
-                      </div>
-                    </button>
-                  );
-                })()}
+                {/* 講義入口已移至搜尋框左邊 */}
                 {groupedBooks.filter((g) => !(g as any).isHandoutEntry).map((group) => {
                   // 一般分類
                   return (
