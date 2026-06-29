@@ -219,7 +219,9 @@ function MultiBookChat({ books, onBack }: { books: any[]; onBack: () => void }) 
 }
 
 // ===== 講義專區頁 =====
-function HandoutList({ onSelectBook, onBack }: { onSelectBook: (book: any) => void; onBack: () => void }) {
+function HandoutList({ onBack }: { onBack: () => void }) {
+  const [, navigate] = useLocation();
+  const goToBook = (book: any) => { navigate(`/tutor/chat/${book.id}`); };
   const { data: books, isLoading } = trpc.smartBookStudent.list.useQuery();
   const { data: categories, isLoading: catLoading } = trpc.smartBookStudent.listCategories.useQuery();
   const [searchQuery, setSearchQuery] = useState("");
@@ -309,15 +311,8 @@ function HandoutList({ onSelectBook, onBack }: { onSelectBook: (book: any) => vo
             <div
               key={book.id}
               className="flex items-center gap-3 bg-white border rounded-xl p-3 hover:shadow-md hover:border-purple-200 transition-all cursor-pointer"
-              onClick={() => onSelectBook(book)}
+              onClick={() => goToBook(book)}
             >
-              <div className="w-10 h-14 rounded-lg overflow-hidden flex-shrink-0 bg-gradient-to-br from-purple-50 to-indigo-100 flex items-center justify-center">
-                {book.coverImageUrl ? (
-                  <img src={book.coverImageUrl} alt={book.title} className="w-full h-full object-contain" />
-                ) : (
-                  <FileText className="w-5 h-5 text-purple-200" />
-                )}
-              </div>
               <div className="flex-1 min-w-0">
                 <h3 className="font-semibold text-sm line-clamp-2 leading-snug">{book.title}</h3>
                 {(book as any).author && <p className="text-xs text-gray-400 mt-0.5">{(book as any).author}</p>}
@@ -353,15 +348,8 @@ function HandoutList({ onSelectBook, onBack }: { onSelectBook: (book: any) => vo
                       <div
                         key={book.id}
                         className="flex items-center gap-3 bg-white border rounded-xl p-3 hover:shadow-md hover:border-purple-200 transition-all cursor-pointer"
-                        onClick={() => onSelectBook(book)}
+                        onClick={() => goToBook(book)}
                       >
-                        <div className="w-10 h-14 rounded-lg overflow-hidden flex-shrink-0 bg-gradient-to-br from-purple-50 to-indigo-100 flex items-center justify-center">
-                          {book.coverImageUrl ? (
-                            <img src={book.coverImageUrl} alt={book.title} className="w-full h-full object-contain" />
-                          ) : (
-                            <FileText className="w-5 h-5 text-purple-200" />
-                          )}
-                        </div>
                         <div className="flex-1 min-w-0">
                           <h3 className="font-semibold text-sm hover:text-purple-600 transition-colors line-clamp-2 leading-snug">{book.title}</h3>
                           {(book as any).author && <p className="text-xs text-gray-400 mt-0.5">{(book as any).author}</p>}
@@ -388,15 +376,8 @@ function HandoutList({ onSelectBook, onBack }: { onSelectBook: (book: any) => vo
                   <div
                     key={book.id}
                     className="flex items-center gap-3 bg-white border rounded-xl p-3 hover:shadow-md hover:border-purple-200 transition-all cursor-pointer"
-                    onClick={() => onSelectBook(book)}
+                    onClick={() => goToBook(book)}
                   >
-                    <div className="w-10 h-14 rounded-lg overflow-hidden flex-shrink-0 bg-gradient-to-br from-purple-50 to-indigo-100 flex items-center justify-center">
-                      {book.coverImageUrl ? (
-                        <img src={book.coverImageUrl} alt={book.title} className="w-full h-full object-contain" />
-                      ) : (
-                        <FileText className="w-5 h-5 text-purple-200" />
-                      )}
-                    </div>
                     <div className="flex-1 min-w-0">
                       <h3 className="font-semibold text-sm line-clamp-2 leading-snug">{book.title}</h3>
                       {(book as any).author && <p className="text-xs text-gray-400 mt-0.5">{(book as any).author}</p>}
@@ -1283,7 +1264,6 @@ export default function SmartBooks() {
   if (view === "handouts") {
     return (
       <HandoutList
-        onSelectBook={handleSelectBook}
         onBack={() => {
           if (fromHome) {
             window.location.href = '/';
