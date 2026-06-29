@@ -314,7 +314,6 @@ export default function StudyHelpNotes() {
   const [pasteTitle, setPasteTitle] = useState("");
   const [pasteTag, setPasteTag] = useState("");
   const [showTagSuggestions, setShowTagSuggestions] = useState(false);
-  const [highlights, setHighlights] = useState<Highlight[]>([]);
   const highlightSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [noteInput, setNoteInput] = useState("");
   const [editingNote, setEditingNote] = useState(false);
@@ -347,7 +346,6 @@ export default function StudyHelpNotes() {
   const prevNoteIdRef = useRef<number | null>(null);
   if (fullNote && fullNote.id !== prevNoteIdRef.current) {
     prevNoteIdRef.current = fullNote.id;
-    try { setHighlights(fullNote.highlights ? JSON.parse(fullNote.highlights) : []); } catch { setHighlights([]); }
     setNoteInput(fullNote.note || "");
     setEditingNote(false);
   }
@@ -362,7 +360,6 @@ export default function StudyHelpNotes() {
       utils.savedNotes.list.invalidate();
       utils.savedNotes.totalCount.invalidate();
       setSelectedNoteId(null);
-      setHighlights([]);
       setNoteInput("");
       toast.success("已刪除");
     },
@@ -426,17 +423,7 @@ export default function StudyHelpNotes() {
     } as any);
   };
 
-  const handleAddHighlight = useCallback((h: Highlight) => {
-    setHighlights((prev) => {
-      const next = [...prev, h];
-      if (highlightSaveTimer.current) clearTimeout(highlightSaveTimer.current);
-      highlightSaveTimer.current = setTimeout(() => {
-        if (selectedNoteId) updateMutation.mutate({ id: selectedNoteId, highlights: JSON.stringify(next) });
-      }, 800);
-      return next;
-    });
-    toast.success("標記已儲存", { duration: 1200 });
-  }, [selectedNoteId]);
+
 
   const allTags = (examTags as any[]) ?? [];
   const notes = (studyNotes as any[]) ?? [];
@@ -694,14 +681,10 @@ export default function StudyHelpNotes() {
                   </button>
                 </div>
 
-                {/* 筆記內容（螢光筆） */}
-                <div className="flex-1 overflow-y-auto px-5 py-4 text-sm leading-relaxed" style={{ position: "relative" }}>
+                {/* 筆記內容（純文字） */}
+                <div className="flex-1 overflow-y-auto px-5 py-4 text-sm leading-relaxed">
                   {fullNote ? (
-                    <HighlightedContent
-                      content={fullNote.content}
-                      highlights={highlights}
-                      onAddHighlight={handleAddHighlight}
-                    />
+                    <PlainContent content={fullNote.content} />
                   ) : (
                     <div className="flex items-center justify-center py-8">
                       <Loader2 className="w-5 h-5 animate-spin text-blue-400" />
