@@ -164,6 +164,7 @@ interface WatermarkConfig {
 // 從獨立 types 檔案 re-export，讓外部可以不引入整個 PdfViewer 就能使用 types
 export type { AnnotationType, HighlightMark } from './PdfViewerTypes';
 import type { AnnotationType, HighlightMark } from './PdfViewerTypes';
+export type PdfPageAlignment = "left" | "center" | "right";
 
 interface PdfViewerProps {
   url: string | null | undefined;
@@ -243,6 +244,8 @@ interface PdfViewerProps {
   stickyNoteColor?: string;
   /** PDF 內容區元素準備就緒回就（暴露 containerRef 給父層，用於正確定位 OcrSelectionBox） */
   onContentAreaReady?: (el: HTMLDivElement | null) => void;
+  pageAlignment?: PdfPageAlignment;
+  pageMaxWidth?: number;
 }
 
 export default function PdfViewer({
@@ -287,6 +290,8 @@ export default function PdfViewer({
   onMaskDrawn,
   stickyNoteColor = "#FFFF99",
   onContentAreaReady,
+  pageAlignment = "center",
+  pageMaxWidth,
 }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
@@ -627,6 +632,11 @@ export default function PdfViewer({
 
   // 頁碼輸入框的本地狀態（讓使用者輸入時不立即跳頁）
   const [pageInput, setPageInput] = useState<string>("");
+  const pageJustifyContent = pageAlignment === "left"
+    ? "flex-start"
+    : pageAlignment === "right"
+    ? "flex-end"
+    : "center";
   // 同步 pageNumber 到 pageInput（外部跳頁時更新輸入框）
   useEffect(() => {
     setPageInput(String(pageNumber));
@@ -881,7 +891,10 @@ export default function PdfViewer({
   };
 
   // 計算實際渲染寬度：容器寬度 * scale（留 8px padding 兩側）
-  const renderWidth = Math.max(200, (containerWidth - 8) * scale);
+  const pageBaseWidth = pageMaxWidth
+    ? Math.min(containerWidth - 8, pageMaxWidth)
+    : containerWidth - 8;
+  const renderWidth = Math.max(200, pageBaseWidth * scale);
 
   // Touch swipe 手勢翻頁（PAD 友善）
   const touchStartX = useRef<number | null>(null);
@@ -1707,6 +1720,9 @@ export default function PdfViewer({
           // 書寫模式下強制禁止文字選取（防止 iOS 選取選單）
           WebkitUserSelect: (allowTextSelection && !highlightMode) ? undefined : 'none',
           WebkitTouchCallout: 'none',
+          display: 'flex',
+          justifyContent: pageJustifyContent,
+          alignItems: 'flex-start',
           // 拖曳模式：允許完整滾動（pan-x pan-y）
           // 書寫模式：只允許垂直滾動（pan-y），禁止水平滾動和系統縮放
           // 畫重點模式：禁止所有觸控滿動和縮放

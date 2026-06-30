@@ -49,6 +49,9 @@ import {
   PenLine,
   Scissors,
   NotebookPen,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { useLocation } from "wouter";
@@ -59,9 +62,11 @@ import FloatingVideoWindow from "@/components/FloatingVideoWindow";
 type View = "courses" | "course-detail" | "unit-player";
 type VideoSplitRatio = "3:7" | "1:1" | "7:3";
 type PdfPanelSide = "left" | "right";
+type PdfPageAlignment = "left" | "center" | "right";
 
 const VIDEO_SPLIT_RATIOS: readonly VideoSplitRatio[] = ["3:7", "1:1", "7:3"];
 const DEFAULT_VIDEO_SPLIT_RATIO: VideoSplitRatio = "3:7";
+const PDF_PAGE_ALIGNMENT_KEY = "ibrain_pdf_page_alignment";
 
 function getStoredVideoSplitRatio(): VideoSplitRatio {
   const saved = localStorage.getItem("videoCourse_splitRatio") as VideoSplitRatio | null;
@@ -442,9 +447,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
     // 先關閉懸浮視窗（unmount 會自動暫停影片），稍後再恢復主播放器
     setShowFloatingVideo(false);
     // 延遲 100ms 等待 FloatingVideoWindow unmount 完成後再播放主播放器
-    setTimeout(() => {
-      videoPlayerRef.current?.play();
-    }, 100);
+    videoPlayerRef.current?.pause();
   }, []);
   const [showResumeDialog, setShowResumeDialog] = useState(false); // 繼續播放詢問
   const [resumePositionSec, setResumePositionSec] = useState(0); // 上次播放位置
@@ -494,6 +497,14 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
   // PDF 智能書本功能（章節目錄、縮放、購書憑證）
   const [pdfCurrentPage, setPdfCurrentPage] = useState(1);
   const [pdfScale, setPdfScale] = useState(1.0);
+  const [pdfPageAlignment, setPdfPageAlignment] = useState<PdfPageAlignment>(() => {
+    const saved = localStorage.getItem(PDF_PAGE_ALIGNMENT_KEY);
+    return saved === "left" || saved === "center" || saved === "right" ? saved : "center";
+  });
+  const handlePdfPageAlignment = (alignment: PdfPageAlignment) => {
+    setPdfPageAlignment(alignment);
+    localStorage.setItem(PDF_PAGE_ALIGNMENT_KEY, alignment);
+  };
   // PDF 截圖
   const [pdfCaptureTs, setPdfCaptureTs] = useState<number>(0);
   const [pdfScreenshotSrc, setPdfScreenshotSrc] = useState<string | null>(null);
@@ -1891,6 +1902,27 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                     ><ZoomIn className="w-4 h-4" /></button>
                   </div>
 
+                  <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5">
+                    {([
+                      { value: "left" as const, icon: <AlignLeft className="w-4 h-4" />, title: "PDF align left" },
+                      { value: "center" as const, icon: <AlignCenter className="w-4 h-4" />, title: "PDF align center" },
+                      { value: "right" as const, icon: <AlignRight className="w-4 h-4" />, title: "PDF align right" },
+                    ]).map(item => (
+                      <button
+                        key={item.value}
+                        onClick={() => handlePdfPageAlignment(item.value)}
+                        className={`w-7 h-7 flex items-center justify-center rounded transition-colors ${
+                          pdfPageAlignment === item.value
+                            ? 'bg-primary text-white shadow-sm'
+                            : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                        }`}
+                        title={item.title}
+                      >
+                        {item.icon}
+                      </button>
+                    ))}
+                  </div>
+
                   <div className="flex-1" />
 
                   {/* 截圖和手寫筆記按鈕：僅在觸控裝置（iPad/平板）顯示 */}
@@ -1982,6 +2014,8 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                     externalPage={pdfCurrentPage}
                     onPageChange={(page) => setPdfCurrentPage(page)}
                     scale={pdfScale}
+                    pageAlignment={pdfPageAlignment}
+                    pageMaxWidth={860}
                     watermark={watermarkSettings}
                     voucherCode={myWatermarkCode}
                     captureTs={pdfCaptureTs}
