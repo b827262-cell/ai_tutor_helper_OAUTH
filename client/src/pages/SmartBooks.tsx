@@ -225,7 +225,8 @@ function HandoutList({ onBack }: { onBack: () => void }) {
   const { data: books, isLoading } = trpc.smartBookStudent.list.useQuery();
   const { data: categories, isLoading: catLoading } = trpc.smartBookStudent.listCategories.useQuery();
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
+  const [expandedHandoutId, setExpandedHandoutId] = useState<number | null>(null);
+  const [collapsedCategoryIds, setCollapsedCategoryIds] = useState<Set<number>>(new Set());
 
   const loading = isLoading || catLoading;
 
@@ -240,6 +241,66 @@ function HandoutList({ onBack }: { onBack: () => void }) {
         (b as any).author?.toLowerCase().includes(searchQuery.toLowerCase())
       )
     : allHandouts;
+
+  const toggleCategory = (categoryId: number) => {
+    setCollapsedCategoryIds(prev => {
+      const next = new Set(prev);
+      if (next.has(categoryId)) {
+        next.delete(categoryId);
+      } else {
+        next.add(categoryId);
+      }
+      return next;
+    });
+  };
+
+  const renderHandoutItem = (book: any) => {
+    const bookId = Number(book.id);
+    const isExpanded = expandedHandoutId === bookId;
+    const totalPages = (book as any).totalPages ?? (book as any).pageCount;
+    const author = (book as any).author;
+    const description = (book as any).description;
+
+    return (
+      <div
+        key={book.id}
+        className={`overflow-hidden rounded-lg border bg-white transition-all ${
+          isExpanded ? "border-slate-300 shadow-sm" : "border-gray-200 hover:border-slate-300"
+        }`}
+      >
+        <button
+          type="button"
+          className="flex w-full items-center gap-2 px-3 py-2 text-left"
+          onClick={() => setExpandedHandoutId(isExpanded ? null : bookId)}
+        >
+          <FileText className="h-4 w-4 flex-shrink-0 text-slate-500" />
+          <span className="min-w-0 flex-1 truncate text-sm font-medium text-gray-800">{book.title}</span>
+          {totalPages ? (
+            <span className="flex-shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-500">
+              {totalPages} 頁
+            </span>
+          ) : null}
+          <ChevronDown className={`h-4 w-4 flex-shrink-0 text-gray-400 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
+        </button>
+
+        {isExpanded && (
+          <div className="border-t border-gray-100 bg-slate-50 px-3 py-3">
+            <div className="space-y-1 text-xs text-gray-500">
+              {author ? <p>老師：{author}</p> : null}
+              {totalPages ? <p>頁數：共 {totalPages} 頁</p> : null}
+              {description ? <p className="line-clamp-2">簡介：{description}</p> : null}
+            </div>
+            <div className="mt-3 flex justify-end">
+              <Button size="sm" className="h-8 gap-1.5 rounded-lg" onClick={() => goToBook(book)}>
+                <BookOpen className="h-4 w-4" />
+                開啟講義
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   if (loading) {
     return (
@@ -273,8 +334,8 @@ function HandoutList({ onBack }: { onBack: () => void }) {
           <ChevronLeft className="w-4 h-4" />返回書架
         </button>
         <div className="flex items-center gap-2 flex-1">
-          <span className="text-xl">📋</span>
-          <h1 className="text-xl font-bold text-purple-700">講義專區</h1>
+          <FileText className="h-5 w-5 text-slate-500" />
+          <h1 className="text-xl font-bold text-slate-800">講義專區</h1>
           <span className="text-sm text-gray-400">({allHandouts.length} 本)</span>
         </div>
       </div>
@@ -284,9 +345,9 @@ function HandoutList({ onBack }: { onBack: () => void }) {
         <input
           type="text"
           value={searchQuery}
-          onChange={e => { setSearchQuery(e.target.value); setSelectedCategoryId(null); }}
+          onChange={e => { setSearchQuery(e.target.value); setExpandedHandoutId(null); }}
           placeholder="搜尋書名或老師名稱..."
-          className="w-full border border-gray-200 rounded-xl px-4 py-2 pl-9 text-sm focus:outline-none focus:border-purple-400"
+          className="w-full border border-gray-200 rounded-xl px-4 py-2 pl-9 text-sm focus:outline-none focus:border-slate-400"
         />
         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">🔍</span>
         {searchQuery && (
@@ -302,24 +363,12 @@ function HandoutList({ onBack }: { onBack: () => void }) {
         </div>
       ) : searchQuery.trim() ? (
         // 搜尋結果
-        <div className="space-y-2">
+        <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-2">
           {filteredHandouts.length === 0 ? (
-            <div className="text-center py-16 text-gray-400">
+            <div className="col-span-full text-center py-16 text-gray-400">
               <p>找不到符合的講義</p>
             </div>
-          ) : filteredHandouts.map(book => (
-            <div
-              key={book.id}
-              className="flex items-center gap-3 bg-white border rounded-xl p-3 hover:shadow-md hover:border-purple-200 transition-all cursor-pointer"
-              onClick={() => goToBook(book)}
-            >
-              <div className="flex-1 min-w-0">
-                <h3 className="font-semibold text-sm line-clamp-2 leading-snug">{book.title}</h3>
-                {(book as any).author && <p className="text-xs text-gray-400 mt-0.5">{(book as any).author}</p>}
-              </div>
-              <ChevronRight className="w-4 h-4 text-gray-300 flex-shrink-0" />
-            </div>
-          ))}
+          ) : filteredHandouts.map(renderHandoutItem)}
         </div>
       ) : (
         // 按科目分組顯示
@@ -327,36 +376,24 @@ function HandoutList({ onBack }: { onBack: () => void }) {
           {handoutCategories.map(cat => {
             const catHandouts = allHandouts.filter(b => Number((b as any).categoryId) === Number(cat.id));
             if (catHandouts.length === 0) return null;
-            const isExpanded = selectedCategoryId === null || selectedCategoryId === cat.id;
+            const isExpanded = !collapsedCategoryIds.has(Number(cat.id));
             return (
               <div key={cat.id}>
                 {/* 科目大標題 */}
                 <button
                   className="w-full flex items-center gap-2 mb-3 group"
-                  onClick={() => setSelectedCategoryId(selectedCategoryId === cat.id ? null : cat.id)}
+                  onClick={() => toggleCategory(Number(cat.id))}
                 >
-                  <span className="text-xl">{cat.icon}</span>
-                  <h2 className="text-base font-bold" style={{ color: cat.color }}>{cat.name}</h2>
+                  <BookOpen className="h-4 w-4 text-slate-500" />
+                  <h2 className="text-base font-bold text-slate-700">{cat.name}</h2>
                   <span className="text-xs text-gray-400 ml-1">({catHandouts.length} 本)</span>
                   <div className="flex-1 h-px bg-gray-100 ml-2" />
                   <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${isExpanded ? '' : '-rotate-90'}`} />
                 </button>
                 {/* 講義清單 */}
                 {isExpanded && (
-                  <div className="space-y-2">
-                    {catHandouts.map(book => (
-                      <div
-                        key={book.id}
-                        className="flex items-center gap-3 bg-white border rounded-xl p-3 hover:shadow-md hover:border-purple-200 transition-all cursor-pointer"
-                        onClick={() => goToBook(book)}
-                      >
-                        <div className="flex-1 min-w-0">
-                          <h3 className="font-semibold text-sm hover:text-purple-600 transition-colors line-clamp-2 leading-snug">{book.title}</h3>
-                          {(book as any).author && <p className="text-xs text-gray-400 mt-0.5">{(book as any).author}</p>}
-                        </div>
-                        <ChevronRight className="w-4 h-4 text-gray-300 flex-shrink-0" />
-                      </div>
-                    ))}
+                  <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-2">
+                    {catHandouts.map(renderHandoutItem)}
                   </div>
                 )}
               </div>
@@ -366,25 +403,13 @@ function HandoutList({ onBack }: { onBack: () => void }) {
           {uncatHandouts.length > 0 && (
             <div>
               <div className="flex items-center gap-2 mb-3">
-                <span className="text-xl">📂</span>
+                <BookOpen className="h-4 w-4 text-slate-500" />
                 <h2 className="text-base font-bold text-gray-600">其他講義</h2>
                 <span className="text-xs text-gray-400 ml-1">({uncatHandouts.length} 本)</span>
                 <div className="flex-1 h-px bg-gray-100 ml-2" />
               </div>
-              <div className="space-y-2">
-                {uncatHandouts.map(book => (
-                  <div
-                    key={book.id}
-                    className="flex items-center gap-3 bg-white border rounded-xl p-3 hover:shadow-md hover:border-purple-200 transition-all cursor-pointer"
-                    onClick={() => goToBook(book)}
-                  >
-                    <div className="flex-1 min-w-0">
-                      <h3 className="font-semibold text-sm line-clamp-2 leading-snug">{book.title}</h3>
-                      {(book as any).author && <p className="text-xs text-gray-400 mt-0.5">{(book as any).author}</p>}
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-gray-300 flex-shrink-0" />
-                  </div>
-                ))}
+              <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-2">
+                {uncatHandouts.map(renderHandoutItem)}
               </div>
             </div>
           )}
@@ -688,17 +713,17 @@ function BookList({ onSelectBook, onGoHandouts }: { onSelectBook: (book: any) =>
           {/* 講義專區入口卡片 */}
           {handoutBooksAll.length > 0 && (
             <div
-              className="flex items-center gap-4 bg-gradient-to-r from-purple-50 to-indigo-50 border border-purple-200 rounded-2xl p-4 cursor-pointer hover:shadow-md hover:border-purple-300 transition-all"
+              className="flex items-center gap-4 bg-white border border-gray-200 rounded-2xl p-4 cursor-pointer hover:shadow-md hover:border-slate-300 transition-all"
               onClick={onGoHandouts}
             >
-              <div className="w-12 h-12 rounded-xl bg-purple-100 flex items-center justify-center flex-shrink-0">
-                <span className="text-2xl">📋</span>
+              <div className="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center flex-shrink-0">
+                <FileText className="h-6 w-6 text-slate-600" />
               </div>
               <div className="flex-1 min-w-0">
-                <h2 className="font-bold text-purple-700 text-base">講義專區</h2>
-                <p className="text-xs text-purple-400 mt-0.5">共 {handoutBooksAll.length} 本講義{handoutSubCats.length > 0 ? `，涉及 ${handoutSubCats.length} 個科目` : ''}，點擊瀏覽</p>
+                <h2 className="font-bold text-slate-800 text-base">講義專區</h2>
+                <p className="text-xs text-gray-500 mt-0.5">共 {handoutBooksAll.length} 本講義{handoutSubCats.length > 0 ? `，涉及 ${handoutSubCats.length} 個科目` : ''}，點擊瀏覽</p>
               </div>
-              <ChevronRight className="w-5 h-5 text-purple-300 flex-shrink-0" />
+              <ChevronRight className="w-5 h-5 text-gray-300 flex-shrink-0" />
             </div>
           )}
           {/* 按類科分組顯示（只顯示書本） */}
