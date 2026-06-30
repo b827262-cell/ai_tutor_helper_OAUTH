@@ -57,6 +57,16 @@ import VideoPlayer, { type VideoPlayerHandle } from "@/components/VideoPlayer";
 import FloatingVideoWindow from "@/components/FloatingVideoWindow";
 
 type View = "courses" | "course-detail" | "unit-player";
+type VideoSplitRatio = "3:7" | "1:1" | "7:3";
+type PdfPanelSide = "left" | "right";
+
+const VIDEO_SPLIT_RATIOS: readonly VideoSplitRatio[] = ["3:7", "1:1", "7:3"];
+const DEFAULT_VIDEO_SPLIT_RATIO: VideoSplitRatio = "3:7";
+
+function getStoredVideoSplitRatio(): VideoSplitRatio {
+  const saved = localStorage.getItem("videoCourse_splitRatio") as VideoSplitRatio | null;
+  return saved && VIDEO_SPLIT_RATIOS.includes(saved) ? saved : DEFAULT_VIDEO_SPLIT_RATIO;
+}
 
 // ==================== 圖片裁切元件 ====================
 function ImageCropper({
@@ -405,10 +415,8 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
   const [lastQuestion, setLastQuestion] = useState(""); // 最後一次送出的問題文字
   const [showSavedQA, setShowSavedQA] = useState(false); // 收藏查詢面板
   // 左右分欄寬度比例 (知識點側欄 : 影片區)
-  const [splitRatio, setSplitRatio] = useState<"3:7" | "1:1" | "7:3">(
-    () => (localStorage.getItem('videoCourse_splitRatio') as "3:7" | "1:1" | "7:3") || "1:1"
-  );
-  const handleSplitRatio = (r: "3:7" | "1:1" | "7:3") => {
+  const [splitRatio, setSplitRatio] = useState<VideoSplitRatio>(() => getStoredVideoSplitRatio());
+  const handleSplitRatio = (r: VideoSplitRatio) => {
     setSplitRatio(r);
     localStorage.setItem('videoCourse_splitRatio', r);
   };
@@ -533,6 +541,21 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
   const [pdfSplitRatio, setPdfSplitRatio] = useState<'1:1' | '3:7' | '7:3'>(() => {
     try { const p = JSON.parse(localStorage.getItem(lsLayoutKey) || '{}'); return (p.pdfSplitRatio as '1:1' | '3:7' | '7:3') ?? '1:1'; } catch { return '1:1'; }
   });
+  const [pdfPanelSide, setPdfPanelSide] = useState<PdfPanelSide>(() => {
+    try {
+      const p = JSON.parse(localStorage.getItem(lsLayoutKey) || '{}');
+      return p.pdfPanelSide === 'right' ? 'right' : 'left';
+    } catch {
+      return 'left';
+    }
+  });
+  const handlePdfPanelSide = (side: PdfPanelSide) => {
+    setPdfPanelSide(side);
+    try {
+      const prev = JSON.parse(localStorage.getItem(lsLayoutKey) || '{}');
+      localStorage.setItem(lsLayoutKey, JSON.stringify({ ...prev, pdfPanelSide: side }));
+    } catch {}
+  };
   const [selectedChapterId, setSelectedChapterId] = useState<number | undefined>();
   const [selectedChapterTitle, setSelectedChapterTitle] = useState<string | undefined>();
   const [voucherDialogOpen, setVoucherDialogOpen] = useState(false);
@@ -898,7 +921,8 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
         bookPdfUrl: selectedBook.pdfUrl ?? undefined,
       } : {}),
     });
-    const newEntry: { q: string; a: string; imageUrl?: string; bookId?: number; bookTitle?: string; savedId?: number } = { q: questionText, a: resp.answer, imageUrl, bookId: selectedBook?.id, bookTitle: selectedBook?.title };
+    const answerText = typeof resp.answer === 'string' ? resp.answer : String(resp.answer);
+    const newEntry: { q: string; a: string; imageUrl?: string; bookId?: number; bookTitle?: string; savedId?: number } = { q: questionText, a: answerText, imageUrl, bookId: selectedBook?.id, bookTitle: selectedBook?.title };
     setInlineHistory(prev => [...prev, newEntry]);
     setTimeout(() => {
       inlineChatRef.current?.scrollTo({ top: inlineChatRef.current.scrollHeight, behavior: 'smooth' });
@@ -1144,7 +1168,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
         <h1 className="text-white font-semibold text-sm flex-1 truncate min-w-0">{unit.title}</h1>
 
         {/* PDF 書本選擇（暫時隱藏，統一在智能書本貼圖筆記） */}
-        {false && subjectBooks && subjectBooks.length > 0 && (
+        {false && (subjectBooks?.length ?? 0) > 0 && (
           <div className="flex items-center gap-1 shrink-0">
             <select
               value={selectedBookId ?? ""}
@@ -1164,7 +1188,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
               className="text-xs bg-gray-700 text-gray-200 border border-gray-600 rounded px-2 py-1 cursor-pointer"
             >
               <option value="">📖 選擇書本/講義</option>
-              {subjectBooks.map(b => (
+              {subjectBooks?.map(b => (
                 <option key={b.id} value={b.id}>{b.title}</option>
               ))}
             </select>
@@ -1226,14 +1250,6 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
             title="將影片變成懸浮小視窗（可邊看書邊看影片）"
           >
             ⧉ 懸浮視窗
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            className="bg-gray-700 border-gray-600 text-gray-200 hover:bg-gray-600"
-            onClick={() => { setShowSavedQA(true); refetchSavedQA(); }}
-          >
-            📑 我的收藏{savedQAList && savedQAList.length > 0 ? ` (${savedQAList.length})` : ''}
           </Button>
           <Button
             size="sm"
@@ -1588,13 +1604,14 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
         {(pdfMode === 'split' || pdfMode === 'pdf-only') && selectedBook && (
           <div
             style={{
-              order: -1,
+              order: pdfMode === 'pdf-only' ? 0 : (pdfPanelSide === 'left' ? -1 : 1),
               flex: pdfMode === 'pdf-only' ? 1 : '0 0 45%',
               minWidth: 0,
               display: 'flex',
               flexDirection: 'row',
               background: 'var(--background)',
-              borderRight: '1px solid var(--border)',
+              borderLeft: pdfPanelSide === 'right' ? '1px solid var(--border)' : undefined,
+              borderRight: pdfPanelSide === 'left' ? '1px solid var(--border)' : undefined,
               overflow: 'hidden',
             }}
           >
@@ -1798,6 +1815,29 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                         title={ratio === '7:3' ? 'PDF 大' : ratio === '1:1' ? '各半' : 'AI 大'}
                       >{ratio}</button>
                     ))}
+                  </div>
+                )}
+
+                {pdfMode === 'split' && (
+                  <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5 ml-1">
+                    <button
+                      onClick={() => handlePdfPanelSide('left')}
+                      className={`w-7 h-7 flex items-center justify-center rounded-md transition-colors ${
+                        pdfPanelSide === 'left' ? 'bg-primary text-white shadow-sm' : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                      }`}
+                      title="PDF 靠左"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => handlePdfPanelSide('right')}
+                      className={`w-7 h-7 flex items-center justify-center rounded-md transition-colors ${
+                        pdfPanelSide === 'right' ? 'bg-primary text-white shadow-sm' : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                      }`}
+                      title="PDF 靠右"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
                   </div>
                 )}
 
@@ -2054,7 +2094,7 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                     <div className="flex-1 overflow-hidden">
                       <DrawingCanvas
                         key={lectureDrawingKey}
-                        backgroundImage={lectureDrawingBg}
+                        backgroundImage={lectureDrawingBg ?? undefined}
                         backgroundFit={isTouchDevice ? 'fill' : 'contain'}
                         submitLabel="存入影音手稿"
                         initialPagesJson={lectureDrawingJson}

@@ -1,4 +1,5 @@
 import { useState, useRef } from "react";
+import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
+import { trpc } from "@/lib/trpc";
 
 interface QaItem {
   question: string;
@@ -27,6 +29,7 @@ interface SrtResult {
   filename: string;
   knowledge: KnowledgePoint[];
   correctedSrt: string;
+  sourceSrt?: string;
 }
 
 interface ProgressItem {
@@ -35,7 +38,50 @@ interface ProgressItem {
   error?: string;
 }
 
+function buildFallbackKnowledgeFromSrt(srtText: string, filename: string): KnowledgePoint[] {
+  const cues = srtText
+    .split(/\r?\n\r?\n/)
+    .map(block => {
+      const lines = block.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+      const timeLine = lines.find(line => line.includes("-->")) || "";
+      const startTime = timeLine.split("-->")[0]?.trim() || "00:00:00,000";
+      const text = lines
+        .filter(line => !/^\d+$/.test(line) && !line.includes("-->"))
+        .join(" ")
+        .replace(/\s+/g, " ")
+        .trim();
+      return { startTime, text };
+    })
+    .filter(cue => cue.text);
+
+  const groups: Array<{ startTime: string; texts: string[] }> = [];
+  for (let i = 0; i < cues.length; i += 8) {
+    groups.push({
+      startTime: cues[i]?.startTime || "00:00:00,000",
+      texts: cues.slice(i, i + 8).map(cue => cue.text),
+    });
+  }
+
+  return groups.slice(0, 20).map((group, index) => {
+    const summary = group.texts.join(" ").slice(0, 180);
+    return {
+      title: `${filename} 第 ${index + 1} 段`,
+      startTime: group.startTime,
+      summary,
+      qa: [{
+        question: "這一段老師主要在說什麼？",
+        answer: summary,
+      }],
+    };
+  });
+}
+
 export default function AdminSrtAnalyzer() {
+  const [, navigate] = useLocation();
+  const { data: featureToggleData } = trpc.featureToggles.getAll.useQuery(undefined, {
+    refetchOnWindowFocus: false,
+    staleTime: 30000,
+  });
   const [files, setFiles] = useState<File[]>([]);
   const [subject, setSubject] = useState("");
   const [examType, setExamType] = useState("");
@@ -48,6 +94,49 @@ export default function AdminSrtAnalyzer() {
   const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  const saveInteractiveClassroomPayload = async (result: SrtResult) => {
+    let srtText = result.correctedSrt || result.sourceSrt || "";
+    if (!srtText) {
+      const matchedFile = files.find(file =>
+        file.name.replace(/\.srt$/i, "") === result.filename ||
+        file.name === result.filename ||
+        result.filename.includes(file.name.replace(/\.srt$/i, ""))
+      );
+      if (matchedFile) {
+        srtText = await matchedFile.text();
+      }
+    }
+
+    const knowledge = result.knowledge?.length
+      ? result.knowledge
+      : buildFallbackKnowledgeFromSrt(srtText, result.filename);
+
+    if (!knowledge.length) {
+      toast.error("這筆結果沒有可用的字幕內容，請重新上傳 SRT 後再分析。");
+      return false;
+    }
+
+    const payload = JSON.stringify({
+      filename: result.filename,
+      startTime: result.startTime,
+      knowledge,
+      subject: subject.trim(),
+      examType: examType.trim(),
+    });
+
+    try {
+      localStorage.setItem("srt_interactive_classroom_preview", payload);
+      localStorage.setItem("srt_interactive_classroom_latest", payload);
+      sessionStorage.setItem("srt_interactive_classroom_preview", payload);
+      sessionStorage.setItem("srt_interactive_classroom_latest", payload);
+    } catch (error) {
+      console.warn("[SRT] Failed to store interactive classroom payload", error);
+      sessionStorage.setItem("srt_interactive_classroom_preview", payload);
+      sessionStorage.setItem("srt_interactive_classroom_latest", payload);
+    }
+    return true;
+  };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(e.target.files || []).filter(f =>
@@ -139,6 +228,9 @@ export default function AdminSrtAnalyzer() {
               ));
             } else if (event.type === "done") {
               setResults(event.results);
+              if (event.results?.[0] && (event.results[0].knowledge?.length || event.results[0].correctedSrt)) {
+                void saveInteractiveClassroomPayload(event.results[0]);
+              }
               toast.success(`分析完成！共 ${event.results.length} 個 SRT 檔案`);
             } else if (event.type === "error") {
               toast.error("分析失敗：" + event.message);
@@ -207,7 +299,14 @@ export default function AdminSrtAnalyzer() {
     toast.success("所有修正後 SRT 已下載");
   };
 
+  const handleOpenInteractiveClassroom = async (result: SrtResult) => {
+    const saved = await saveInteractiveClassroomPayload(result);
+    if (!saved) return;
+    navigate("/srt-interactive-classroom");
+  };
+
   const progressPercent = totalCount > 0 ? Math.round((currentProgress / totalCount) * 100) : 0;
+  const smartClassroomEnabled = featureToggleData?.toggles?.smart_classroom ?? true;
 
   const getStatusBadge = (status: ProgressItem["status"]) => {
     switch (status) {
@@ -412,10 +511,11 @@ export default function AdminSrtAnalyzer() {
             <CardContent className="space-y-3">
               {results.map((result, i) => (
                 <div key={i} className="border rounded-lg overflow-hidden">
-                  <button
-                    className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-muted/50 transition-colors"
-                    onClick={() => setExpandedIndex(expandedIndex === i ? null : i)}
-                  >
+                  <div className="w-full flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted/50 transition-colors">
+                    <button
+                      className="flex-1 flex items-center justify-between text-left"
+                      onClick={() => setExpandedIndex(expandedIndex === i ? null : i)}
+                    >
                     <div className="flex items-center gap-3">
                       <Badge variant="outline" className="text-xs font-mono">{result.startTime}</Badge>
                       <span className="font-medium text-sm">{result.filename}</span>
@@ -429,21 +529,57 @@ export default function AdminSrtAnalyzer() {
                       )}
                     </div>
                     {expandedIndex === i ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                  </button>
+                    </button>
+                    {smartClassroomEnabled && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => handleOpenInteractiveClassroom(result)}
+                        className="gap-2 shrink-0"
+                      >
+                        <Sparkles size={14} />
+                        試看互動智能課堂
+                      </Button>
+                    )}
+                  </div>
 
                   {expandedIndex === i && (
                     <div className="px-4 pb-4 space-y-4 border-t bg-muted/20">
                       {/* 下載修正後 SRT 按鈕 */}
                       {result.correctedSrt && (
                         <div className="pt-3">
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleDownloadCorrectedSrt(result)}
+                              className="gap-2 text-xs"
+                            >
+                              <Download size={12} />
+                              下載修正後 SRT（{result.filename}_corrected.srt）
+                            </Button>
+                            {smartClassroomEnabled && (result.knowledge.length > 0 || !!result.correctedSrt) && (
+                              <Button
+                                size="sm"
+                                onClick={() => handleOpenInteractiveClassroom(result)}
+                                className="gap-2 text-xs"
+                              >
+                                <Sparkles size={12} />
+                                試看互動智能課堂
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                      {!result.correctedSrt && smartClassroomEnabled && result.knowledge.length > 0 && (
+                        <div className="pt-3">
                           <Button
-                            variant="outline"
                             size="sm"
-                            onClick={() => handleDownloadCorrectedSrt(result)}
+                            onClick={() => handleOpenInteractiveClassroom(result)}
                             className="gap-2 text-xs"
                           >
-                            <Download size={12} />
-                            下載修正後 SRT（{result.filename}_corrected.srt）
+                            <Sparkles size={12} />
+                            試看互動智能課堂
                           </Button>
                         </div>
                       )}

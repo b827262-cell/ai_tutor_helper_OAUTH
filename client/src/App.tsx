@@ -135,6 +135,7 @@ const AccountingAssistant = lazy(() => import("./pages/AccountingAssistant"));
 const VideoCourse = lazy(() => import("./pages/VideoCourse"));
 const AdminVideoCourse = lazy(() => import("./pages/AdminVideoCourse"));
 const AdminSrtAnalyzer = lazy(() => import("./pages/AdminSrtAnalyzer"));
+const SrtInteractiveClassroom = lazy(() => import("./pages/SrtInteractiveClassroom"));
 const AdminOllamaRegions = lazy(() => import("./pages/AdminOllamaRegions"));
 const TTSDemo = lazy(() => import("./pages/TTSDemo"));
 const AdminStudentLearningHistory = lazy(() => import("./pages/AdminStudentLearningHistory"));
@@ -289,6 +290,7 @@ function Router() {
       <Route path="/video-course/:courseId" component={VideoCourse} />
       <Route path="/admin/video-course" component={AdminVideoCourse} />
       <Route path="/admin/srt-analyzer" component={AdminSrtAnalyzer} />
+      <Route path="/srt-interactive-classroom" component={SrtInteractiveClassroom} />
       <Route path="/admin/conversation-logs" component={AdminConversationLogs} />
       <Route path="/admin/banned-users" component={BannedUsers} />
       <Route path="/admin/ollama-regions" component={AdminOllamaRegions} />
