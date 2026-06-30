@@ -1273,6 +1273,73 @@ ${base}`;
     const delay = (needScaleReset || needLayoutChange) ? 350 : 0;
     setTimeout(() => setBookCaptureTs(Date.now()), delay);
   }, [showChat, showSidebar, pdfScale]);
+
+  const openFullPageScreenshotAi = React.useCallback(async () => {
+    setIsOcrMode(false);
+    setShowOcrChoiceMenu(false);
+    setTextSelectMode(false);
+
+    const fullDataUrl = pdfViewportCaptureFnRef.current?.();
+    if (!fullDataUrl) {
+      toast.error('整頁截圖失敗，請稍後再試');
+      return;
+    }
+
+    try {
+      let clipboardCopied = false;
+      try {
+        const img = new Image();
+        img.src = fullDataUrl;
+        await new Promise(resolve => { img.onload = resolve; });
+
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0);
+          await new Promise<void>((resolve) => {
+            canvas.toBlob(async (blob) => {
+              if (blob && navigator.clipboard?.write) {
+                try {
+                  await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                  clipboardCopied = true;
+                } catch {
+                  clipboardCopied = false;
+                }
+              }
+              resolve();
+            }, 'image/png');
+          });
+        }
+      } catch {
+        clipboardCopied = false;
+      }
+
+      setOcrScreenshotDataUrl(fullDataUrl);
+      setLastOcrScreenshotDataUrl(fullDataUrl);
+      setBaseOcrScreenshotDataUrl(fullDataUrl);
+      setMergedExtraPages(0);
+      setIsOcrScreenshot(true);
+      setIsTextSelectDialog(false);
+      setIsQuizPromptMode(false);
+      setShowScreenshotAdvanced(false);
+      setEditedPageText('');
+      setPageTextNextPageAdded(false);
+      setShowPageTextDialog(true);
+
+      toast.success(
+        clipboardCopied
+          ? '已框選整頁並複製圖片，可貼到 AI 後送出'
+          : '已框選整頁，可在截圖問 AI 視窗繼續操作',
+        { duration: 3000 }
+      );
+    } catch {
+      toast.error('整頁截圖失敗');
+    }
+  }, []);
   // 購書憑證
   const [voucherDialogOpen, setVoucherDialogOpen] = useState(false);
   const [voucherInput, setVoucherInput] = useState("");
@@ -2439,6 +2506,14 @@ ${base}`;
               >
                 <TextCursorInput className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">框選文字</span>
+              </button>
+              <button
+                onClick={openFullPageScreenshotAi}
+                className="flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors text-orange-600 hover:text-orange-700 hover:bg-orange-50 dark:hover:bg-orange-950/20"
+                title="框選目前整頁並開啟截圖問 AI"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">框選整頁</span>
               </button>
               {/* 螢光筆按鈕 */}
               <button
