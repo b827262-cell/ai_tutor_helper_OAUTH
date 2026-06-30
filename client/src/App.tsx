@@ -19,6 +19,7 @@ import { CreditRulesWelcomeModal } from "./components/CreditRulesWelcomeModal";
 import { IdentitySelectionModal } from "./components/IdentitySelectionModal";
 import { TrialUpgradeModal } from "./components/TrialUpgradeModal";
 import { useTrialUpgradePrompt } from "./_core/hooks/useTrialUpgradePrompt";
+import { Home as HomeIcon } from "lucide-react";
 
 // Lazy-loaded pages for code splitting
 const NotFound = lazy(() => import("@/pages/NotFound"));
@@ -426,7 +427,28 @@ function AppContent() {
           </div>
         </div>
       )}
+      <FixedHomeShortcut />
     </StudentAccessGuard>
+  );
+}
+
+function FixedHomeShortcut() {
+  const [location, setLocation] = useLocation();
+  const isHome = location === "/" || location === "/home-old";
+
+  if (isHome) return null;
+
+  return (
+    <button
+      type="button"
+      onClick={() => setLocation("/")}
+      className="fixed bottom-5 right-5 z-[70] flex h-11 items-center gap-2 rounded-full border border-slate-200 bg-white/95 px-4 text-sm font-medium text-slate-700 shadow-lg shadow-slate-900/10 backdrop-blur transition hover:border-blue-300 hover:text-blue-700 hover:shadow-xl"
+      title="回到首頁"
+      aria-label="回到首頁"
+    >
+      <HomeIcon className="h-4 w-4" />
+      <span>首頁</span>
+    </button>
   );
 }
 
