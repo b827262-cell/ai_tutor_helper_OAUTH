@@ -1484,7 +1484,53 @@ ${base}`;
     getPageFullTextMutation.mutate({ bookId, page: currentPage });
   };
 
-  const openFullPageTextAi = React.useCallback(() => {
+  const extractCurrentPageTextFromLayer = React.useCallback(() => {
+    const root = pdfAreaRef.current;
+    if (!root) return "";
+
+    const spans = Array.from(
+      root.querySelectorAll(".react-pdf__Page__textContent span")
+    ) as HTMLElement[];
+
+    const items = spans
+      .map((span) => {
+        const text = span.textContent?.trim() ?? "";
+        const rect = span.getBoundingClientRect();
+        return { text, top: rect.top, left: rect.left, right: rect.right };
+      })
+      .filter(item => item.text && Number.isFinite(item.top) && Number.isFinite(item.left));
+
+    if (items.length === 0) return "";
+
+    items.sort((a, b) => (a.top - b.top) || (a.left - b.left));
+
+    const lines: Array<typeof items> = [];
+    for (const item of items) {
+      const line = lines.find(group => Math.abs(group[0].top - item.top) < 4);
+      if (line) {
+        line.push(item);
+      } else {
+        lines.push([item]);
+      }
+    }
+
+    return lines
+      .map(line => {
+        line.sort((a, b) => a.left - b.left);
+        return line.reduce((text, item, idx) => {
+          if (idx === 0) return item.text;
+          const prev = line[idx - 1];
+          const gap = item.left - prev.right;
+          return `${text}${gap > 3 ? " " : ""}${item.text}`;
+        }, "");
+      })
+      .join("\n")
+      .replace(/[ \t]+\n/g, "\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }, []);
+
+  const openFullPageTextAi = React.useCallback(async () => {
     if (!bookId || !currentPage) return;
     setTextSelectMode(false);
     setIsOcrMode(false);
@@ -1495,14 +1541,31 @@ ${base}`;
     setIsQuizPromptMode(false);
     setPageTextNextPageAdded(false);
     setEditedPageText('');
-    setShowPageTextDialog(true);
     setIsFetchingPageText(true);
+
+    setTextSelectMode(true);
+    await new Promise(resolve => setTimeout(resolve, 700));
+    let text = extractCurrentPageTextFromLayer();
+    if (!text) {
+      await new Promise(resolve => setTimeout(resolve, 700));
+      text = extractCurrentPageTextFromLayer();
+    }
+
+    if (text) {
+      setEditedPageText(text);
+      setPageFullText(text);
+      setShowPageTextDialog(true);
+      setIsFetchingPageText(false);
+      return;
+    }
+
     getPageFullTextMutation.mutate(
       { bookId, page: currentPage },
       {
         onSuccess: (data) => {
           setEditedPageText(data.text);
           setPageFullText(data.text);
+          setShowPageTextDialog(true);
           setIsFetchingPageText(false);
         },
         onError: () => {
@@ -1511,7 +1574,7 @@ ${base}`;
         },
       }
     );
-  }, [bookId, currentPage, getPageFullTextMutation]);
+  }, [bookId, currentPage, extractCurrentPageTextFromLayer, getPageFullTextMutation]);
 
   const splitAskMutation = trpc.tutorChat.ask.useMutation({
     onSuccess: (data) => {
