@@ -18,7 +18,7 @@ import {
   Lock, Unlock, ChevronLeft,
   Brain, Upload, ZoomIn, ZoomOut, Zap, Undo2, Hand, PenLine,
   HelpCircle, MessageCircleQuestion, Bell, Circle, StickyNote, MousePointer2, TextCursorInput,
-  Maximize2, Minimize2,
+  Maximize2, Minimize2, AlignLeft, AlignCenter, AlignRight,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { useIsTouchDevice } from "@/hooks/useMobile";
@@ -35,6 +35,9 @@ import { EXTERNAL_AIS } from "@/lib/externalAIs";
 import type { Source, Message } from "./TutorChatTypes";
 import { ExpandableSourceCard, QuizCardGroup, QuizCard, SourceBadge, MessageBubble, OcrConfirmDialog, LessonPointsTab, PasteNoteTabPanel } from "./TutorChatHelpers";
 import OcrSelectionBox from "@/components/OcrSelectionBox";
+
+type PdfPageAlignment = "left" | "center" | "right";
+const PDF_PAGE_ALIGNMENT_KEY = "ibrain_pdf_page_alignment";
 
 // dataUrl → Blob（相容所有瀏覽器，不依賴 fetch）
 const DEFAULT_SCREENSHOT_PROMPT = '請解析下方題目或課本內容，說明重點、解題步驟、答案與常見錯誤。';
@@ -194,6 +197,14 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const [pageTextNextPageAdded, setPageTextNextPageAdded] = useState(false); // 是否已加入下一頁
   const [isFetchingNextPage, setIsFetchingNextPage] = useState(false); // 是否正在擷取下一頁
   const [pdfScale, setPdfScale] = useState<number>(1.0);
+  const [pdfPageAlignment, setPdfPageAlignment] = useState<PdfPageAlignment>(() => {
+    const saved = localStorage.getItem(PDF_PAGE_ALIGNMENT_KEY);
+    return saved === "left" || saved === "center" || saved === "right" ? saved : "center";
+  });
+  const handlePdfPageAlignment = (alignment: PdfPageAlignment) => {
+    setPdfPageAlignment(alignment);
+    localStorage.setItem(PDF_PAGE_ALIGNMENT_KEY, alignment);
+  };
   // 螢光筆
   const [highlightMode, setHighlightMode] = useState(false);
   const [isPanMode, setIsPanMode] = useState(false); // 拖曳模式：canvas 穿透，可拖曳 PDF
@@ -1748,7 +1759,7 @@ ${base}`;
   const pdfSrc = `${pdfUrl}#page=${currentPage}&toolbar=0&navpanes=0&scrollbar=0`;
 
   return (
-    <div className="flex flex-1 overflow-hidden" style={{ minHeight: 0, justifyContent: (!showChat || !isQuickBtnVisible('showLessonPoints', true)) ? 'center' : undefined }}>
+    <div className="flex flex-1 overflow-hidden" style={{ minHeight: 0 }}>
       {/* 隱藏的 file input */}
       <input ref={splitFileInputRef} type="file" accept="image/*" className="hidden" onChange={handleSplitFileSelect} />
 
@@ -2034,9 +2045,7 @@ ${base}`;
           : ((!showChat || !isQuickBtnVisible('showLessonPoints', true)) ? 1 : pdfFlex)),
         minWidth: 0,
         minHeight: 0,
-        maxWidth: isPdfFullscreen ? undefined : (rightPanelMode === 'pasteNote'
-          ? (pasteNoteSplitView === 'pdf' ? '900px' : undefined)
-          : ((!showChat || !isQuickBtnVisible('showLessonPoints', true)) ? '900px' : undefined)),
+        maxWidth: undefined,
       }}>
         {/* 工具列：兩排設計，PAD 友善 */}
         <div className="flex flex-col border-b border-border bg-background flex-shrink-0 select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}>
@@ -2134,6 +2143,27 @@ ${base}`;
             </div>
 
             {/* 筆記按鈕：iPad 顯示「手寫筆記」，電腦顯示「貼圖筆記」（浮動視窗，可跨頁）— 暫時隱藏電腦端按鈕 */}
+            <div className="flex items-center gap-0.5 border border-border rounded-lg overflow-hidden flex-shrink-0">
+              {([
+                { value: "left" as const, icon: <AlignLeft className="w-3.5 h-3.5" />, title: "PDF align left" },
+                { value: "center" as const, icon: <AlignCenter className="w-3.5 h-3.5" />, title: "PDF align center" },
+                { value: "right" as const, icon: <AlignRight className="w-3.5 h-3.5" />, title: "PDF align right" },
+              ]).map(item => (
+                <button
+                  key={item.value}
+                  onClick={() => handlePdfPageAlignment(item.value)}
+                  className={`p-1.5 transition-colors ${
+                    pdfPageAlignment === item.value
+                      ? 'bg-primary text-primary-foreground'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                  }`}
+                  title={item.title}
+                >
+                  {item.icon}
+                </button>
+              ))}
+            </div>
+
             {false && !isTouchDevice && (
               <button
                 className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors flex-shrink-0 ${
@@ -2849,6 +2879,8 @@ ${base}`;
             externalPage={currentPage}
             onPageChange={(page) => setCurrentPage(page)}
             scale={pdfScale}
+            pageAlignment={pdfPageAlignment}
+            pageMaxWidth={860}
             watermark={watermarkSettings}
             voucherCode={studentWatermarkCode}
             captureTs={bookCaptureTs}
