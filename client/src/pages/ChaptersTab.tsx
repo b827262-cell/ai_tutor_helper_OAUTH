@@ -4802,6 +4802,23 @@ ${base}`;
                         <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" /></svg>
                         複製含提示的截圖並開啟 Google AI
                       </button>
+                      <button
+                        className="mt-2 w-full flex items-center justify-center gap-2 rounded-lg border border-violet-200 bg-white px-4 py-2.5 text-sm font-medium text-violet-700 transition-colors hover:bg-violet-50 dark:border-violet-800 dark:bg-background dark:text-violet-300 dark:hover:bg-violet-950/30"
+                        onClick={async () => {
+                          try {
+                            const blob = mergedPromptScreenshotDataUrl
+                              ? dataUrlToBlob(mergedPromptScreenshotDataUrl)
+                              : (await mergePromptIntoScreenshot(ocrScreenshotDataUrl, DEFAULT_SCREENSHOT_PROMPT)).blob;
+                            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                            toast.success('圖片已重新複製，可回到 Google AI 貼上');
+                          } catch {
+                            toast.error('複製圖片失敗，請再試一次或使用更多工具');
+                          }
+                        }}
+                      >
+                        <Clipboard className="h-4 w-4" />
+                        複製圖片
+                      </button>
                       <div className="mt-2 flex items-center justify-between gap-2">
                         <p className="text-xs text-violet-700 dark:text-violet-300">圖片上方已含解析提示，開啟後貼上圖片即可送出。</p>
                         <button
