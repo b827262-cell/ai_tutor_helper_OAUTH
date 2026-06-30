@@ -9,6 +9,31 @@ import VideoPlayer, { type VideoPlayerHandle } from "@/components/VideoPlayer";
 import { X, Minimize2, Maximize2, Camera, MoreVertical, Layers } from "lucide-react";
 
 const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2] as const;
+const SIZE_OPTIONS = [0.75, 1, 1.25, 1.5, 2] as const;
+type FloatingWindowScale = typeof SIZE_OPTIONS[number];
+
+const FLOATING_WINDOW_SCALE_KEY = "videoCourse_floatingWindowScale";
+const BASE_WINDOW_SIZE = { w: 480, h: 320 };
+
+function getStoredWindowScale(): FloatingWindowScale {
+  const saved = Number(localStorage.getItem(FLOATING_WINDOW_SCALE_KEY));
+  return SIZE_OPTIONS.includes(saved as FloatingWindowScale) ? (saved as FloatingWindowScale) : 1;
+}
+
+function getWindowSize(scale: FloatingWindowScale) {
+  return {
+    w: Math.round(BASE_WINDOW_SIZE.w * scale),
+    h: Math.round(BASE_WINDOW_SIZE.h * scale),
+  };
+}
+
+function clampPosition(pos: { x: number; y: number }, size: { w: number; h: number }) {
+  if (typeof window === "undefined") return pos;
+  return {
+    x: Math.max(0, Math.min(window.innerWidth - size.w, pos.x)),
+    y: Math.max(0, Math.min(window.innerHeight - 60, pos.y)),
+  };
+}
 
 // 基礎 z-index：影片視窗預設 9998，筆記視窗預設 9999
 // 置前：+2，置後：-2（讓兩個視窗可以互相切換）
@@ -45,6 +70,7 @@ export default function FloatingVideoWindow({
     return saved ? parseFloat(saved) : 1;
   });
   const [minimized, setMinimized] = useState(false);
+  const [windowScale, setWindowScale] = useState<FloatingWindowScale | null>(() => getStoredWindowScale());
   // 層級：'base' | 'front' | 'back'
   const [layer, setLayer] = useState<'base' | 'front' | 'back'>('base');
   // 更多選單（置前/置後）
@@ -56,9 +82,10 @@ export default function FloatingVideoWindow({
   const [winPos, setWinPos] = useState(() => {
     const w = typeof window !== "undefined" ? window.innerWidth : 1200;
     const h = typeof window !== "undefined" ? window.innerHeight : 800;
-    return { x: Math.max(20, w - 520), y: Math.max(20, h - 380) };
+    const size = getWindowSize(windowScale ?? 1);
+    return { x: Math.max(20, w - size.w - 40), y: Math.max(20, h - size.h - 60) };
   });
-  const [winSize, setWinSize] = useState({ w: 480, h: 320 });
+  const [winSize, setWinSize] = useState(() => getWindowSize(windowScale ?? 1));
 
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
   const resizeRef = useRef<{ startX: number; startY: number; origW: number; origH: number } | null>(null);
@@ -97,6 +124,14 @@ export default function FloatingVideoWindow({
     setPlaybackRate(rate);
     localStorage.setItem("videoCourse_playbackRate", String(rate));
     videoRef.current?.setPlaybackRate(rate);
+  }, []);
+
+  const handleSetWindowScale = useCallback((scale: FloatingWindowScale) => {
+    const nextSize = getWindowSize(scale);
+    setWindowScale(scale);
+    setWinSize(nextSize);
+    setWinPos(prev => clampPosition(prev, nextSize));
+    localStorage.setItem(FLOATING_WINDOW_SCALE_KEY, String(scale));
   }, []);
 
   // ── 拖曳標題列（Mouse） ──
@@ -151,6 +186,7 @@ export default function FloatingVideoWindow({
   // ── 調整大小（Mouse） ──
   const handleResizeMouseDown = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
+    setWindowScale(null);
     resizeRef.current = { startX: e.clientX, startY: e.clientY, origW: winSize.w, origH: winSize.h };
     const onMove = (ev: MouseEvent) => {
       if (!resizeRef.current) return;
@@ -175,6 +211,7 @@ export default function FloatingVideoWindow({
   // ── 調整大小（Touch，iPad 支援） ──
   const handleResizeTouchStart = useCallback((e: React.TouchEvent) => {
     e.stopPropagation();
+    setWindowScale(null);
     const touch = e.touches[0];
     resizeRef.current = { startX: touch.clientX, startY: touch.clientY, origW: winSize.w, origH: winSize.h };
     const onMove = (ev: TouchEvent) => {
@@ -289,7 +326,7 @@ export default function FloatingVideoWindow({
 
       {/* 倍速工具列 */}
       {!minimized && (
-        <div className="flex items-center gap-1.5 px-2 py-1 bg-zinc-800 border-b border-zinc-700 flex-shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 px-2 py-1 bg-zinc-800 border-b border-zinc-700 flex-shrink-0">
           <span className="text-xs text-zinc-400">倍速：</span>
           {SPEED_OPTIONS.map(rate => (
             <button
@@ -302,6 +339,20 @@ export default function FloatingVideoWindow({
               onClick={() => handleSetRate(rate)}
             >
               {rate}x
+            </button>
+          ))}
+          <span className="ml-2 text-xs text-zinc-400">大小:</span>
+          {SIZE_OPTIONS.map(scale => (
+            <button
+              key={scale}
+              className={`px-2 py-0.5 rounded text-xs font-medium transition-colors ${
+                windowScale === scale
+                  ? "bg-blue-600 text-white"
+                  : "bg-zinc-700 hover:bg-zinc-600 text-zinc-200"
+              }`}
+              onClick={() => handleSetWindowScale(scale)}
+            >
+              {scale}x
             </button>
           ))}
         </div>

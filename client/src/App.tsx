@@ -19,6 +19,7 @@ import { CreditRulesWelcomeModal } from "./components/CreditRulesWelcomeModal";
 import { IdentitySelectionModal } from "./components/IdentitySelectionModal";
 import { TrialUpgradeModal } from "./components/TrialUpgradeModal";
 import { useTrialUpgradePrompt } from "./_core/hooks/useTrialUpgradePrompt";
+import { Home as HomeIcon } from "lucide-react";
 
 // Lazy-loaded pages for code splitting
 const NotFound = lazy(() => import("@/pages/NotFound"));
@@ -134,6 +135,7 @@ const AccountingAssistant = lazy(() => import("./pages/AccountingAssistant"));
 const VideoCourse = lazy(() => import("./pages/VideoCourse"));
 const AdminVideoCourse = lazy(() => import("./pages/AdminVideoCourse"));
 const AdminSrtAnalyzer = lazy(() => import("./pages/AdminSrtAnalyzer"));
+const SrtInteractiveClassroom = lazy(() => import("./pages/SrtInteractiveClassroom"));
 const AdminOllamaRegions = lazy(() => import("./pages/AdminOllamaRegions"));
 const TTSDemo = lazy(() => import("./pages/TTSDemo"));
 const AdminStudentLearningHistory = lazy(() => import("./pages/AdminStudentLearningHistory"));
@@ -288,6 +290,7 @@ function Router() {
       <Route path="/video-course/:courseId" component={VideoCourse} />
       <Route path="/admin/video-course" component={AdminVideoCourse} />
       <Route path="/admin/srt-analyzer" component={AdminSrtAnalyzer} />
+      <Route path="/srt-interactive-classroom" component={SrtInteractiveClassroom} />
       <Route path="/admin/conversation-logs" component={AdminConversationLogs} />
       <Route path="/admin/banned-users" component={BannedUsers} />
       <Route path="/admin/ollama-regions" component={AdminOllamaRegions} />
@@ -426,7 +429,28 @@ function AppContent() {
           </div>
         </div>
       )}
+      <FixedHomeShortcut />
     </StudentAccessGuard>
+  );
+}
+
+function FixedHomeShortcut() {
+  const [location, setLocation] = useLocation();
+  const isHome = location === "/" || location === "/home-old";
+
+  if (isHome) return null;
+
+  return (
+    <button
+      type="button"
+      onClick={() => setLocation("/")}
+      className="fixed bottom-5 right-5 z-[70] flex h-11 items-center gap-2 rounded-full border border-slate-200 bg-white/95 px-4 text-sm font-medium text-slate-700 shadow-lg shadow-slate-900/10 backdrop-blur transition hover:border-blue-300 hover:text-blue-700 hover:shadow-xl"
+      title="回到首頁"
+      aria-label="回到首頁"
+    >
+      <HomeIcon className="h-4 w-4" />
+      <span>首頁</span>
+    </button>
   );
 }
 
