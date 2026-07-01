@@ -1577,9 +1577,15 @@ ${base}`;
   }, [bookId, currentPage, extractCurrentPageTextFromLayer, getPageFullTextMutation]);
 
   const buildTextSelectionPrompt = React.useCallback((text: string) => {
-    return `你是一位台灣國家考試輔導老師，請用繁體中文解析以下課本或題目文字。
+    return `請用繁體中文解析下方文字。
 
-請說明：
+請務必遵守：
+1. 只能根據「文字內容」作答，不要使用外部資料補充。
+2. 不要推測作者、老師、人名、書名、學校或身分；原文沒有明確寫出，就回答「原文未明確提供」。
+3. 不要把推測內容寫成事實，也不要自行補完整姓名。
+4. 如果這不是正式考題，而是序文、說明文或教材介紹，請直接說明它的性質。
+
+請輸出：
 1. 這段內容的重點
 2. 如果是題目，請給出解題步驟與答案
 3. 常見錯誤或容易混淆的地方
