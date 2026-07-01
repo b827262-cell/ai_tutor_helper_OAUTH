@@ -162,6 +162,7 @@ const ExamNotes = lazy(() => import("./pages/ExamNotes"));
 const ExamQuestionBank = lazy(() => import("./pages/ExamQuestionBank"));
 const StudyHelp = lazy(() => import("./pages/StudyHelp"));
 const StudyHelpNotes = lazy(() => import("./pages/StudyHelpNotes"));
+const BookOnlyQaTest = lazy(() => import("./pages/BookOnlyQaTest"));
 
 
 function Router() {
@@ -318,6 +319,7 @@ function Router() {
       <Route path="/exam-question-bank" component={ExamQuestionBank} />
       <Route path="/study-help" component={StudyHelp} />
       <Route path="/study-help-notes" component={StudyHelpNotes} />
+      <Route path="/book-only-qa-test" component={BookOnlyQaTest} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />

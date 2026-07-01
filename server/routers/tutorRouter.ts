@@ -1673,7 +1673,255 @@ function parseReferencePages(refPages: string | null | undefined): number[] {
   return pages;
 }
 
+const BOOK_ONLY_QA_MAX_CONTEXT_CHARS = 9000;
+
+function normalizeBookQaText(text: string): string {
+  return text
+    .replace(/\r\n/g, "\n")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function buildBookQaTerms(question: string): string[] {
+  const normalized = question.toLowerCase();
+  const terms = new Set<string>();
+
+  for (const token of normalized.match(/[a-z0-9]{2,}|[\u4e00-\u9fff]{2,}/g) ?? []) {
+    terms.add(token);
+    if (/^[\u4e00-\u9fff]+$/.test(token) && token.length > 2) {
+      for (let size = 2; size <= Math.min(4, token.length); size++) {
+        for (let i = 0; i <= token.length - size; i++) terms.add(token.slice(i, i + size));
+      }
+    }
+  }
+
+  return Array.from(terms).filter(term => term.length >= 2);
+}
+
+function scoreBookQaChunk(text: string, terms: string[]): number {
+  const haystack = text.toLowerCase();
+  return terms.reduce((score, term) => {
+    let count = 0;
+    let index = haystack.indexOf(term);
+    while (index !== -1 && count < 8) {
+      count += 1;
+      index = haystack.indexOf(term, index + term.length);
+    }
+    return score + count * Math.min(term.length, 8);
+  }, 0);
+}
+
+function splitBookQaText(text: string, totalPages: number | null | undefined) {
+  const normalized = normalizeBookQaText(text);
+  const paragraphs = normalized.split(/\n{2,}/).filter(Boolean);
+  const chunks: Array<{ page: number; text: string; sourceType: "extracted_text" }> = [];
+  let buffer = "";
+  let cursor = 0;
+  const pageCount = Math.max(1, Number(totalPages || 1));
+
+  const pushChunk = () => {
+    const content = buffer.trim();
+    if (!content) return;
+    const progress = normalized.length > 0 ? Math.min(0.999, cursor / normalized.length) : 0;
+    chunks.push({
+      page: Math.max(1, Math.min(pageCount, Math.round(progress * pageCount) || 1)),
+      text: content,
+      sourceType: "extracted_text",
+    });
+    buffer = "";
+  };
+
+  for (const paragraph of paragraphs.length ? paragraphs : [normalized]) {
+    if ((buffer + "\n\n" + paragraph).length > 1800) pushChunk();
+    buffer = buffer ? `${buffer}\n\n${paragraph}` : paragraph;
+    cursor += paragraph.length + 2;
+  }
+  pushChunk();
+
+  return chunks;
+}
+
 export const tutorChatRouter = router({
+  listBookOnlyQaBooks: protectedProcedure.query(async () => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+    const mdCounts = new Map<number, number>();
+    try {
+      const { pageAiResponseCache } = await import("../../drizzle/schema");
+      const rows = await db
+        .select({
+          bookId: pageAiResponseCache.bookId,
+          pages: count(),
+        })
+        .from(pageAiResponseCache)
+        .where(eq(pageAiResponseCache.questionType, "page_markdown"))
+        .groupBy(pageAiResponseCache.bookId);
+      for (const row of rows) mdCounts.set(row.bookId, Number(row.pages || 0));
+    } catch {
+      // Local staging databases may not have the markdown cache table yet.
+    }
+
+    const textLen = sql<number>`char_length(${smartBooksTable.extractedText})`;
+    const mdBookIds = Array.from(mdCounts.keys());
+    const books = await db
+      .select({
+        id: smartBooksTable.id,
+        title: smartBooksTable.title,
+        author: smartBooksTable.author,
+        totalPages: smartBooksTable.totalPages,
+        contentType: smartBooksTable.contentType,
+        textLength: textLen,
+      })
+      .from(smartBooksTable)
+      .where(mdBookIds.length > 0
+        ? or(
+            sql`${smartBooksTable.extractedText} is not null and char_length(${smartBooksTable.extractedText}) > 0`,
+            inArrayDrizzle(smartBooksTable.id, mdBookIds),
+          )
+        : sql`${smartBooksTable.extractedText} is not null and char_length(${smartBooksTable.extractedText}) > 0`)
+      .orderBy(desc(textLen), asc(smartBooksTable.title))
+      .limit(80);
+
+    return books.map(book => ({
+      ...book,
+      mdPages: mdCounts.get(book.id) || 0,
+      textLength: Number(book.textLength || 0),
+    }));
+  }),
+
+  askBookOnlyQa: protectedProcedure
+    .input(z.object({
+      bookId: z.number(),
+      question: z.string().min(2).max(1000),
+      limit: z.number().min(2).max(8).default(5),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const [book] = await db
+        .select({
+          id: smartBooksTable.id,
+          title: smartBooksTable.title,
+          author: smartBooksTable.author,
+          totalPages: smartBooksTable.totalPages,
+          extractedText: smartBooksTable.extractedText,
+        })
+        .from(smartBooksTable)
+        .where(eq(smartBooksTable.id, input.bookId))
+        .limit(1);
+
+      if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "找不到書本" });
+
+      const terms = buildBookQaTerms(input.question);
+      const candidates: Array<{ page: number; text: string; sourceType: "page_markdown" | "extracted_text" }> = [];
+
+      try {
+        const { pageAiResponseCache } = await import("../../drizzle/schema");
+        const mdRows = await db
+          .select({ page: pageAiResponseCache.page, response: pageAiResponseCache.response })
+          .from(pageAiResponseCache)
+          .where(and(
+            eq(pageAiResponseCache.bookId, input.bookId),
+            eq(pageAiResponseCache.questionType, "page_markdown"),
+          ))
+          .orderBy(asc(pageAiResponseCache.page));
+
+        for (const row of mdRows) {
+          const text = normalizeBookQaText(row.response || "");
+          if (text) candidates.push({ page: row.page, text, sourceType: "page_markdown" });
+        }
+      } catch {
+        // Local staging databases may not have the markdown cache table yet.
+      }
+
+      if (candidates.length === 0 && book.extractedText) {
+        candidates.push(...splitBookQaText(book.extractedText, book.totalPages));
+      }
+
+      if (candidates.length === 0) {
+        return {
+          answer: "這本書目前沒有可搜尋的文字內容。請先匯入 MD 或建立頁面文字快取後再測試。",
+          sources: [],
+          book: { id: book.id, title: book.title, author: book.author, totalPages: book.totalPages },
+        };
+      }
+
+      const scored = candidates
+        .map(chunk => ({ ...chunk, score: scoreBookQaChunk(chunk.text, terms) }))
+        .filter(chunk => chunk.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, input.limit);
+
+      if (scored.length === 0) {
+        return {
+          answer: "我在這本書的可搜尋內容中找不到足夠相關的段落，因此不能根據書本內容回答這題。",
+          sources: [],
+          book: { id: book.id, title: book.title, author: book.author, totalPages: book.totalPages },
+        };
+      }
+
+      let contextLength = 0;
+      const sources = scored
+        .map((chunk, index) => {
+          const remaining = Math.max(700, BOOK_ONLY_QA_MAX_CONTEXT_CHARS - contextLength);
+          const snippet = chunk.text.slice(0, Math.min(1600, remaining));
+          contextLength += snippet.length;
+          return {
+            index: index + 1,
+            page: chunk.page,
+            score: chunk.score,
+            sourceType: chunk.sourceType,
+            snippet,
+          };
+        })
+        .filter(source => source.snippet.trim().length > 0);
+
+      const context = sources
+        .map(source => `【片段 ${source.index}｜第 ${source.page} 頁｜${source.sourceType}】\n${source.snippet}`)
+        .join("\n\n---\n\n");
+
+      let answer = "";
+      try {
+        const aiResp = await invokeLLM({
+          maxTokens: 1200,
+          messages: [
+            {
+              role: "system",
+              content: [
+                "你是一個書本限定的學習問答助手。",
+                "只能根據使用者提供的書本片段回答。",
+                "如果片段不足以回答，必須明確說「書本片段中沒有足夠依據」，不可使用外部知識、不可猜測、不可杜撰人名或出處。",
+                "回答請使用繁體中文，並在每個重點後標示引用片段，例如（片段 1，第 35 頁）。",
+              ].join("\n"),
+            },
+            {
+              role: "user",
+              content: `書名：${book.title}\n作者：${book.author || "未提供"}\n\n問題：${input.question}\n\n可用書本片段：\n${context}`,
+            },
+          ],
+        });
+        answer = aiResp.choices?.[0]?.message?.content?.trim() || "AI 沒有回傳內容。";
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        answer = [
+          "已找到可引用的書本片段，但本機 AI 尚未設定，暫時無法產生完整回答。",
+          "",
+          `原因：${message}`,
+          "",
+          "正式環境設定 AI API key 後，會只根據下方片段回答；目前你可以先檢查片段是否找對。",
+        ].join("\n");
+      }
+
+      return {
+        answer,
+        sources,
+        book: { id: book.id, title: book.title, author: book.author, totalPages: book.totalPages },
+      };
+    }),
+
   // 精準搜尋 + AI 回答（核心功能）
   ask: protectedProcedure
     .input(
