@@ -66,25 +66,26 @@ async function mergePromptIntoScreenshot(dataUrl: string, prompt: string): Promi
   const bannerFont = '24px "Noto Sans TC", "Microsoft JhengHei", sans-serif';
   const canvas = document.createElement('canvas');
   const bannerHeight = 86;
-  const promptHeight = bannerHeight + 14;
   canvas.width = width;
-  canvas.height = promptHeight + imageHeight;
+  canvas.height = imageHeight;
   const ctx = canvas.getContext('2d')!;
 
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, width, imageHeight);
 
+  const bannerX = padding;
+  const bannerY = 12;
+  const bannerWidth = width - padding * 2;
   ctx.fillStyle = 'rgba(255, 251, 235, 0.96)';
-  ctx.fillRect(0, 0, width, bannerHeight);
+  ctx.fillRect(bannerX, bannerY, bannerWidth, bannerHeight);
   ctx.strokeStyle = '#f59e0b';
   ctx.lineWidth = 3;
-  ctx.strokeRect(0, 0, width, bannerHeight);
+  ctx.strokeRect(bannerX, bannerY, bannerWidth, bannerHeight);
   ctx.fillStyle = '#92400e';
   ctx.font = bannerFont;
   ctx.textBaseline = 'middle';
-  ctx.fillText(`AI 解析提示：${prompt}`, padding, bannerHeight / 2);
-
-  ctx.drawImage(img, 0, promptHeight, width, imageHeight);
+  ctx.fillText(`AI 解析提示：${prompt}`, bannerX + 20, bannerY + bannerHeight / 2);
 
   const mergedDataUrl = canvas.toDataURL('image/png');
   const blob = await new Promise<Blob>((resolve, reject) => {
@@ -1273,6 +1274,7 @@ ${base}`;
     const delay = (needScaleReset || needLayoutChange) ? 350 : 0;
     setTimeout(() => setBookCaptureTs(Date.now()), delay);
   }, [showChat, showSidebar, pdfScale]);
+
   // 購書憑證
   const [voucherDialogOpen, setVoucherDialogOpen] = useState(false);
   const [voucherInput, setVoucherInput] = useState("");
@@ -1482,6 +1484,116 @@ ${base}`;
     setPageFullText(null);
     getPageFullTextMutation.mutate({ bookId, page: currentPage });
   };
+
+  const extractCurrentPageTextFromLayer = React.useCallback(() => {
+    const root = pdfAreaRef.current;
+    if (!root) return "";
+
+    const spans = Array.from(
+      root.querySelectorAll(".react-pdf__Page__textContent span")
+    ) as HTMLElement[];
+
+    const items = spans
+      .map((span) => {
+        const text = span.textContent?.trim() ?? "";
+        const rect = span.getBoundingClientRect();
+        return { text, top: rect.top, left: rect.left, right: rect.right };
+      })
+      .filter(item => item.text && Number.isFinite(item.top) && Number.isFinite(item.left));
+
+    if (items.length === 0) return "";
+
+    items.sort((a, b) => (a.top - b.top) || (a.left - b.left));
+
+    const lines: Array<typeof items> = [];
+    for (const item of items) {
+      const line = lines.find(group => Math.abs(group[0].top - item.top) < 4);
+      if (line) {
+        line.push(item);
+      } else {
+        lines.push([item]);
+      }
+    }
+
+    return lines
+      .map(line => {
+        line.sort((a, b) => a.left - b.left);
+        return line.reduce((text, item, idx) => {
+          if (idx === 0) return item.text;
+          const prev = line[idx - 1];
+          const gap = item.left - prev.right;
+          return `${text}${gap > 3 ? " " : ""}${item.text}`;
+        }, "");
+      })
+      .join("\n")
+      .replace(/[ \t]+\n/g, "\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }, []);
+
+  const openFullPageTextAi = React.useCallback(async () => {
+    if (!bookId || !currentPage) return;
+    setTextSelectMode(false);
+    setIsOcrMode(false);
+    setShowOcrChoiceMenu(false);
+    setIsOcrScreenshot(false);
+    setOcrScreenshotDataUrl('');
+    setIsTextSelectDialog(true);
+    setIsQuizPromptMode(false);
+    setPageTextNextPageAdded(false);
+    setEditedPageText('');
+    setIsFetchingPageText(true);
+
+    setTextSelectMode(true);
+    await new Promise(resolve => setTimeout(resolve, 700));
+    let text = extractCurrentPageTextFromLayer();
+    if (!text) {
+      await new Promise(resolve => setTimeout(resolve, 700));
+      text = extractCurrentPageTextFromLayer();
+    }
+
+    if (text) {
+      setEditedPageText(text);
+      setPageFullText(text);
+      setShowPageTextDialog(true);
+      setIsFetchingPageText(false);
+      return;
+    }
+
+    getPageFullTextMutation.mutate(
+      { bookId, page: currentPage },
+      {
+        onSuccess: (data) => {
+          setEditedPageText(data.text);
+          setPageFullText(data.text);
+          setShowPageTextDialog(true);
+          setIsFetchingPageText(false);
+        },
+        onError: () => {
+          setIsFetchingPageText(false);
+          toast.error('整頁文字擷取失敗，請稍後再試');
+        },
+      }
+    );
+  }, [bookId, currentPage, extractCurrentPageTextFromLayer, getPageFullTextMutation]);
+
+  const buildTextSelectionPrompt = React.useCallback((text: string) => {
+    return `請用繁體中文解析下方文字。
+
+請務必遵守：
+1. 只能根據「文字內容」作答，不要使用外部資料補充。
+2. 不要推測作者、老師、人名、書名、學校或身分；原文沒有明確寫出，就回答「原文未明確提供」。
+3. 不要把推測內容寫成事實，也不要自行補完整姓名。
+4. 如果這不是正式考題，而是序文、說明文或教材介紹，請直接說明它的性質。
+
+請輸出：
+1. 這段內容的重點
+2. 如果是題目，請給出解題步驟與答案
+3. 常見錯誤或容易混淆的地方
+
+文字內容：
+${text}`;
+  }, []);
 
   const splitAskMutation = trpc.tutorChat.ask.useMutation({
     onSuccess: (data) => {
@@ -2439,6 +2551,15 @@ ${base}`;
               >
                 <TextCursorInput className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">框選文字</span>
+              </button>
+              <button
+                onClick={openFullPageTextAi}
+                disabled={isFetchingPageText}
+                className="flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/20 disabled:opacity-50"
+                title="擷取目前整頁文字並開啟框選文字問 AI"
+              >
+                {isFetchingPageText ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
+                <span className="hidden sm:inline">整頁文字</span>
               </button>
               {/* 螢光筆按鈕 */}
               <button
@@ -4804,6 +4925,79 @@ ${base}`;
             <div className="flex-1 overflow-y-auto p-4">
               {(isOcrScreenshot || isTextSelectDialog) ? (
                 <div className="flex flex-col items-center gap-3">
+                  {isTextSelectDialog && (
+                    <div className="w-full rounded-lg border border-violet-200 bg-violet-50/70 p-3 dark:border-violet-800 dark:bg-violet-950/20">
+                      <textarea
+                        className="w-full h-40 text-sm p-3 rounded-lg border border-violet-200 bg-white resize-none focus:outline-none focus:ring-2 focus:ring-violet-400/50 dark:border-violet-800 dark:bg-background font-mono leading-relaxed"
+                        value={editedPageText}
+                        onChange={e => setEditedPageText(e.target.value)}
+                        placeholder="可編輯要送給 AI 的文字..."
+                      />
+                      <div className="mt-3 space-y-2">
+                        <button
+                          className="w-full flex items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-violet-700"
+                          onClick={async () => {
+                            const selectedText = editedPageText.trim();
+                            if (!selectedText) {
+                              toast.error('沒有可送出的文字');
+                              return;
+                            }
+                            const prompt = buildTextSelectionPrompt(selectedText);
+                            const googleAi = EXTERNAL_AIS.find(ai => ai.key === 'google_ai');
+                            const openUrl = googleAi?.url(prompt) ?? `https://www.google.com/search?q=${encodeURIComponent(prompt)}&udm=50`;
+                            try {
+                              await navigator.clipboard.writeText(prompt);
+                              toast.success('已複製 Prompt，並自動帶入 Google AI');
+                            } catch {
+                              toast.warning('剪貼簿未更新，但已自動帶入 Google AI');
+                            }
+                            const newWin = window.open(openUrl, '_blank');
+                            if (!newWin) window.location.href = openUrl;
+                          }}
+                        >
+                          <ExternalLink className="h-4 w-4" />
+                          自動送到 Google AI
+                        </button>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            className="flex items-center justify-center gap-2 rounded-lg border border-violet-200 bg-white px-4 py-2.5 text-sm font-medium text-violet-700 transition-colors hover:bg-violet-50 dark:border-violet-800 dark:bg-background dark:text-violet-300 dark:hover:bg-violet-950/30"
+                            onClick={async () => {
+                              const selectedText = editedPageText.trim();
+                              if (!selectedText) {
+                                toast.error('沒有可複製的文字');
+                                return;
+                              }
+                              await navigator.clipboard.writeText(buildTextSelectionPrompt(selectedText));
+                              toast.success('Prompt 已複製');
+                            }}
+                          >
+                            <Clipboard className="h-4 w-4" />
+                            複製 Prompt
+                          </button>
+                          <button
+                            className="flex items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-white px-4 py-2.5 text-sm font-medium text-emerald-700 transition-colors hover:bg-emerald-50 dark:border-emerald-800 dark:bg-background dark:text-emerald-300 dark:hover:bg-emerald-950/30"
+                            onClick={() => {
+                              setShowPageTextDialog(false);
+                              setIsTextSelectDialog(false);
+                              setRightPanelMode('pasteNote');
+                              setShowChat(true);
+                              localStorage.setItem('ibrain_show_chat_panel', 'true');
+                              if (pasteNoteSplitView === 'pdf') {
+                                setPasteNoteSplitView(isTouchDevice ? 'notes' : 'split');
+                              }
+                              if (pasteNoteCards.length === 0) {
+                                setPasteNoteCards([{ id: Date.now().toString(), title: '', aiKey: 'google_ai', content: '', saving: false, saved: false }]);
+                              }
+                            }}
+                          >
+                            <ClipboardPaste className="h-4 w-4" />
+                            貼回 AI 筆記
+                          </button>
+                        </div>
+                      </div>
+                      <p className="mt-2 text-xs text-violet-700 dark:text-violet-300">會先更新剪貼簿，再自動帶入 Google AI；若 Google 對長文字未完整帶入，可改用「複製 Prompt」手動貼上。</p>
+                    </div>
+                  )}
                   {isOcrScreenshot && <div className="relative group cursor-zoom-in w-full" onClick={() => setShowChapterScreenshotZoom(true)} title="點擊放大">
                     <img src={mergedPromptScreenshotDataUrl || ocrScreenshotDataUrl} alt="截圖預覽" className="max-w-full max-h-48 rounded-lg border border-border object-contain w-full" />
                     <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/20 rounded-lg">
@@ -4819,9 +5013,8 @@ ${base}`;
                           const openUrl = googleAi?.baseUrl ?? 'https://www.google.com/search?udm=50';
                           const newWin = window.open(openUrl, '_blank');
                           try {
-                            const blob = mergedPromptScreenshotDataUrl
-                              ? dataUrlToBlob(mergedPromptScreenshotDataUrl)
-                              : (await mergePromptIntoScreenshot(ocrScreenshotDataUrl, DEFAULT_SCREENSHOT_PROMPT)).blob;
+                            const { blob, dataUrl } = await mergePromptIntoScreenshot(ocrScreenshotDataUrl, DEFAULT_SCREENSHOT_PROMPT);
+                            setMergedPromptScreenshotDataUrl(dataUrl);
                             await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
                             toast.success('含解析提示的截圖已複製，開啟 Google AI 後直接貼上送出');
                           } catch {
@@ -4839,9 +5032,8 @@ ${base}`;
                         className="mt-2 w-full flex items-center justify-center gap-2 rounded-lg border border-violet-200 bg-white px-4 py-2.5 text-sm font-medium text-violet-700 transition-colors hover:bg-violet-50 dark:border-violet-800 dark:bg-background dark:text-violet-300 dark:hover:bg-violet-950/30"
                         onClick={async () => {
                           try {
-                            const blob = mergedPromptScreenshotDataUrl
-                              ? dataUrlToBlob(mergedPromptScreenshotDataUrl)
-                              : (await mergePromptIntoScreenshot(ocrScreenshotDataUrl, DEFAULT_SCREENSHOT_PROMPT)).blob;
+                            const { blob, dataUrl } = await mergePromptIntoScreenshot(ocrScreenshotDataUrl, DEFAULT_SCREENSHOT_PROMPT);
+                            setMergedPromptScreenshotDataUrl(dataUrl);
                             await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
                             toast.success('圖片已重新複製，可回到 Google AI 貼上');
                           } catch {
@@ -4957,7 +5149,7 @@ ${base}`;
                     <span><strong>小技巧：</strong>建議使用瀏覽器的<strong>分割畫面功能</strong>，左邊開 iBrain 學習，右邊開 AI 問答，截圖後點「複製圖片」直接貼到右邊 AI，不需要切換視窗！</span>
                   </div>}
                   {/* Prompt 模式切換按鈕 */}
-                  {(!isOcrScreenshot || showScreenshotAdvanced) && <div className="flex gap-2 w-full">
+                  {Boolean(!isTextSelectDialog) && (!isOcrScreenshot || showScreenshotAdvanced) && <div className="flex gap-2 w-full">
                     <button
                       className={`flex-1 flex items-center justify-center gap-1.5 text-xs px-3 py-2 rounded-lg font-medium transition-colors border ${
                         isQuizPromptMode === false
@@ -5032,7 +5224,7 @@ ${base}`;
                     </button>
                   </div>}
                   {/* 目前模式說明 + Prompt 複製 */}
-                  {(!isOcrScreenshot || showScreenshotAdvanced) && (() => {
+                  {Boolean(!isTextSelectDialog) && (!isOcrScreenshot || showScreenshotAdvanced) && (() => {
                     const tokenStr = importToken ?? '';
                     const promptText = isQuizPromptMode === 'choice'
                       ? `請辨識圖片中的選擇題，只處理題目和四個選項都完整的題目，忽略不完整的題目。請回傳 JSON 陣列格式（不要有其他說明文字）：\n[{"q":"題目文字（不含選項），如有表格用 HTML <table> 輸出","opts":["\u9078\u9805\u4e00\u7684\u5167\u5bb9","\u9078\u9805\u4e8c\u7684\u5167\u5bb9","\u9078\u9805\u4e09\u7684\u5167\u5bb9","\u9078\u9805\u56db\u7684\u5167\u5bb9"],"ans":"A","explain":"解析說明","_token":"${tokenStr}"}]\n注意：1) opts 陣列中每個選項只寫選項內容，不要包含 A. B. C. D. 前綴。 2) ans 只填選項字母（A/B/C/D），explain 請給出詳細解析。3) 每一題都必須包含 _token 欄位，內容不變。4) 題目中如有表格，必須用 HTML <table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px;"> 格式輸出，禁止用空格模擬對齊。`
@@ -5361,7 +5553,7 @@ ${base}`;
                   })()}
 
                   {/* 框選文字模式：顯示可編輯的文字內容 */}
-                  {isTextSelectDialog && (
+                  {false && isTextSelectDialog && (
                     <textarea
                       className="w-full h-32 text-sm p-3 rounded-lg border border-border bg-muted/30 resize-none focus:outline-none focus:ring-2 focus:ring-violet-400/50 font-mono leading-relaxed"
                       value={editedPageText}
@@ -5430,7 +5622,7 @@ ${base}`;
             </div>}
 
             {/* AI 按鈕列 */}
-            <div className={`px-4 pb-4 flex-shrink-0 ${isOcrScreenshot && !showScreenshotAdvanced ? 'hidden' : ''}`}>
+            <div className={`px-4 pb-4 flex-shrink-0 ${(isTextSelectDialog || (isOcrScreenshot && !showScreenshotAdvanced)) ? 'hidden' : ''}`}>
               {isOcrScreenshot && isQuizPromptMode === 'essay' && (
                 <div className="text-[10px] text-amber-600 dark:text-amber-400 mb-1.5 flex items-center gap-1">
                   <svg className="w-3 h-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd"/></svg>
