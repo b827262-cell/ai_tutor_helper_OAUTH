@@ -4946,7 +4946,7 @@ ${text}`;
                             const newWin = window.open(openUrl, '_blank');
                             try {
                               await navigator.clipboard.writeText(prompt);
-                              toast.success('Prompt 已複製，請貼到 Google AI 輸入框');
+                              toast.success('Prompt 已複製，請到 Google AI 貼上');
                             } catch {
                               toast.warning('已開啟 Google AI；請手動複製 Prompt');
                             }
@@ -4954,7 +4954,7 @@ ${text}`;
                           }}
                         >
                           <ExternalLink className="h-4 w-4" />
-                          複製 Prompt 並開啟 Google AI
+                          複製 Prompt，開啟後貼到 Google AI
                         </button>
                         <div className="grid grid-cols-2 gap-2">
                           <button
@@ -4993,7 +4993,7 @@ ${text}`;
                           </button>
                         </div>
                       </div>
-                      <p className="mt-2 text-xs text-violet-700 dark:text-violet-300">會自動複製解析 Prompt，開啟 Google AI 後貼上即可，避免 Google 把文字當搜尋查詢而自行補資料。</p>
+                      <p className="mt-2 text-xs text-violet-700 dark:text-violet-300">為避免 Google 把文字當搜尋查詢而自行補資料，系統只會複製 Prompt；開啟 Google AI 後請貼上送出。</p>
                     </div>
                   )}
                   {isOcrScreenshot && <div className="relative group cursor-zoom-in w-full" onClick={() => setShowChapterScreenshotZoom(true)} title="點擊放大">
