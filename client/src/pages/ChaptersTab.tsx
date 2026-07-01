@@ -66,25 +66,26 @@ async function mergePromptIntoScreenshot(dataUrl: string, prompt: string): Promi
   const bannerFont = '24px "Noto Sans TC", "Microsoft JhengHei", sans-serif';
   const canvas = document.createElement('canvas');
   const bannerHeight = 86;
-  const promptHeight = bannerHeight + 14;
   canvas.width = width;
-  canvas.height = promptHeight + imageHeight;
+  canvas.height = imageHeight;
   const ctx = canvas.getContext('2d')!;
 
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, width, imageHeight);
 
+  const bannerX = padding;
+  const bannerY = 12;
+  const bannerWidth = width - padding * 2;
   ctx.fillStyle = 'rgba(255, 251, 235, 0.96)';
-  ctx.fillRect(0, 0, width, bannerHeight);
+  ctx.fillRect(bannerX, bannerY, bannerWidth, bannerHeight);
   ctx.strokeStyle = '#f59e0b';
   ctx.lineWidth = 3;
-  ctx.strokeRect(0, 0, width, bannerHeight);
+  ctx.strokeRect(bannerX, bannerY, bannerWidth, bannerHeight);
   ctx.fillStyle = '#92400e';
   ctx.font = bannerFont;
   ctx.textBaseline = 'middle';
-  ctx.fillText(`AI 解析提示：${prompt}`, padding, bannerHeight / 2);
-
-  ctx.drawImage(img, 0, promptHeight, width, imageHeight);
+  ctx.fillText(`AI 解析提示：${prompt}`, bannerX + 20, bannerY + bannerHeight / 2);
 
   const mergedDataUrl = canvas.toDataURL('image/png');
   const blob = await new Promise<Blob>((resolve, reject) => {
@@ -5011,9 +5012,8 @@ ${text}`;
                           const openUrl = googleAi?.baseUrl ?? 'https://www.google.com/search?udm=50';
                           const newWin = window.open(openUrl, '_blank');
                           try {
-                            const blob = mergedPromptScreenshotDataUrl
-                              ? dataUrlToBlob(mergedPromptScreenshotDataUrl)
-                              : (await mergePromptIntoScreenshot(ocrScreenshotDataUrl, DEFAULT_SCREENSHOT_PROMPT)).blob;
+                            const { blob, dataUrl } = await mergePromptIntoScreenshot(ocrScreenshotDataUrl, DEFAULT_SCREENSHOT_PROMPT);
+                            setMergedPromptScreenshotDataUrl(dataUrl);
                             await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
                             toast.success('含解析提示的截圖已複製，開啟 Google AI 後直接貼上送出');
                           } catch {
@@ -5031,9 +5031,8 @@ ${text}`;
                         className="mt-2 w-full flex items-center justify-center gap-2 rounded-lg border border-violet-200 bg-white px-4 py-2.5 text-sm font-medium text-violet-700 transition-colors hover:bg-violet-50 dark:border-violet-800 dark:bg-background dark:text-violet-300 dark:hover:bg-violet-950/30"
                         onClick={async () => {
                           try {
-                            const blob = mergedPromptScreenshotDataUrl
-                              ? dataUrlToBlob(mergedPromptScreenshotDataUrl)
-                              : (await mergePromptIntoScreenshot(ocrScreenshotDataUrl, DEFAULT_SCREENSHOT_PROMPT)).blob;
+                            const { blob, dataUrl } = await mergePromptIntoScreenshot(ocrScreenshotDataUrl, DEFAULT_SCREENSHOT_PROMPT);
+                            setMergedPromptScreenshotDataUrl(dataUrl);
                             await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
                             toast.success('圖片已重新複製，可回到 Google AI 貼上');
                           } catch {
