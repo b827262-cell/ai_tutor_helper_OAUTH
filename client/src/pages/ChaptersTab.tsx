@@ -206,6 +206,9 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
     setPdfPageAlignment(alignment);
     localStorage.setItem(PDF_PAGE_ALIGNMENT_KEY, alignment);
   };
+  const pdfToolbarAlignmentClass =
+    pdfPageAlignment === "right" ? "items-end" : pdfPageAlignment === "left" ? "items-start" : "items-center";
+  const pdfToolbarMaxWidth = Math.round(860 * pdfScale);
   // 螢光筆
   const [highlightMode, setHighlightMode] = useState(false);
   const [isPanMode, setIsPanMode] = useState(false); // 拖曳模式：canvas 穿透，可拖曳 PDF
@@ -2160,9 +2163,9 @@ ${text}`;
         maxWidth: undefined,
       }}>
         {/* 工具列：兩排設計，PAD 友善 */}
-        <div className="flex flex-col border-b border-border bg-background flex-shrink-0 select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}>
+        <div className={`flex flex-col border-b border-border bg-background flex-shrink-0 select-none ${pdfToolbarAlignmentClass}`} style={{ WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}>
           {/* 第一排：目錄 + 書本選擇 + 頁碼 + 縮放 + 截圖 + AI問答開關 */}
-          <div className="flex items-center gap-1.5 px-3 pt-2 pb-1 min-w-0 flex-wrap select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none' }}>
+          <div className="flex items-center gap-1.5 px-3 pt-2 pb-1 min-w-0 flex-wrap select-none w-full" style={{ WebkitUserSelect: 'none', userSelect: 'none', maxWidth: pdfToolbarMaxWidth }}>
             {!shouldHideSidebar && (
             <button
               className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg hover:bg-muted transition-colors flex-shrink-0 text-muted-foreground"
@@ -2514,7 +2517,7 @@ ${text}`;
             {/* 知識點整理按鈕暫時隱藏 */}
           </div>
           {/* 第二排：筆記工具列 */}
-          <div className="flex flex-col gap-0 px-3 pb-2 select-none" style={{ WebkitUserSelect: 'none', userSelect: 'none' }}>
+          <div className="flex flex-col gap-0 px-3 pb-2 select-none w-full" style={{ WebkitUserSelect: 'none', userSelect: 'none', maxWidth: pdfToolbarMaxWidth }}>
           <div className="flex items-center gap-1 flex-wrap bg-muted/60 rounded-lg px-1.5 py-1">
               {/* 拖曳模式按鈕（螢光筆開啟時顯示） */}
               {highlightMode && (
