@@ -726,7 +726,39 @@ export const tutorPublicRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const { smartBooks } = await import("../../drizzle/schema");
       const [book] = await db
-        .select()
+        .select({
+          id: smartBooks.id,
+          title: smartBooks.title,
+          author: smartBooks.author,
+          description: smartBooks.description,
+          coverImageUrl: smartBooks.coverImageUrl,
+          pdfUrl: smartBooks.pdfUrl,
+          pdfKey: smartBooks.pdfKey,
+          totalPages: smartBooks.totalPages,
+          isPublic: smartBooks.isPublic,
+          requireVerification: smartBooks.requireVerification,
+          verificationMode: smartBooks.verificationMode,
+          purchaseUrl: smartBooks.purchaseUrl,
+          verificationValidDays: smartBooks.verificationValidDays,
+          pageOffset: smartBooks.pageOffset,
+          processingStatus: smartBooks.processingStatus,
+          processingStep: smartBooks.processingStep,
+          hasPageNumbers: smartBooks.hasPageNumbers,
+          examType: smartBooks.examType,
+          categoryId: smartBooks.categoryId,
+          language: smartBooks.language,
+          purchaseGiftCredits: smartBooks.purchaseGiftCredits,
+          contentType: smartBooks.contentType,
+          memberJoinUrl: smartBooks.memberJoinUrl,
+          teacherBio: smartBooks.teacherBio,
+          mdSharedSearch: smartBooks.mdSharedSearch,
+          useMdText: smartBooks.useMdText,
+          sortOrder: smartBooks.sortOrder,
+          structureLevel: smartBooks.structureLevel,
+          createdBy: smartBooks.createdBy,
+          createdAt: smartBooks.createdAt,
+          updatedAt: smartBooks.updatedAt,
+        })
         .from(smartBooks)
         .where(eq(smartBooks.id, input.bookId));
       if (!book) return null;
