@@ -4942,11 +4942,11 @@ ${text}`;
                             }
                             const prompt = buildTextSelectionPrompt(selectedText);
                             const googleAi = EXTERNAL_AIS.find(ai => ai.key === 'google_ai');
-                            const openUrl = googleAi?.url(prompt) ?? `https://www.google.com/search?q=${encodeURIComponent(prompt)}&udm=50`;
+                            const openUrl = googleAi?.baseUrl ?? 'https://www.google.com/search?udm=50';
                             const newWin = window.open(openUrl, '_blank');
                             try {
                               await navigator.clipboard.writeText(prompt);
-                              toast.success('Prompt 已複製，已開啟 Google AI');
+                              toast.success('Prompt 已複製，請貼到 Google AI 輸入框');
                             } catch {
                               toast.warning('已開啟 Google AI；請手動複製 Prompt');
                             }
@@ -4993,7 +4993,7 @@ ${text}`;
                           </button>
                         </div>
                       </div>
-                      <p className="mt-2 text-xs text-violet-700 dark:text-violet-300">會自動複製解析 Prompt，到 AI 輸入框貼上即可。</p>
+                      <p className="mt-2 text-xs text-violet-700 dark:text-violet-300">會自動複製解析 Prompt，開啟 Google AI 後貼上即可，避免 Google 把文字當搜尋查詢而自行補資料。</p>
                     </div>
                   )}
                   {isOcrScreenshot && <div className="relative group cursor-zoom-in w-full" onClick={() => setShowChapterScreenshotZoom(true)} title="點擊放大">
