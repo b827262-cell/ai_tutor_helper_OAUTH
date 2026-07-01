@@ -4942,19 +4942,19 @@ ${text}`;
                             }
                             const prompt = buildTextSelectionPrompt(selectedText);
                             const googleAi = EXTERNAL_AIS.find(ai => ai.key === 'google_ai');
-                            const openUrl = googleAi?.baseUrl ?? 'https://www.google.com/search?udm=50';
-                            const newWin = window.open(openUrl, '_blank');
+                            const openUrl = googleAi?.url(prompt) ?? `https://www.google.com/search?q=${encodeURIComponent(prompt)}&udm=50`;
                             try {
                               await navigator.clipboard.writeText(prompt);
-                              toast.success('Prompt 已複製，請到 Google AI 貼上');
+                              toast.success('已複製 Prompt，並自動帶入 Google AI');
                             } catch {
-                              toast.warning('已開啟 Google AI；請手動複製 Prompt');
+                              toast.warning('剪貼簿未更新，但已自動帶入 Google AI');
                             }
+                            const newWin = window.open(openUrl, '_blank');
                             if (!newWin) window.location.href = openUrl;
                           }}
                         >
                           <ExternalLink className="h-4 w-4" />
-                          複製 Prompt，開啟後貼到 Google AI
+                          自動送到 Google AI
                         </button>
                         <div className="grid grid-cols-2 gap-2">
                           <button
@@ -4993,7 +4993,7 @@ ${text}`;
                           </button>
                         </div>
                       </div>
-                      <p className="mt-2 text-xs text-violet-700 dark:text-violet-300">為避免 Google 把文字當搜尋查詢而自行補資料，系統只會複製 Prompt；開啟 Google AI 後請貼上送出。</p>
+                      <p className="mt-2 text-xs text-violet-700 dark:text-violet-300">會先更新剪貼簿，再自動帶入 Google AI；若 Google 對長文字未完整帶入，可改用「複製 Prompt」手動貼上。</p>
                     </div>
                   )}
                   {isOcrScreenshot && <div className="relative group cursor-zoom-in w-full" onClick={() => setShowChapterScreenshotZoom(true)} title="點擊放大">
