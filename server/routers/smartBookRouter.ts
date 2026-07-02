@@ -10309,6 +10309,7 @@ export const smartBookStudentRouter = router({
         sortOrder: smartBooks.sortOrder,
         contentType: smartBooks.contentType,
         examType: smartBooks.examType,
+        isPublic: smartBooks.isPublic,
       })
       .from(smartBooks)
       .where(isAdmin ? undefined : eq(smartBooks.isPublic, 1))

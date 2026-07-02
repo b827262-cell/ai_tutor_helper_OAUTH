@@ -642,10 +642,14 @@ export default function PdfViewer({
     setPageInput(String(pageNumber));
   }, [pageNumber]);
 
+  // splitPageMode 下的有效總頁數：優先用父層傳入的 splitTotalPages，否則 fallback 到 numPages
+  // 注意：splitPageMode 下每頁是獨立單頁 PDF，numPages 永遠是 1，所以必須用 splitTotalPages
+  const effectiveTotalPages = splitPageMode ? (splitTotalPages ?? numPages) : numPages;
+
   // 頁碼輸入框：按 Enter 或 blur 時跳頁
   const commitPageInput = useCallback(() => {
     const val = parseInt(pageInput, 10);
-    if (!isNaN(val) && val >= 1 && val <= numPages) {
+    if (!isNaN(val) && val >= 1 && val <= effectiveTotalPages) {
       setPageNumber(val);
       onPageChange?.(val);
     } else {
@@ -653,7 +657,7 @@ export default function PdfViewer({
       setPageInput(String(pageNumber));
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageInput, numPages, pageNumber, onPageChange]);
+  }, [pageInput, effectiveTotalPages, pageNumber, onPageChange]);
 
   // Ctrl+Z 鍵盤監聽：在 highlightMode 下撤銷最後一筆
   // 鍵盤左右鍵跳頁（避免在 input 元素內觸發）
@@ -677,14 +681,14 @@ export default function PdfViewer({
         onPageChange?.(next);
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
-        const next = Math.min(pageNumber + 1, numPages);
+        const next = Math.min(pageNumber + 1, effectiveTotalPages);
         setPageNumber(next);
         onPageChange?.(next);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [highlightMode, onUndo, pageNumber, numPages, onPageChange]);
+  }, [highlightMode, onUndo, pageNumber, effectiveTotalPages, onPageChange]);
 
   // 雙指快速點擊（tap）Undo：在 highlightMode 下偵測雙指同時觸碰
   const lastTwoFingerTapRef = useRef<number>(0);
@@ -877,7 +881,7 @@ export default function PdfViewer({
   };
 
   const goToNextPage = () => {
-    const next = Math.min(pageNumber + 1, numPages);
+    const next = Math.min(pageNumber + 1, effectiveTotalPages);
     setPageNumber(next);
     onPageChange?.(next);
   };
@@ -1052,7 +1056,7 @@ export default function PdfViewer({
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
       if (dx > 0) {
         // 右滑：下一頁（Apple Pencil 往右翻頁）
-        const next = Math.min(pageNumber + 1, numPages);
+        const next = Math.min(pageNumber + 1, effectiveTotalPages);
         setPageNumber(next);
         onPageChange?.(next);
       } else {
@@ -1681,17 +1685,17 @@ export default function PdfViewer({
                     drawingMode ? 'opacity-50 cursor-not-allowed' : ''
                   }`}
                   title={drawingMode ? '畫重點模式中禁止跳頁' : '輸入頁碼後按 Enter 跳頁'}
-                  disabled={loading || numPages === 0 || drawingMode}
+                  disabled={loading || effectiveTotalPages === 0 || drawingMode}
                   readOnly={drawingMode}
                 />
-                <span className="text-xs text-muted-foreground">/ {numPages}</span>
+                <span className="text-xs text-muted-foreground">/ {effectiveTotalPages}</span>
               </div>
             )}
             <Button
               variant="ghost"
               size="icon"
               onClick={goToNextPage}
-              disabled={pageNumber >= numPages || loading || drawingMode}
+              disabled={pageNumber >= effectiveTotalPages || loading || drawingMode}
               className="h-7 w-7"
               title={drawingMode ? '畫重點模式中禁止翹頁' : ''}
             >
@@ -1753,7 +1757,8 @@ export default function PdfViewer({
           // 拖曳模式：允許完整滾動（pan-x pan-y）
           // 書寫模式：只允許垂直滾動（pan-y），禁止水平滾動和系統縮放
           // 畫重點模式：禁止所有觸控滿動和縮放
-          touchAction: drawingMode ? 'none' : highlightMode ? (isPanMode ? 'pan-x pan-y' : 'pan-y') : undefined,
+          // 普通閱讀模式：設 pan-y 讓瀏覽器只攔截垂直滾動，水平 swipe 可觸發翻頁
+          touchAction: drawingMode ? 'none' : highlightMode ? (isPanMode ? 'pan-x pan-y' : 'pan-y') : 'pan-y',
         } as React.CSSProperties}
         onContextMenu={(e) => e.preventDefault()}
         onTouchStart={handleTouchStart}

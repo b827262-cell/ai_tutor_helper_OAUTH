@@ -2999,6 +2999,7 @@ ${text}`;
             showToolbar={false}
             bookId={bookId}
             splitPageMode={true}
+            splitTotalPages={selectedBook?.totalPages}
             externalPage={currentPage}
             onPageChange={(page) => setCurrentPage(page)}
             scale={pdfScale}

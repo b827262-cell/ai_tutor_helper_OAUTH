@@ -2630,6 +2630,7 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
                 externalPage={currentPage}
                 onPageChange={setCurrentPage}
                 splitPageMode={(bookPagesSummary?.splitPageCount ?? 0) > 0}
+                splitTotalPages={book.totalPages}
                 bookId={bookId}
                 allowTextSelection={true}
               />
@@ -2676,6 +2677,7 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
         bookTitle={book.title}
         pdfUrl={book.pdfUrl || ''}
         splitPageMode={(bookPagesSummary?.splitPageCount ?? 0) > 0}
+        splitTotalPages={book.totalPages}
         onClose={() => setShowQuestionBankDialog(false)}
       />
     )}
@@ -2685,8 +2687,8 @@ export function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => v
 
 // ===== 全螢幕分割畫面：題庫管理 =====
 function BookQuestionBankFullscreen({
-  bookId, bookTitle, pdfUrl, splitPageMode, onClose
-}: { bookId: number; bookTitle: string; pdfUrl: string; splitPageMode: boolean; onClose: () => void }) {
+  bookId, bookTitle, pdfUrl, splitPageMode, splitTotalPages, onClose
+}: { bookId: number; bookTitle: string; pdfUrl: string; splitPageMode: boolean; splitTotalPages?: number; onClose: () => void }) {
   const [pdfPage, setPdfPage] = useState(1);
   const [pdfPageTs, setPdfPageTs] = useState(0);
 
@@ -2725,7 +2727,7 @@ function BookQuestionBankFullscreen({
           <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
             {pdfUrl ? (
               <Suspense fallback={<div className="flex items-center justify-center h-full"><Loader2 className="w-8 h-8 animate-spin text-gray-400" /></div>}>
-                <PdfViewer url={pdfUrl} externalPage={pdfPage} externalPageTs={pdfPageTs} onPageChange={setPdfPage} splitPageMode={splitPageMode} bookId={bookId} />
+                <PdfViewer url={pdfUrl} externalPage={pdfPage} externalPageTs={pdfPageTs} onPageChange={setPdfPage} splitPageMode={splitPageMode} splitTotalPages={splitTotalPages} bookId={bookId} />
               </Suspense>
             ) : (
               <div className="flex items-center justify-center h-full text-gray-400 text-sm">此書本尚未上傳 PDF</div>
