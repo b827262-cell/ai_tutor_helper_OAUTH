@@ -2746,8 +2746,12 @@ export const tutorChatRouter = router({
 
       if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "找不到書本" });
 
-      const recentHistory = (input.history ?? []).slice(-6);
-      const searchQuestion = buildBookOnlyQaSearchQuestion(input.question, recentHistory);
+      const shouldAnswerAsFreshQuestion = extractBookQaDefinitionTerm(input.question) !== null
+        || isBroadBookQaCandidateRequest(input.question);
+      const recentHistory = shouldAnswerAsFreshQuestion ? [] : (input.history ?? []).slice(-6);
+      const searchQuestion = shouldAnswerAsFreshQuestion
+        ? input.question.trim()
+        : buildBookOnlyQaSearchQuestion(input.question, recentHistory);
       const inputExplicitPages = extractExplicitBookQaPages(input.question);
       const historyExplicitPages = inputExplicitPages.length === 0 ? extractExplicitBookQaPages(searchQuestion) : [];
       const isContextPageFollowUp = inputExplicitPages.length === 0
@@ -3063,6 +3067,7 @@ export const tutorChatRouter = router({
                 "只能根據使用者提供的書本片段回答。",
                 "如果片段不足以回答，必須明確說「書本片段中沒有足夠依據」，不可使用外部知識、不可猜測、不可杜撰人名或出處。",
                 "可以參考對話紀錄理解追問脈絡，但答案的事實依據只能來自本次提供的書本片段。",
+                "若學生最新問題是「什麼是 X」、「甚麼是 X」、「何謂 X」這類新概念定義題，請把它視為新的獨立問題，不要承接最近對話中的出題、測驗或選擇題要求。",
                 "請只根據「主要依據」回答核心問題，不要加入相關補充段落。",
                 "如果學生最新問題只是章節或小節標題，請直接整理該章節的重點與考試容易考的觀念，不要反問學生要問什麼。",
                 "若學生只是問章節或小節標題，請只整理該標題直接相關的概念；不要主動解例題、範例或題目，除非學生明確要求。",
