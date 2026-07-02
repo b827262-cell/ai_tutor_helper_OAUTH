@@ -2152,8 +2152,8 @@ function buildBookOnlyQaSearchQuestion(question: string, history: Array<{ role: 
   const compactQuestion = compactBookQaText(trimmed);
   const isFollowUp = /^(上面|前面|剛剛|上一|這題|這個|那個)/.test(compactQuestion)
     || /^第\d+題/.test(compactQuestion)
-    || /^(舉例|例如|為什麼|怎麼說|再說明|差在哪|有哪些|包括哪些|這是什麼|什麼意思|如何|答案|答案是幾|答案是多少|選哪|選什麼|多少|可以嗎|要ABC|為何)$/.test(compactQuestion)
-    || /你算|算法|算錯|算式|答案對/.test(compactQuestion);
+    || /^(舉例|例如|為什麼|怎麼說|再說明|解析|解析一下|可以解析嗎|請解析|幫我解析|差在哪|有哪些|包括哪些|這是什麼|什麼意思|如何|答案|答案是幾|答案是多少|選哪|選什麼|多少|可以嗎|要ABC|為何)$/.test(compactQuestion)
+    || /解析|說明原因|為什麼|你算|算法|算錯|算式|答案對/.test(compactQuestion);
 
   if (!isFollowUp) return trimmed;
 
@@ -2163,7 +2163,7 @@ function buildBookOnlyQaSearchQuestion(question: string, history: Array<{ role: 
 
   return normalizeBookQaText([
     previousUser,
-    previousAssistant.slice(0, 500),
+    previousAssistant.slice(0, 1200),
     trimmed,
   ].filter(Boolean).join("\n"));
 }
@@ -2219,6 +2219,11 @@ function isBookQaPageSummaryRequest(question: string): boolean {
   return !isDirectBookQaPageContentRequest(question)
     && /內容|重點|整理|摘要|說明|總結|精華/.test(normalized)
     && (extractExplicitBookQaPages(question).length > 0 || isImplicitBookQaPageRequest(question));
+}
+
+function isBookQaExplanationFollowUp(question: string): boolean {
+  const compact = compactBookQaText(question);
+  return /解析|說明原因|為什麼|為何|怎麼算|算法|算式|可以解析嗎|請解析|幫我解析/.test(compact);
 }
 
 function isBroadBookQaCandidateRequest(question: string): boolean {
@@ -2769,6 +2774,7 @@ export const tutorChatRouter = router({
       if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "找不到書本" });
 
       const isImplicitPageRequest = isImplicitBookQaPageRequest(input.question);
+      const isExplanationFollowUp = isBookQaExplanationFollowUp(input.question);
       const rawRecentHistory = (input.history ?? []).slice(-6);
       const shouldAnswerAsFreshQuestion = !isImplicitPageRequest && (
         extractBookQaDefinitionTerm(input.question) !== null
@@ -2782,7 +2788,7 @@ export const tutorChatRouter = router({
       const historyExplicitPages = inputExplicitPages.length === 0 ? extractExplicitBookQaPages(searchQuestion) : [];
       const isContextPageFollowUp = inputExplicitPages.length === 0
         && historyExplicitPages.length > 0
-        && (isImplicitPageRequest || /上面|前面|剛剛|上一|這題|第\s*\d+\s*題|答案|選哪|多少/.test(normalizeBookQaText(input.question)));
+        && (isImplicitPageRequest || isExplanationFollowUp || /上面|前面|剛剛|上一|這題|第\s*\d+\s*題|答案|選哪|多少/.test(normalizeBookQaText(input.question)));
       const explicitPages = inputExplicitPages.length > 0
         ? inputExplicitPages
         : (isContextPageFollowUp ? historyExplicitPages.slice(-2) : []);
@@ -3096,6 +3102,13 @@ export const tutorChatRouter = router({
         .filter(source => source.relevance === "primary")
         .map(source => `【第 ${source.page} 頁】\n${source.snippet}`)
         .join("\n\n---\n\n");
+      const previousAssistantForExplanation = isExplanationFollowUp
+        ? [...recentHistory].reverse().find(message => message.role === "assistant")?.content?.trim()
+        : "";
+      const explanationContext = previousAssistantForExplanation
+        ? `【上一則已找到的題目與答案】\n${previousAssistantForExplanation.slice(0, 1800)}`
+        : "";
+      const mergedPrimaryContext = [primaryContext, explanationContext].filter(Boolean).join("\n\n---\n\n");
       const conversationContext = recentHistory.length > 0
         ? recentHistory
             .map(message => `${message.role === "user" ? "學生" : "AI"}：${message.content}`)
@@ -3123,6 +3136,7 @@ export const tutorChatRouter = router({
                 "若學生要求出題、考我、測驗、選擇題、ABC、不要先公布答案，請根據主要依據出一題選擇題，選項至少 A/B/C，能合理設計時用 A/B/C/D；不要公布正確答案或解析，只請學生回覆選項。",
                 "若最近對話中 AI 已出過選擇題，而學生最新問題只是 A、B、C、D、或明顯是在作答，請批改該答案，公布正確選項，並用主要依據簡短說明原因。",
                 "若學生問「上面第 N 題答案」、「第 N 題答案是多少」、「第 N 題選哪個」等題號追問，請直接從最近對話或主要依據中的第 N 題題幹、選項、解答標記或計算過程判斷，回覆正確選項與答案；若主要依據已明示答案，不可說沒有足夠依據。",
+                "若學生追問「可以解析嗎」、「請解析」、「為什麼」且主要依據或最近對話已有題幹與答案，請根據題幹、答案與書本內容做合理解題解析；可以說明這是依題幹與答案整理出的解析，不要只因書中沒有現成詳解就拒答。",
                 "遇到計算題時，若主要依據或最近對話已經出現解答標記（例如 (A)(B)(C)(D)、【解答】、計算過程），答案必須以書本解答為準；不要自行重算後改成其他選項，也不要出現算式結果與選項答案互相矛盾的回答。",
                 "若學生指出「你算法有錯」或「算錯了」，請先承認前一則可能有誤，再回到主要依據中的書本解答與計算過程重新整理；不要硬凹前一則推導。",
                 "若學生要求「要有 ABC」或「改成選擇題」，請把上一題重寫成 A/B/C/D 選項格式，不要換題，也不要公布答案。",
@@ -3136,7 +3150,7 @@ export const tutorChatRouter = router({
             },
             {
               role: "user",
-              content: `書名：${book.title}\n作者：${book.author || "未提供"}\n\n最近對話：\n${conversationContext}\n\n學生最新問題：${input.question}\n\n主要依據：\n${primaryContext}`,
+              content: `書名：${book.title}\n作者：${book.author || "未提供"}\n\n最近對話：\n${conversationContext}\n\n學生最新問題：${input.question}\n\n主要依據：\n${mergedPrimaryContext}`,
             },
           ],
         });
