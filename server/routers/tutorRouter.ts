@@ -2168,6 +2168,51 @@ function buildBookOnlyQaSearchQuestion(question: string, history: Array<{ role: 
   ].filter(Boolean).join("\n"));
 }
 
+function parseBookQaChineseNumber(value: string): number | null {
+  const normalized = value.replace(/[兩〇]/g, match => (match === "兩" ? "二" : "零")).trim();
+  if (!normalized) return null;
+
+  const digits: Record<string, number> = {
+    零: 0,
+    一: 1,
+    二: 2,
+    三: 3,
+    四: 4,
+    五: 5,
+    六: 6,
+    七: 7,
+    八: 8,
+    九: 9,
+  };
+
+  if (/^[零一二三四五六七八九]+$/.test(normalized)) {
+    const digitText = normalized.split("").map(char => digits[char] ?? "").join("");
+    const parsed = Number(digitText);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  }
+
+  let total = 0;
+  let section = 0;
+  for (const char of normalized) {
+    if (char in digits) {
+      section = digits[char] ?? 0;
+      continue;
+    }
+
+    if (char === "千" || char === "百" || char === "十") {
+      const unit = char === "千" ? 1000 : char === "百" ? 100 : 10;
+      total += (section || 1) * unit;
+      section = 0;
+      continue;
+    }
+
+    return null;
+  }
+
+  const parsed = total + section;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 function extractExplicitBookQaPages(question: string): number[] {
   const pages = new Set<number>();
   const patterns = [
@@ -2191,13 +2236,27 @@ function extractExplicitBookQaPages(question: string): number[] {
     if (Number.isFinite(page) && page > 0) pages.add(page);
   }
 
+  const chinesePagePattern = /\u7b2c\s*([零〇一二兩三四五六七八九十百千]{1,8})\s*\u9801/g;
+  let chineseMatch: RegExpExecArray | null;
+  while ((chineseMatch = chinesePagePattern.exec(question)) !== null) {
+    const page = parseBookQaChineseNumber(chineseMatch[1]);
+    if (page && page > 0 && page <= 9999) pages.add(page);
+  }
+
+  const bareChinesePagePattern = /(^|[^零〇一二兩三四五六七八九十百千])([零〇一二兩三四五六七八九十百千]{1,8})\s*\u9801/g;
+  let bareChineseMatch: RegExpExecArray | null;
+  while ((bareChineseMatch = bareChinesePagePattern.exec(question)) !== null) {
+    const page = parseBookQaChineseNumber(bareChineseMatch[2]);
+    if (page && page > 0 && page <= 9999) pages.add(page);
+  }
+
   return Array.from(pages);
 }
 
 function isDirectBookQaPageContentRequest(question: string): boolean {
   const normalized = normalizeBookQaText(question);
-  return /(?:\u7b2c\s*)?\d{1,4}\s*\u9801\s*(?:\u539f\u6587|\u9010\u5b57|\u6587\u5b57\u5c64|\u5b8c\u6574\u6587\u5b57|ocr|OCR)/.test(normalized)
-    || /(?:\u539f\u6587|\u9010\u5b57|\u6587\u5b57\u5c64|\u5b8c\u6574\u6587\u5b57|ocr|OCR)[\s\S]{0,20}(?:\u7b2c\s*)?\d{1,4}\s*\u9801/.test(normalized);
+  return extractExplicitBookQaPages(question).length > 0
+    && /(?:\u539f\u6587|\u9010\u5b57|\u6587\u5b57\u5c64|\u5b8c\u6574\u6587\u5b57|ocr|OCR)/.test(normalized);
 }
 
 function isExplicitBookQaPageReadRequest(question: string): boolean {
