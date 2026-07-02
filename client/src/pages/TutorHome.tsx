@@ -8,6 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import {
   Search, GraduationCap, ChevronLeft,
   Loader2, Layers, Info, X, FileText,
+  ShieldAlert,
 } from "lucide-react";
 
 // iBrain 書本圖示（使用用戶提供的圖案）
@@ -22,6 +23,8 @@ function BookImg({ className = "" }: { className?: string }) {
   );
 }
 
+const BOOK_IP_LOCK_TEST_KEY = "ibrain.bookIpLockTest";
+
 // ===== 第一層：大書本卡片列表（直接顯示所有書本，點擊進入問答）=====
 function SubjectList({
   onSelectSubject,
@@ -32,14 +35,22 @@ function SubjectList({
   const [searchKeyword, setSearchKeyword] = useState("");
   const [showCreditRules, setShowCreditRules] = useState(false);
   const [openBooksInQa, setOpenBooksInQa] = useState(false);
+  const [bookIpLockTest, setBookIpLockTest] = useState(false);
+  const [blockedBookName, setBlockedBookName] = useState<string | null>(null);
   const [, navigate] = useLocation();
 
   useEffect(() => {
     setOpenBooksInQa(localStorage.getItem("ibrain.openBooksInBookOnlyQa") === "true");
+    setBookIpLockTest(localStorage.getItem(BOOK_IP_LOCK_TEST_KEY) === "true");
   }, []);
 
-  const handleBookClick = (bookId: number | null | undefined) => {
+  const handleBookClick = (book: number | { id?: number | null; title?: string | null } | null | undefined) => {
+    const bookId = typeof book === "number" ? book : book?.id;
     if (!bookId) return;
+    if (bookIpLockTest) {
+      setBlockedBookName(typeof book === "number" ? "這本書" : book.title || "這本書");
+      return;
+    }
     if (openBooksInQa) {
       navigate(`/book-only-qa-test?bookId=${bookId}&from=home`);
       return;
@@ -50,6 +61,11 @@ function SubjectList({
   const toggleBookEntryMode = (checked: boolean) => {
     setOpenBooksInQa(checked);
     localStorage.setItem("ibrain.openBooksInBookOnlyQa", checked ? "true" : "false");
+  };
+
+  const toggleBookIpLockTest = (checked: boolean) => {
+    setBookIpLockTest(checked);
+    localStorage.setItem(BOOK_IP_LOCK_TEST_KEY, checked ? "true" : "false");
   };
 
   // 讀取功能開關（AI 助教群顯示開關）
@@ -117,6 +133,27 @@ function SubjectList({
             </div>
           )}
           {/* 搜尋欄 + 助教群答疑按鈕 */}
+          {blockedBookName && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setBlockedBookName(null)}>
+              <div className="w-full max-w-sm rounded-lg bg-white p-5 shadow-xl" onClick={event => event.stopPropagation()}>
+                <div className="mb-3 flex items-center gap-2 text-amber-700">
+                  <ShieldAlert className="h-5 w-5" />
+                  <h3 className="font-semibold">IP 限制測試中</h3>
+                </div>
+                <p className="text-sm leading-6 text-slate-600">
+                  {blockedBookName} 目前模擬為「只允許指定 IP / 公司或教室網路閱讀」，此裝置不在允許名單內。
+                </p>
+                <div className="mt-4 flex justify-end gap-2">
+                  <Button variant="outline" size="sm" onClick={() => setBlockedBookName(null)}>
+                    知道了
+                  </Button>
+                  <Button size="sm" onClick={() => { toggleBookIpLockTest(false); setBlockedBookName(null); }}>
+                    關閉測試
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
           <div className="flex items-center gap-2 w-full max-w-2xl">
             {/* 講義入口：搜尋框左邊的小按鈕 */}
             {groupedBooks.some((g) => (g as any).isHandoutEntry) && (
@@ -182,6 +219,16 @@ function SubjectList({
             <span>書本點擊進 AI 對話</span>
             <span className="text-slate-400">原閱讀頁保留，可隨時切回</span>
           </div>
+          <div className="mt-2 flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            <Switch
+              checked={bookIpLockTest}
+              onCheckedChange={toggleBookIpLockTest}
+              aria-label="IP 限制測試開關"
+            />
+            <ShieldAlert className="h-3.5 w-3.5" />
+            <span className="font-medium">IP 限制測試</span>
+            <span className="text-amber-600">開啟後按書本會被擋</span>
+          </div>
         </div>
       </div>
 
@@ -204,7 +251,7 @@ function SubjectList({
                 {searchResults.map((book) => (
                   <button
                     key={book.id}
-                    onClick={() => handleBookClick(book.id)}
+                    onClick={() => handleBookClick(book)}
                     className="group flex flex-col items-center text-left"
                   >
                     <div className="w-full aspect-[3/4] rounded-2xl border-2 border-gray-200 bg-gradient-to-br from-blue-50 to-indigo-50 group-hover:border-primary/50 group-hover:shadow-lg transition-all group-hover:-translate-y-1 flex items-center justify-center overflow-hidden">
@@ -260,7 +307,7 @@ function SubjectList({
                         {group.books.map((book) => (
                           <button
                             key={book.id}
-                            onClick={() => handleBookClick(book.id)}
+                            onClick={() => handleBookClick(book)}
                             className="group flex flex-col items-start text-left w-full"
                           >
                             {/* 書本封面卡片（3:4 比例，像真實書本） */}

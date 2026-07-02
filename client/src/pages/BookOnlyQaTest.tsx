@@ -10,7 +10,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { AlertCircle, BookOpen, Loader2, RefreshCw, Send, Trash2 } from "lucide-react";
+import { AlertCircle, BookOpen, Loader2, RefreshCw, Send, ShieldAlert, Trash2 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
 
@@ -34,6 +34,8 @@ type StarterBook = {
   title?: string | null;
   starterQuestions?: string[] | null;
 };
+
+const BOOK_IP_LOCK_TEST_KEY = "ibrain.bookIpLockTest";
 
 function buildHistoryContent(message: ChatMessage) {
   if (message.role !== "assistant" || !message.sources?.length) {
@@ -152,6 +154,7 @@ export default function BookOnlyQaTest() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [visibleStarters, setVisibleStarters] = useState<string[]>([]);
   const [lockedBookId] = useState(() => new URLSearchParams(window.location.search).get("bookId"));
+  const [bookIpLockTest, setBookIpLockTest] = useState(false);
   const endRef = useRef<HTMLDivElement | null>(null);
   const booksQuery = trpc.tutorChat.listBookOnlyQaBooks.useQuery(undefined, {
     staleTime: 30000,
@@ -161,6 +164,10 @@ export default function BookOnlyQaTest() {
   const books = booksQuery.data ?? [];
   const selectedBook = books.find(book => String(book.id) === bookId);
   const isBookLocked = Boolean(lockedBookId);
+
+  useEffect(() => {
+    setBookIpLockTest(localStorage.getItem(BOOK_IP_LOCK_TEST_KEY) === "true");
+  }, []);
 
   useEffect(() => {
     if (!bookId && books.length > 0) {
@@ -235,6 +242,36 @@ export default function BookOnlyQaTest() {
     setMessages([]);
     setQuestion("");
   };
+
+  if (isBookLocked && bookIpLockTest) {
+    return (
+      <main className="min-h-screen bg-slate-50 px-4 py-10 text-slate-950">
+        <section className="mx-auto max-w-lg rounded-lg border border-amber-200 bg-white p-6 shadow-sm">
+          <div className="mb-3 flex items-center gap-2 text-amber-700">
+            <ShieldAlert className="h-5 w-5" />
+            <h1 className="text-lg font-semibold">IP 限制測試中</h1>
+          </div>
+          <p className="text-sm leading-6 text-slate-600">
+            {selectedBook?.title || "這本書"} 目前模擬為「只允許指定 IP / 公司或教室網路閱讀」，此裝置不在允許名單內。
+          </p>
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => { window.location.href = "/"; }}>
+              回首頁
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                localStorage.setItem(BOOK_IP_LOCK_TEST_KEY, "false");
+                setBookIpLockTest(false);
+              }}
+            >
+              關閉測試
+            </Button>
+          </div>
+        </section>
+      </main>
+    );
+  }
 
   const renderSources = (message: ChatMessage) => {
     const sources = message.sources ?? [];
