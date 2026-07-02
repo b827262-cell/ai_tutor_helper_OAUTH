@@ -2150,8 +2150,10 @@ function buildBookQaTerms(question: string): string[] {
 function buildBookOnlyQaSearchQuestion(question: string, history: Array<{ role: "user" | "assistant"; content: string }>): string {
   const trimmed = question.trim();
   const compactQuestion = compactBookQaText(trimmed);
-  const isFollowUp = compactQuestion.length <= 10
-    || /^(舉例|例如|為什麼|怎麼說|再說明|差在哪|有哪些|包括哪些|這是什麼|什麼意思|如何)$/.test(compactQuestion);
+  const isFollowUp = /^(上面|前面|剛剛|上一|這題|這個|那個)/.test(compactQuestion)
+    || /^第\d+題/.test(compactQuestion)
+    || /^(舉例|例如|為什麼|怎麼說|再說明|差在哪|有哪些|包括哪些|這是什麼|什麼意思|如何|答案|答案是幾|答案是多少|選哪|選什麼|多少|可以嗎|要ABC|為何)$/.test(compactQuestion)
+    || /你算|算法|算錯|算式|答案對/.test(compactQuestion);
 
   if (!isFollowUp) return trimmed;
 
@@ -2492,6 +2494,10 @@ function scoreBookQaChunk(text: string, terms: string[], question = ""): number 
 
   const compact = compactBookQaText(text);
   const compactQuestion = compactBookQaText(question);
+
+  if (compactQuestion.length >= 4 && compact.includes(compactQuestion)) {
+    score += compactQuestion.length >= 12 ? 50000 : 80000;
+  }
 
   if (compactQuestion.length >= 12) {
     if (compact.includes(compactQuestion)) {
