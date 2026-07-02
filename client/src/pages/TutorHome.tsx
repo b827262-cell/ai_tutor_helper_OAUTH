@@ -210,24 +210,26 @@ function SubjectList({
               課業答疑
             </Button>
           </div>
-          <div className="mt-3 flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
-            <Switch
-              checked={openBooksInQa}
-              onCheckedChange={toggleBookEntryMode}
-              aria-label="書本點擊進入 AI 對話"
-            />
-            <span>書本點擊進 AI 對話</span>
-            <span className="text-slate-400">原閱讀頁保留，可隨時切回</span>
-          </div>
-          <div className="mt-2 flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-            <Switch
-              checked={bookIpLockTest}
-              onCheckedChange={toggleBookIpLockTest}
-              aria-label="IP 限制測試開關"
-            />
-            <ShieldAlert className="h-3.5 w-3.5" />
-            <span className="font-medium">IP 限制測試</span>
-            <span className="text-amber-600">開啟後按書本會被擋</span>
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+            <div className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+              <Switch
+                checked={openBooksInQa}
+                onCheckedChange={toggleBookEntryMode}
+                aria-label="書本點擊進入 AI 對話"
+              />
+              <span>書本點擊進 AI 對話</span>
+              <span className="text-slate-400">原閱讀頁保留，可隨時切回</span>
+            </div>
+            <div className="flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              <Switch
+                checked={bookIpLockTest}
+                onCheckedChange={toggleBookIpLockTest}
+                aria-label="IP 限制測試開關"
+              />
+              <ShieldAlert className="h-3.5 w-3.5" />
+              <span className="font-medium">IP 限制測試</span>
+              <span className="text-amber-600">開啟後按書本會被擋</span>
+            </div>
           </div>
         </div>
       </div>
