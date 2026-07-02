@@ -181,6 +181,16 @@ export default function BookOnlyQaTest() {
     setVisibleStarters(pickStarterQuestions(selectedBook));
   }, [bookId, selectedBook]);
 
+  useEffect(() => {
+    if (!bookId) return;
+
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("bookId") === bookId) return;
+
+    url.searchParams.set("bookId", bookId);
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  }, [bookId]);
+
   const handleAsk = async (overrideQuestion?: string) => {
     const trimmed = (overrideQuestion ?? question).trim();
     if (!bookId || !trimmed || askMutation.isPending) return;

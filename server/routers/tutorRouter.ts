@@ -2494,10 +2494,31 @@ function scoreBookQaChunk(text: string, terms: string[], question = ""): number 
 
   const compact = compactBookQaText(text);
   const compactQuestion = compactBookQaText(question);
+  const citationTerms = Array.from(new Set((question.match(/[a-z0-9]{2,}|[\u4e00-\u9fff]{2,}/gi) ?? [])
+    .map(term => compactBookQaText(term))
+    .filter(term => term.length >= 2)));
 
   if (compactQuestion.length >= 4 && compact.includes(compactQuestion)) {
     score += compactQuestion.length >= 12 ? 50000 : 80000;
   }
+
+  if (citationTerms.length >= 2) {
+    const matchedTerms = citationTerms.filter(term => compact.includes(term));
+    score += matchedTerms.reduce((total, term) => total + Math.min(term.length, 8) * 12000, 0);
+
+    if (matchedTerms.length >= 2) {
+      score += matchedTerms.length * 25000;
+      const firstPositions = matchedTerms
+        .map(term => compact.indexOf(term))
+        .filter(position => position >= 0)
+        .sort((a, b) => a - b);
+      const span = firstPositions[firstPositions.length - 1] - firstPositions[0];
+      if (span >= 0 && span <= 120) score += 90000;
+    }
+  }
+
+  if (compactQuestion.includes("上") && compact.includes("上")) score += 8000;
+  if (compactQuestion.includes("下") && compact.includes("下")) score += 8000;
 
   if (compactQuestion.length >= 12) {
     if (compact.includes(compactQuestion)) {
@@ -2950,7 +2971,7 @@ export const tutorChatRouter = router({
         ].join("\n");
       }
 
-      const shouldHideSources = /沒有足夠|找不到足夠|不足以回答|不能根據書本內容回答|無法根據/.test(answer);
+      const shouldHideSources = /沒有足夠|找不到足夠|找不到|沒有提到|沒有明確|不足以回答|不能根據書本內容回答|不能回答|無法根據|無法回答/.test(answer);
 
       return {
         answer,
