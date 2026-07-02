@@ -2207,7 +2207,42 @@ function isBroadBookQaCandidateRequest(question: string): boolean {
   const compact = compactBookQaText(question);
   if (compact.length === 0 || compact.length > 18) return false;
 
-  return /要件|構成要件|架構|重點|整理|分類|類型|有哪些|包括哪些|差異|比較|原則|公式|觀念|解題/.test(normalized);
+  return /什麼是|甚麼是|何謂|是什麼|要件|構成要件|架構|重點|整理|分類|類型|有哪些|包括哪些|差異|比較|原則|公式|觀念|解題/.test(normalized);
+}
+
+function extractBookQaDefinitionTerm(question: string): string | null {
+  const normalized = normalizeBookQaText(question);
+  const patterns = [
+    /(?:什麼是|甚麼是|何謂|何為)\s*([^？?\s，,。；;]+)/,
+    /([^？?\s，,。；;]{2,12})\s*(?:是什麼|是甚麼)/,
+  ];
+
+  for (const pattern of patterns) {
+    const match = normalized.match(pattern);
+    const term = match?.[1]?.trim();
+    if (term) return term;
+  }
+
+  return null;
+}
+
+function buildBookQaTitleDefinitionIntro(question: string, bookTitle: string | null | undefined): string | null {
+  const term = extractBookQaDefinitionTerm(question);
+  if (!term) return null;
+
+  const compactTerm = compactBookQaText(term);
+  const title = bookTitle || "";
+  if (!compactTerm || !compactBookQaText(title).includes(compactTerm)) return null;
+
+  if (title.includes("刑法") && compactTerm.includes("分則")) {
+    return `你問的是書名中的「${term}」。就《${title}》的範圍來看，可以先理解成：刑法分則是相對於總則而言，重點放在各個具體犯罪類型、構成要件、個別爭點與解題架構。下面列出書內可能相關的候選資料：`;
+  }
+
+  if (title.includes("刑法") && compactTerm.includes("總則")) {
+    return `你問的是書名中的「${term}」。就《${title}》的範圍來看，可以先理解成：刑法總則偏向共同規則與基本概念，像犯罪成立、責任、未遂、共犯等通用判斷架構。下面列出書內可能相關的候選資料：`;
+  }
+
+  return `你問的是書名中的「${term}」。就《${title}》的範圍來看，這是本書的核心討論方向之一；下面列出書內可能相關的候選資料：`;
 }
 
 function formatDirectBookQaPageContent(text: string, page: number): string {
@@ -2238,14 +2273,14 @@ function buildBookQaCandidateSnippet(text: string, terms: string[]): string {
   return snippet.length < formatted.length ? `${snippet}...` : snippet;
 }
 
-function buildBroadBookQaCandidateAnswer(candidates: Array<BookQaCandidate & { score: number }>, terms: string[]): string {
+function buildBroadBookQaCandidateAnswer(candidates: Array<BookQaCandidate & { score: number }>, terms: string[], intro?: string | null): string {
   const rows = candidates.map((chunk, index) => {
     const snippet = buildBookQaCandidateSnippet(chunk.text, terms);
     return `${index + 1}. 第 ${chunk.page} 頁：${snippet}`;
   });
 
   return [
-    "這個問題範圍比較廣，我先列幾個書內可能相關的候選資料：",
+    intro || "這個問題範圍比較廣，我先列幾個書內可能相關的候選資料：",
     "",
     ...rows,
     "",
@@ -2912,7 +2947,31 @@ export const tutorChatRouter = router({
         .sort((a, b) => b.score - a.score)
         .slice(0, input.limit);
 
+      const titleDefinitionIntro = buildBookQaTitleDefinitionIntro(input.question, book.title);
+
       if (scored.length === 0) {
+        if (titleDefinitionIntro) {
+          const fallbackCandidates = Array.from(
+            candidatePool.reduce((map, chunk) => {
+              if (!map.has(chunk.page)) map.set(chunk.page, { ...chunk, score: chunk.boost || 0 });
+              return map;
+            }, new Map<number, BookQaCandidate & { score: number }>()).values(),
+          ).slice(0, Math.min(6, input.limit));
+
+          return {
+            answer: buildBroadBookQaCandidateAnswer(fallbackCandidates, terms, titleDefinitionIntro),
+            sources: fallbackCandidates.map((chunk, index) => ({
+              index: index + 1,
+              relevance: index === 0 ? "primary" as const : "related" as const,
+              page: chunk.page,
+              score: chunk.score,
+              sourceType: chunk.sourceType,
+              snippet: "",
+            })),
+            book: { id: book.id, title: book.title, author: book.author, totalPages: book.totalPages },
+          };
+        }
+
         return {
           answer: "我在這本書的可搜尋內容中找不到足夠相關的段落，因此不能根據書本內容回答這題。",
           sources: [],
@@ -2929,7 +2988,7 @@ export const tutorChatRouter = router({
         ).slice(0, Math.min(6, input.limit));
 
         return {
-          answer: buildBroadBookQaCandidateAnswer(uniquePageCandidates, terms),
+          answer: buildBroadBookQaCandidateAnswer(uniquePageCandidates, terms, titleDefinitionIntro),
           sources: uniquePageCandidates.map((chunk, index) => ({
             index: index + 1,
             relevance: index === 0 ? "primary" as const : "related" as const,
