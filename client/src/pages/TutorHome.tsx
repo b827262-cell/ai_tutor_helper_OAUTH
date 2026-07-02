@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import {
   Search, GraduationCap, ChevronLeft,
   Loader2, Layers, Info, X, FileText,
@@ -30,7 +31,26 @@ function SubjectList({
   const { user, loading: authLoading } = useAuth();
   const [searchKeyword, setSearchKeyword] = useState("");
   const [showCreditRules, setShowCreditRules] = useState(false);
+  const [openBooksInQa, setOpenBooksInQa] = useState(false);
   const [, navigate] = useLocation();
+
+  useEffect(() => {
+    setOpenBooksInQa(localStorage.getItem("ibrain.openBooksInBookOnlyQa") === "true");
+  }, []);
+
+  const handleBookClick = (bookId: number | null | undefined) => {
+    if (!bookId) return;
+    if (openBooksInQa) {
+      navigate(`/book-only-qa-test?bookId=${bookId}&from=home`);
+      return;
+    }
+    navigate(`/tutor/chat/${bookId}`);
+  };
+
+  const toggleBookEntryMode = (checked: boolean) => {
+    setOpenBooksInQa(checked);
+    localStorage.setItem("ibrain.openBooksInBookOnlyQa", checked ? "true" : "false");
+  };
 
   // 讀取功能開關（AI 助教群顯示開關）
   const { data: featureTogglesData } = trpc.featureToggles.getAll.useQuery();
@@ -153,6 +173,15 @@ function SubjectList({
               課業答疑
             </Button>
           </div>
+          <div className="mt-3 flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            <Switch
+              checked={openBooksInQa}
+              onCheckedChange={toggleBookEntryMode}
+              aria-label="書本點擊進入 AI 對話"
+            />
+            <span>書本點擊進 AI 對話</span>
+            <span className="text-slate-400">原閱讀頁保留，可隨時切回</span>
+          </div>
         </div>
       </div>
 
@@ -175,7 +204,7 @@ function SubjectList({
                 {searchResults.map((book) => (
                   <button
                     key={book.id}
-                    onClick={() => navigate(`/tutor/chat/${book.id}`)}
+                    onClick={() => handleBookClick(book.id)}
                     className="group flex flex-col items-center text-left"
                   >
                     <div className="w-full aspect-[3/4] rounded-2xl border-2 border-gray-200 bg-gradient-to-br from-blue-50 to-indigo-50 group-hover:border-primary/50 group-hover:shadow-lg transition-all group-hover:-translate-y-1 flex items-center justify-center overflow-hidden">
@@ -231,7 +260,7 @@ function SubjectList({
                         {group.books.map((book) => (
                           <button
                             key={book.id}
-                            onClick={() => navigate(`/tutor/chat/${book.id}`)}
+                            onClick={() => handleBookClick(book.id)}
                             className="group flex flex-col items-start text-left w-full"
                           >
                             {/* 書本封面卡片（3:4 比例，像真實書本） */}

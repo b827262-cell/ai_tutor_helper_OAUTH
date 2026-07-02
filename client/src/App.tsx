@@ -439,8 +439,9 @@ function AppContent() {
 function FixedHomeShortcut() {
   const [location, setLocation] = useLocation();
   const isHome = location === "/" || location === "/home-old";
+  const hideOnFocusedTool = location === "/book-only-qa-test";
 
-  if (isHome) return null;
+  if (isHome || hideOnFocusedTool) return null;
 
   return (
     <button

@@ -7,6 +7,8 @@
  */
 
 import { z } from "zod";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { router, protectedProcedure, publicProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
@@ -1674,6 +1676,68 @@ function parseReferencePages(refPages: string | null | undefined): number[] {
 }
 
 const BOOK_ONLY_QA_MAX_CONTEXT_CHARS = 9000;
+const LOCAL_BOOK_ONLY_QA_PACKAGE_PATHS = [
+  process.env.BOOK_ONLY_QA_PACKAGE_PATH,
+  "C:\\Users\\Administrator\\Documents\\iBrain智匯\\ai_tutor_gui\\full_pdf_analysis_outputs\\中級會計學霸_上__p1-943\\smart_book_package\\smart_book_package.json",
+].filter(Boolean) as string[];
+const LOCAL_BOOK_ONLY_QA_PACKAGE_ROOTS = [
+  process.env.BOOK_ONLY_QA_PACKAGE_ROOT,
+  "C:\\Users\\Administrator\\Documents\\iBrain智匯\\ai_tutor_gui\\full_pdf_analysis_outputs",
+].filter(Boolean) as string[];
+
+type BookQaCandidate = {
+  page: number;
+  text: string;
+  sourceType: "page_markdown" | "extracted_text";
+  origin?: "prepared" | "page" | "chapter" | "cache" | "extracted" | "live_ocr";
+  boost?: number;
+};
+
+type LocalBookPackage = {
+  metadata?: {
+    title?: string;
+    source_pdf?: string;
+  };
+  pages?: Array<{
+    page?: number;
+    text?: string;
+    markdown?: string;
+    md_file?: string;
+  }>;
+  chapters?: Array<{
+    title?: string;
+    md_file?: string;
+    sections?: Array<{
+      title?: string;
+      startPage?: number;
+      endPage?: number;
+      sectionNumber?: number;
+      sections?: Array<{
+        title?: string;
+        startPage?: number;
+        endPage?: number;
+        sectionNumber?: number;
+      }>;
+    }>;
+  }>;
+  preparedLessonPoints?: Array<{
+    title?: string;
+    chapterTitle?: string;
+    sectionTitle?: string | null;
+    startPage?: number;
+    endPage?: number;
+    points?: Array<{
+      question?: string;
+      explanation?: string;
+      hint?: string;
+      options?: string[];
+    }>;
+  }>;
+};
+
+type LoadedLocalBookPackage = { packagePath: string; data: LocalBookPackage };
+
+let localBookPackageCache: LoadedLocalBookPackage[] | undefined;
 
 function normalizeBookQaText(text: string): string {
   return text
@@ -1681,6 +1745,390 @@ function normalizeBookQaText(text: string): string {
     .replace(/[ \t]+/g, " ")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+function decodeBookQaHtml(text: string): string {
+  return text
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, "\"")
+    .replace(/&#39;/g, "'");
+}
+
+function stripBookQaHtml(text: string): string {
+  return decodeBookQaHtml(text.replace(/<[^>]+>/g, "").trim());
+}
+
+function convertBookQaHtmlTablesToMarkdown(text: string): string {
+  return text.replace(/<table[\s\S]*?<\/table>/gi, tableHtml => {
+    const rows = Array.from(tableHtml.matchAll(/<tr[\s\S]*?<\/tr>/gi))
+      .map(rowMatch => Array.from(rowMatch[0].matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi))
+        .map(cellMatch => stripBookQaHtml(cellMatch[1]).replace(/\|/g, "\\|")));
+
+    const nonEmptyRows = rows.filter(row => row.some(cell => cell.trim()));
+    if (nonEmptyRows.length === 0) return "";
+
+    const columnCount = Math.max(...nonEmptyRows.map(row => row.length));
+    const normalizedRows = nonEmptyRows.map(row => {
+      const next = [...row];
+      while (next.length < columnCount) next.push("");
+      return next;
+    });
+    const header = normalizedRows[0].map((cell, index) => cell || (index === 0 ? "項目" : `欄位${index + 1}`));
+    const body = normalizedRows.slice(1);
+
+    return [
+      "",
+      `| ${header.join(" | ")} |`,
+      `| ${header.map(() => "---").join(" | ")} |`,
+      ...body.map(row => `| ${row.join(" | ")} |`),
+      "",
+    ].join("\n");
+  });
+}
+
+function formatBookQaContextText(text: string): string {
+  return normalizeBookQaText(convertBookQaHtmlTablesToMarkdown(text));
+}
+
+function stripGeneratedBookQaPageNotes(text: string): string {
+  const markers = [
+    /\n\s*(?:[一二三四五六七八九十百千\d]+、)?[^\n]{0,100}\(\s*整理筆記\s*\)[\s\S]*$/,
+    /\n\s*#{1,6}\s*[^\n]*整理筆記[^\n]*[\s\S]*$/,
+  ];
+
+  let stripped = text;
+  for (const marker of markers) {
+    const next = stripped.replace(marker, "").trim();
+    if (next.length >= 80 && next.length < stripped.length) stripped = next;
+  }
+
+  return stripped;
+}
+
+function compactBookQaText(text: string): string {
+  return normalizeBookQaText(text)
+    .toLowerCase()
+    .replace(/\s|[\\/_.，。：「」『』（）()、,.:;!?？#\-－]/g, "");
+}
+
+function findLocalSmartBookPackageFiles(root: string, depth = 0): string[] {
+  if (depth > 5) return [];
+  try {
+    if (!fs.existsSync(root)) return [];
+    const stat = fs.statSync(root);
+    if (stat.isFile()) return path.basename(root) === "smart_book_package.json" ? [root] : [];
+
+    const files: string[] = [];
+    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+      const entryPath = path.join(root, entry.name);
+      if (entry.isFile() && entry.name === "smart_book_package.json") {
+        files.push(entryPath);
+      } else if (entry.isDirectory()) {
+        files.push(...findLocalSmartBookPackageFiles(entryPath, depth + 1));
+      }
+    }
+    return files;
+  } catch {
+    return [];
+  }
+}
+
+function loadLocalBookOnlyQaPackages(): LoadedLocalBookPackage[] {
+  if (localBookPackageCache !== undefined) return localBookPackageCache;
+
+  const packagePaths = Array.from(new Set([
+    ...LOCAL_BOOK_ONLY_QA_PACKAGE_PATHS,
+    ...LOCAL_BOOK_ONLY_QA_PACKAGE_ROOTS.flatMap(root => findLocalSmartBookPackageFiles(root)),
+  ]));
+
+  localBookPackageCache = [];
+  for (const packagePath of packagePaths) {
+    try {
+      if (!fs.existsSync(packagePath)) continue;
+      const data = JSON.parse(fs.readFileSync(packagePath, "utf8")) as LocalBookPackage;
+      localBookPackageCache.push({ packagePath, data });
+    } catch {
+      // Ignore local package read errors and fall back to database text.
+    }
+  }
+
+  return localBookPackageCache;
+}
+
+function splitLocalPackageMarkdownPages(markdown: string): Array<{ page: number; text: string }> {
+  const parts = markdown.split(/^# Page\s+(\d+)\s*$/m);
+  const pages: Array<{ page: number; text: string }> = [];
+
+  for (let index = 1; index < parts.length; index += 2) {
+    const page = Number(parts[index]);
+    const text = normalizeBookQaText(parts[index + 1] || "");
+    if (Number.isFinite(page) && text) pages.push({ page, text });
+  }
+
+  return pages;
+}
+
+function localPackageMatchesBook(bookTitle: string | null | undefined, data: LocalBookPackage): boolean {
+  const packageTitle = data.metadata?.title;
+  if (!packageTitle || !bookTitle) return false;
+  return compactBookQaText(bookTitle).includes(compactBookQaText(packageTitle))
+    || compactBookQaText(packageTitle).includes(compactBookQaText(bookTitle));
+}
+
+function scoreLocalPackageBookMatch(bookTitle: string | null | undefined, loaded: LoadedLocalBookPackage): number {
+  if (!bookTitle) return 0;
+  const compactTitle = compactBookQaText(bookTitle);
+  const compactPackageTitle = compactBookQaText(loaded.data.metadata?.title || "");
+  const compactPackagePath = compactBookQaText(loaded.packagePath);
+  let score = 0;
+
+  if (compactPackageTitle === compactTitle) score += 1000;
+  if (compactPackageTitle.includes(compactTitle)) score += 500;
+  if (compactTitle.includes(compactPackageTitle) && compactPackageTitle.length > 0) score += 250;
+  if (compactPackagePath.includes(compactTitle)) score += 120;
+
+  for (let size = Math.min(compactTitle.length, 8); size >= 3; size -= 1) {
+    for (let index = 0; index <= compactTitle.length - size; index += 1) {
+      const token = compactTitle.slice(index, index + size);
+      if (compactPackageTitle.includes(token)) score += size * 4;
+      if (compactPackagePath.includes(token)) score += size;
+    }
+  }
+
+  return score;
+}
+
+function loadLocalBookOnlyQaPackage(bookTitle: string | null | undefined): LoadedLocalBookPackage | null {
+  const packages = loadLocalBookOnlyQaPackages();
+  const ranked = packages
+    .map(loaded => ({
+      loaded,
+      score: scoreLocalPackageBookMatch(bookTitle, loaded),
+      pages: loaded.data.pages?.length || 0,
+    }))
+    .filter(item => item.score > 0 || localPackageMatchesBook(bookTitle, item.loaded.data))
+    .sort((a, b) => b.score - a.score || Number(b.pages) - Number(a.pages));
+
+  return ranked[0]?.loaded ?? null;
+}
+
+function findLocalPackageStarterQuestions(bookTitle: string | null | undefined, limit = 24): string[] {
+  const loaded = loadLocalBookOnlyQaPackage(bookTitle);
+  if (!loaded || scoreLocalPackageBookMatch(bookTitle, loaded) < 300) return [];
+
+  const questions: string[] = [];
+  const seen = new Set<string>();
+  for (const item of loaded.data.preparedLessonPoints ?? []) {
+    for (const point of item.points ?? []) {
+      const question = normalizeBookQaText(point.question || "");
+      const key = compactBookQaText(question);
+      if (!question || question.length > 40 || seen.has(key)) continue;
+      seen.add(key);
+      questions.push(question);
+      if (questions.length >= limit) return questions;
+    }
+  }
+
+  return questions;
+}
+
+function trimMatchedLocalSectionText(text: string, sectionTitle: string, question: string): string {
+  const compactTitle = compactBookQaText(sectionTitle);
+  const compactQuestion = compactBookQaText(question);
+  if (!compactQuestion.includes(compactTitle)) return text;
+
+  if (compactTitle.includes("會計基本假設")) {
+    return text.split(/^##\s*二、\s*會計基本原則.*$/m)[0]?.trim() || text;
+  }
+
+  return text;
+}
+
+function collectLocalPackageSections(nodes: Array<{
+  title?: string;
+  startPage?: number;
+  endPage?: number;
+  sectionNumber?: number;
+  sections?: unknown;
+}> | undefined): Array<{ startPage: number; endPage: number; title: string; sectionNumber?: number }> {
+  const sections: Array<{ startPage: number; endPage: number; title: string; sectionNumber?: number }> = [];
+  for (const node of nodes ?? []) {
+    if (node.title && node.startPage) {
+      sections.push({
+        startPage: node.startPage,
+        endPage: node.endPage || node.startPage,
+        title: node.title,
+        sectionNumber: node.sectionNumber,
+      });
+    }
+    if (Array.isArray(node.sections)) {
+      sections.push(...collectLocalPackageSections(node.sections as Array<{
+        title?: string;
+        startPage?: number;
+        endPage?: number;
+        sectionNumber?: number;
+        sections?: unknown;
+      }>));
+    }
+  }
+  return sections;
+}
+
+function buildPreparedLessonPointText(item: NonNullable<LocalBookPackage["preparedLessonPoints"]>[number]): string {
+  return normalizeBookQaText([
+    item.title,
+    item.chapterTitle,
+    item.sectionTitle || "",
+    ...(item.points ?? []).flatMap(point => [
+      point.question || "",
+      point.explanation || "",
+      point.hint ? `提示：${point.hint}` : "",
+      point.options?.length ? `選項：${point.options.join("、")}` : "",
+    ]),
+  ].filter(Boolean).join("\n"));
+}
+
+function buildPreparedLessonPointQuestionText(
+  item: NonNullable<LocalBookPackage["preparedLessonPoints"]>[number],
+  point: NonNullable<NonNullable<LocalBookPackage["preparedLessonPoints"]>[number]["points"]>[number],
+): string {
+  return normalizeBookQaText([
+    item.title,
+    item.chapterTitle,
+    item.sectionTitle || "",
+    point.question || "",
+    point.explanation || "",
+    point.hint ? `提示：${point.hint}` : "",
+    point.options?.length ? `選項：${point.options.join("、")}` : "",
+  ].filter(Boolean).join("\n"));
+}
+
+function scorePreparedLessonPointMatch(question: string, pointQuestion: string | undefined): number {
+  if (!pointQuestion) return 0;
+
+  const compactQuestion = compactBookQaText(question);
+  const compactPointQuestion = compactBookQaText(pointQuestion);
+  if (!compactQuestion || !compactPointQuestion) return 0;
+
+  if (compactQuestion === compactPointQuestion) return 80000;
+  if (compactQuestion.includes(compactPointQuestion) || compactPointQuestion.includes(compactQuestion)) return 50000;
+
+  let overlap = 0;
+  for (let size = Math.min(compactQuestion.length, 8); size >= 3; size -= 1) {
+    for (let index = 0; index <= compactQuestion.length - size; index += 1) {
+      const token = compactQuestion.slice(index, index + size);
+      if (compactPointQuestion.includes(token)) overlap += size * 40;
+    }
+  }
+
+  return overlap;
+}
+
+function findLocalPackageBookQaCandidates(bookTitle: string | null | undefined, question: string): BookQaCandidate[] {
+  const loaded = loadLocalBookOnlyQaPackage(bookTitle);
+  if (!loaded) return [];
+
+  const packageDir = path.dirname(loaded.packagePath);
+  const compactQuestion = compactBookQaText(question);
+  const matchedSections: Array<{ startPage: number; endPage: number; title: string }> = [];
+  const packageSections = collectLocalPackageSections(loaded.data.chapters);
+
+  for (const section of packageSections) {
+    const compactTitle = compactBookQaText(section.title);
+    const sectionNumber = section.sectionNumber ? compactBookQaText(`第${section.sectionNumber}節`) : "";
+    const titleWithoutOrdinal = compactTitle.replace(/^第[一二三四五六七八九十百千\d]+節/, "");
+    const isDirectMatch = compactQuestion.includes(compactTitle);
+    const isSectionNumberMatch = sectionNumber && compactQuestion.includes(sectionNumber) && titleWithoutOrdinal && compactQuestion.includes(titleWithoutOrdinal);
+    if (isDirectMatch || isSectionNumberMatch) {
+      matchedSections.push({
+        startPage: section.startPage,
+        endPage: section.endPage,
+        title: section.title,
+      });
+    }
+  }
+
+  const candidates: BookQaCandidate[] = [];
+  for (const item of loaded.data.preparedLessonPoints ?? []) {
+    const page = Number(item.startPage);
+    if (!Number.isFinite(page)) continue;
+    const matchedSection = matchedSections.find(section => page >= section.startPage && page <= section.endPage);
+    if (matchedSections.length > 0 && !matchedSection) continue;
+
+    for (const point of item.points ?? []) {
+      const pointText = buildPreparedLessonPointQuestionText(item, point);
+      if (!pointText) continue;
+      candidates.push({
+        page,
+        text: pointText,
+        sourceType: "page_markdown",
+        origin: "prepared",
+        boost: scorePreparedLessonPointMatch(question, point.question)
+          + (matchedSection ? 10000 + (page === matchedSection.startPage ? 2000 : 0) : 0),
+      });
+    }
+
+    const text = buildPreparedLessonPointText(item);
+    if (!text) continue;
+    candidates.push({
+      page,
+      text,
+      sourceType: "page_markdown",
+      origin: "prepared",
+      boost: matchedSection ? 10000 + (page === matchedSection.startPage ? 2000 : 0) : 0,
+    });
+  }
+
+  for (const packagePage of loaded.data.pages ?? []) {
+    const page = Number(packagePage.page);
+    const matchedSection = matchedSections.find(section => page >= section.startPage && page <= section.endPage);
+    if (!Number.isFinite(page)) continue;
+    if (matchedSections.length > 0 && !matchedSection) continue;
+
+    const rawText = stripGeneratedBookQaPageNotes(
+      normalizeBookQaText([packagePage.markdown, packagePage.text].filter(Boolean).join("\n\n")),
+    );
+    if (!rawText) continue;
+
+    const text = matchedSection
+      ? trimMatchedLocalSectionText(rawText, matchedSection.title, question)
+      : rawText;
+    candidates.push({
+      page,
+      text: matchedSection ? `${matchedSection.title}\n\n${text}` : text,
+      sourceType: "page_markdown",
+      origin: "page",
+      boost: matchedSection ? 10000 + (page === matchedSection.startPage ? 2000 : 0) : 0,
+    });
+  }
+
+  if (candidates.length > 0) return candidates;
+
+  for (const chapter of loaded.data.chapters ?? []) {
+    if (!chapter.md_file) continue;
+    const mdPath = path.resolve(packageDir, chapter.md_file);
+    if (!fs.existsSync(mdPath)) continue;
+    const pages = splitLocalPackageMarkdownPages(fs.readFileSync(mdPath, "utf8"));
+    for (const page of pages) {
+      const matchedSection = matchedSections.find(section => page.page >= section.startPage && page.page <= section.endPage);
+      if (matchedSections.length > 0 && !matchedSection) continue;
+      const text = matchedSection
+        ? trimMatchedLocalSectionText(page.text, matchedSection.title, question)
+        : page.text;
+      candidates.push({
+        page: page.page,
+        text: matchedSection ? `${matchedSection.title}\n\n${text}` : text,
+        sourceType: "page_markdown",
+        origin: "chapter",
+        boost: matchedSection ? 10000 + (page.page === matchedSection.startPage ? 2000 : 0) : 0,
+      });
+    }
+  }
+
+  return candidates;
 }
 
 function buildBookQaTerms(question: string): string[] {
@@ -1699,23 +2147,397 @@ function buildBookQaTerms(question: string): string[] {
   return Array.from(terms).filter(term => term.length >= 2);
 }
 
-function scoreBookQaChunk(text: string, terms: string[]): number {
+function buildBookOnlyQaSearchQuestion(question: string, history: Array<{ role: "user" | "assistant"; content: string }>): string {
+  const trimmed = question.trim();
+  const compactQuestion = compactBookQaText(trimmed);
+  const isFollowUp = compactQuestion.length <= 10
+    || /^(舉例|例如|為什麼|怎麼說|再說明|差在哪|有哪些|包括哪些|這是什麼|什麼意思|如何)$/.test(compactQuestion);
+
+  if (!isFollowUp) return trimmed;
+
+  const previous = [...history].reverse();
+  const previousUser = previous.find(message => message.role === "user")?.content || "";
+  const previousAssistant = previous.find(message => message.role === "assistant")?.content || "";
+
+  return normalizeBookQaText([
+    previousUser,
+    previousAssistant.slice(0, 500),
+    trimmed,
+  ].filter(Boolean).join("\n"));
+}
+
+function extractExplicitBookQaPages(question: string): number[] {
+  const pages = new Set<number>();
+  const patterns = [
+    /\u7b2c\s*(\d{1,4})\s*\u9801/g,
+    /p\.?\s*(\d{1,4})/gi,
+    /page\s*(\d{1,4})/gi,
+  ];
+
+  for (const pattern of patterns) {
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(question)) !== null) {
+      const page = Number(match[1]);
+      if (Number.isFinite(page) && page > 0) pages.add(page);
+    }
+  }
+
+  const barePagePattern = /(^|[^\d])(\d{1,4})\s*\u9801/g;
+  let bareMatch: RegExpExecArray | null;
+  while ((bareMatch = barePagePattern.exec(question)) !== null) {
+    const page = Number(bareMatch[2]);
+    if (Number.isFinite(page) && page > 0) pages.add(page);
+  }
+
+  return Array.from(pages);
+}
+
+function isDirectBookQaPageContentRequest(question: string): boolean {
+  const normalized = normalizeBookQaText(question);
+  return /(?:\u7b2c\s*)?\d{1,4}\s*\u9801\s*(?:\u5167\u5bb9|\u6587\u5b57|\u539f\u6587|ocr|OCR)/.test(normalized)
+    || /(?:\u5167\u5bb9|\u6587\u5b57|\u539f\u6587|ocr|OCR)[\s\S]{0,20}(?:\u7b2c\s*)?\d{1,4}\s*\u9801/.test(normalized);
+}
+
+function formatDirectBookQaPageContent(text: string, page: number): string {
+  return formatBookQaContextText(text)
+    .replace(new RegExp(`^#\\s*Page\\s+${page}\\s*`, "i"), "")
+    .trim();
+}
+
+function findLocalBookPdfPath(bookTitle: string | null | undefined): string | null {
+  const titleKey = compactBookQaText(bookTitle || "");
+  const loaded = loadLocalBookOnlyQaPackage(bookTitle);
+  const directCandidates = [
+    loaded?.data.metadata?.source_pdf,
+    process.env.BOOK_ONLY_QA_PDF_PATH,
+  ].filter(Boolean) as string[];
+
+  for (const candidate of directCandidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+
+  const roots = [
+    process.env.BOOK_ONLY_QA_PDF_ROOT,
+    "C:\\Users\\Administrator\\Documents\\iBrain智匯",
+  ].filter(Boolean) as string[];
+
+  let best: { path: string; score: number } | null = null;
+  for (const root of roots) {
+    try {
+      if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) continue;
+      for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+        if (!entry.isFile() || !entry.name.toLowerCase().endsWith(".pdf")) continue;
+        const fileKey = compactBookQaText(entry.name);
+        let score = 0;
+        if (titleKey && fileKey.includes(titleKey)) score += 1000;
+        if (titleKey.includes("中級會計學霸上") && fileKey.includes("中級會計學霸上")) score += 800;
+        if (titleKey.includes("中級會計學霸下") && fileKey.includes("中級會計學霸下")) score += 800;
+        if (titleKey.includes("學霸") && fileKey.includes("學霸")) score += 200;
+        if (titleKey.includes("中級會計") && fileKey.includes("中級會計")) score += 120;
+        if (score > (best?.score || 0)) best = { path: path.join(root, entry.name), score };
+      }
+    } catch {
+      // Best-effort local PDF discovery only.
+    }
+  }
+
+  return best?.path ?? null;
+}
+
+function withBookQaTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    promise
+      .then(value => resolve(value))
+      .catch(error => reject(error))
+      .finally(() => clearTimeout(timer));
+  });
+}
+
+async function callDotsOcrService(base64Image: string): Promise<string> {
+  const ocrUrl = (process.env.DOTS_OCR_URL || process.env.OCR_URL || "http://localhost:8000").replace(/\/+$/, "");
+  const prompt = [
+    "Please perform precise OCR on this textbook page.",
+    "Keep all visible text, question numbers, answer choices, tables, formulas, punctuation, and line breaks.",
+    "Return Markdown/plain text only. Do not summarize or explain.",
+  ].join("\n");
+
+  const response = await fetch(`${ocrUrl}/v1/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: process.env.DOTS_OCR_MODEL || "rednote-hilab/dots.ocr",
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "image_url", image_url: { url: `data:image/png;base64,${base64Image}` } },
+            { type: "text", text: prompt },
+          ],
+        },
+      ],
+      max_tokens: Number(process.env.DOTS_OCR_MAX_TOKENS || 1600),
+      temperature: 0.1,
+    }),
+  });
+
+  if (!response.ok) {
+    const body = await response.text().catch(() => "");
+    throw new Error(`dots.ocr HTTP ${response.status}${body ? `: ${body.slice(0, 300)}` : ""}`);
+  }
+
+  const result = await response.json() as {
+    choices?: Array<{ message?: { content?: string | Array<unknown> } }>;
+  };
+  const content = result.choices?.[0]?.message?.content;
+  const text = typeof content === "string" ? content : JSON.stringify(content ?? "");
+  return sanitizeLLMText(text).trim();
+}
+
+async function extractPdfPageTextLayer(pdfPath: string, page: number): Promise<string> {
+  try {
+    if (!fs.existsSync(pdfPath)) return "";
+
+    const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const pdfBuffer = await fs.promises.readFile(pdfPath);
+    const loadingTask = pdfjs.getDocument({
+      data: new Uint8Array(pdfBuffer),
+      useSystemFonts: true,
+    });
+    const pdfDocument = await loadingTask.promise;
+    if (page < 1 || page > pdfDocument.numPages) return "";
+
+    const pdfPage = await pdfDocument.getPage(page);
+    const textContent = await pdfPage.getTextContent();
+    const text = (textContent.items || [])
+      .map((item: any) => {
+        const value = typeof item.str === "string" ? item.str : "";
+        return item.hasEOL ? `${value}\n` : value;
+      })
+      .join(" ")
+      .replace(/[ \t]+\n/g, "\n")
+      .replace(/\n[ \t]+/g, "\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+
+    return text ? `# Page ${page}\n\n${text}` : "";
+  } catch (error) {
+    console.warn("[BookOnlyQA] PDF text layer extraction failed:", error);
+    return "";
+  }
+}
+
+async function ocrPdfPageToMarkdown(pdfUrl: string, page: number): Promise<string> {
+  let tmpPdfPath: string | null = null;
+
+  try {
+    const https = await import("https");
+    const http = await import("http");
+    const os = await import("os");
+    const pathMod = await import("path");
+
+    tmpPdfPath = pathMod.join(os.tmpdir(), `book_qa_page_ocr_${Date.now()}_${Math.random().toString(36).slice(2)}.pdf`);
+
+    await new Promise<void>((resolve, reject) => {
+      const download = (url: string, redirectCount = 0) => {
+        if (redirectCount > 4) {
+          reject(new Error("PDF 下載重新導向次數過多"));
+          return;
+        }
+
+        const protocol = url.startsWith("https") ? https.default : http.default;
+        const file = fs.createWriteStream(tmpPdfPath!);
+        const request = protocol.get(url, response => {
+          if ([301, 302, 303, 307, 308].includes(response.statusCode || 0) && response.headers.location) {
+            file.close();
+            fs.unlink(tmpPdfPath!, () => {});
+            const redirectedUrl = new URL(response.headers.location, url).toString();
+            download(redirectedUrl, redirectCount + 1);
+            return;
+          }
+
+          if ((response.statusCode || 0) >= 400) {
+            file.close();
+            fs.unlink(tmpPdfPath!, () => {});
+            reject(new Error(`PDF 下載失敗：HTTP ${response.statusCode}`));
+            return;
+          }
+
+          response.pipe(file);
+          file.on("finish", () => {
+            file.close();
+            resolve();
+          });
+        });
+
+        request.on("error", error => {
+          file.close();
+          fs.unlink(tmpPdfPath!, () => {});
+          reject(error);
+        });
+        request.setTimeout(20000, () => {
+          request.destroy(new Error("PDF 下載超過 20 秒"));
+        });
+      };
+
+      download(pdfUrl);
+    });
+
+    const textLayer = await extractPdfPageTextLayer(tmpPdfPath, page);
+    if (textLayer.length >= 80) return textLayer;
+
+    const { pdf: pdfToImg } = await import("pdf-to-img");
+    const pdfDoc = await pdfToImg(tmpPdfPath, { scale: 2 });
+    const pageBuffer = await pdfDoc.getPage(page);
+    if (!pageBuffer) return "";
+
+    const base64 = Buffer.from(pageBuffer).toString("base64");
+    try {
+      const dotsOcrText = await callDotsOcrService(base64);
+      if (dotsOcrText) return dotsOcrText;
+    } catch (error) {
+      if (process.env.BOOK_QA_DISABLE_VISION_OCR_FALLBACK === "1") throw error;
+    }
+
+    const ocrResponse = await invokeLLM({
+      maxTokens: 2500,
+      messages: [
+        {
+          role: "system",
+          content: "你是精準 OCR 文字辨識助手。請完整辨識圖片中的所有文字，保持原始段落、題號、選項、表格、數字和符號。只輸出辨識出的 Markdown 原文，不要摘要、不要解說。",
+        },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: `請 OCR 辨識這張 PDF 第 ${page} 頁圖片，完整保留原文。` },
+            { type: "image_url", image_url: { url: `data:image/png;base64,${base64}`, detail: "high" } },
+          ],
+        },
+      ],
+    });
+
+    return sanitizeLLMText(String(ocrResponse.choices?.[0]?.message?.content ?? "")).trim();
+  } finally {
+    if (tmpPdfPath) fs.unlink(tmpPdfPath, () => {});
+  }
+}
+
+async function ocrLocalPdfPageToMarkdown(pdfPath: string, page: number): Promise<string> {
+  const textLayer = await extractPdfPageTextLayer(pdfPath, page);
+  if (textLayer.length >= 80) return textLayer;
+
+  const { pdf: pdfToImg } = await import("pdf-to-img");
+  const pdfDoc = await pdfToImg(pdfPath, { scale: 2 });
+  const pageBuffer = await pdfDoc.getPage(page);
+  if (!pageBuffer) return "";
+
+  const base64 = Buffer.from(pageBuffer).toString("base64");
+  try {
+    const dotsOcrText = await callDotsOcrService(base64);
+    if (dotsOcrText) return dotsOcrText;
+  } catch (error) {
+    if (process.env.BOOK_QA_DISABLE_VISION_OCR_FALLBACK === "1") throw error;
+  }
+
+  const ocrResponse = await invokeLLM({
+    maxTokens: 2500,
+    messages: [
+      {
+        role: "system",
+        content: "You are a precise OCR assistant. Extract all visible text from the page image. Keep original paragraphs, question numbers, choices, tables, numbers, and symbols. Return only OCR Markdown/plain text; do not summarize.",
+      },
+      {
+        role: "user",
+        content: [
+          { type: "text", text: `OCR this PDF page ${page}. Keep the original text.` },
+          { type: "image_url", image_url: { url: `data:image/png;base64,${base64}`, detail: "high" } },
+        ],
+      },
+    ],
+  });
+
+  return sanitizeLLMText(String(ocrResponse.choices?.[0]?.message?.content ?? "")).trim();
+}
+
+function formatBookQaOcrError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const lower = message.toLowerCase();
+
+  if (lower.includes("multimodal") || lower.includes("image") || lower.includes("vision")) {
+    return "目前本機 AI 模型不支援圖片 OCR；正式環境需改用支援 Vision/OCR 的模型或 OCR 服務。";
+  }
+
+  if (lower.includes("timed out") || message.includes("超過")) {
+    return "即時 OCR 等待超過 90 秒，已停止等待。";
+  }
+
+  if (message.includes("PDF 下載")) {
+    return message;
+  }
+
+  return "即時 OCR 目前無法完成，請確認 OCR 或 Vision AI 設定。";
+}
+
+function scoreBookQaChunk(text: string, terms: string[], question = ""): number {
   const haystack = text.toLowerCase();
-  return terms.reduce((score, term) => {
+  let score = terms.reduce((currentScore, term) => {
     let count = 0;
     let index = haystack.indexOf(term);
     while (index !== -1 && count < 8) {
       count += 1;
       index = haystack.indexOf(term, index + term.length);
     }
-    return score + count * Math.min(term.length, 8);
+    return currentScore + count * Math.min(term.length, 8);
   }, 0);
+
+  const compact = compactBookQaText(text);
+  const compactQuestion = compactBookQaText(question);
+
+  if (compactQuestion.length >= 12) {
+    if (compact.includes(compactQuestion)) {
+      score += 50000;
+    } else {
+      const shingleSize = Math.min(16, Math.max(8, Math.floor(compactQuestion.length / 8)));
+      const step = Math.max(4, Math.floor(shingleSize / 2));
+      let total = 0;
+      let hits = 0;
+
+      for (let i = 0; i <= compactQuestion.length - shingleSize; i += step) {
+        const shingle = compactQuestion.slice(i, i + shingleSize);
+        if (!shingle) continue;
+        total += 1;
+        if (compact.includes(shingle)) hits += 1;
+      }
+
+      if (total > 0 && hits > 0) {
+        const ratio = hits / total;
+        score += Math.round(40000 * ratio) + hits * 250;
+      }
+    }
+  }
+
+  if (terms.includes("會計") && terms.includes("定義")) {
+    if (compact.includes("會計定義")) score += 600;
+    if (compact.includes("會計之意義")) score += 500;
+    if (compact.includes("會計對經濟資料")) score += 500;
+    if (haystack.includes("會計：") || haystack.includes("會計:")) score += 300;
+  }
+
+  return score;
+}
+
+function tidyBookOnlyQaAnswer(answer: string): string {
+  return answer
+    .replace(/\r\n/g, "\n")
+    .replace(/(^|\n)(\d+)\.\s*\n{2,}(?=\S)/g, "$1$2. ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 function splitBookQaText(text: string, totalPages: number | null | undefined) {
   const normalized = normalizeBookQaText(text);
   const paragraphs = normalized.split(/\n{2,}/).filter(Boolean);
-  const chunks: Array<{ page: number; text: string; sourceType: "extracted_text" }> = [];
+  const chunks: Array<{ page: number; text: string; sourceType: "extracted_text"; origin: "extracted" }> = [];
   let buffer = "";
   let cursor = 0;
   const pageCount = Math.max(1, Number(totalPages || 1));
@@ -1728,6 +2550,7 @@ function splitBookQaText(text: string, totalPages: number | null | undefined) {
       page: Math.max(1, Math.min(pageCount, Math.round(progress * pageCount) || 1)),
       text: content,
       sourceType: "extracted_text",
+      origin: "extracted",
     });
     buffer = "";
   };
@@ -1764,7 +2587,6 @@ export const tutorChatRouter = router({
     }
 
     const textLen = sql<number>`char_length(${smartBooksTable.extractedText})`;
-    const mdBookIds = Array.from(mdCounts.keys());
     const books = await db
       .select({
         id: smartBooksTable.id,
@@ -1775,19 +2597,14 @@ export const tutorChatRouter = router({
         textLength: textLen,
       })
       .from(smartBooksTable)
-      .where(mdBookIds.length > 0
-        ? or(
-            sql`${smartBooksTable.extractedText} is not null and char_length(${smartBooksTable.extractedText}) > 0`,
-            inArrayDrizzle(smartBooksTable.id, mdBookIds),
-          )
-        : sql`${smartBooksTable.extractedText} is not null and char_length(${smartBooksTable.extractedText}) > 0`)
       .orderBy(desc(textLen), asc(smartBooksTable.title))
-      .limit(80);
+      .limit(200);
 
     return books.map(book => ({
       ...book,
       mdPages: mdCounts.get(book.id) || 0,
       textLength: Number(book.textLength || 0),
+      starterQuestions: findLocalPackageStarterQuestions(book.title),
     }));
   }),
 
@@ -1796,6 +2613,10 @@ export const tutorChatRouter = router({
       bookId: z.number(),
       question: z.string().min(2).max(1000),
       limit: z.number().min(2).max(8).default(5),
+      history: z.array(z.object({
+        role: z.enum(["user", "assistant"]),
+        content: z.string().min(1).max(3000),
+      })).max(8).optional(),
     }))
     .mutation(async ({ input }) => {
       const db = await getDb();
@@ -1808,6 +2629,7 @@ export const tutorChatRouter = router({
           author: smartBooksTable.author,
           totalPages: smartBooksTable.totalPages,
           extractedText: smartBooksTable.extractedText,
+          pdfUrl: smartBooksTable.pdfUrl,
         })
         .from(smartBooksTable)
         .where(eq(smartBooksTable.id, input.bookId))
@@ -1815,30 +2637,176 @@ export const tutorChatRouter = router({
 
       if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "找不到書本" });
 
-      const terms = buildBookQaTerms(input.question);
-      const candidates: Array<{ page: number; text: string; sourceType: "page_markdown" | "extracted_text" }> = [];
+      const recentHistory = (input.history ?? []).slice(-6);
+      const searchQuestion = buildBookOnlyQaSearchQuestion(input.question, recentHistory);
+      const inputExplicitPages = extractExplicitBookQaPages(input.question);
+      const historyExplicitPages = inputExplicitPages.length === 0 ? extractExplicitBookQaPages(searchQuestion) : [];
+      const isContextPageFollowUp = inputExplicitPages.length === 0
+        && historyExplicitPages.length > 0
+        && /上面|前面|剛剛|上一|這題|第\s*\d+\s*題|答案|選哪|多少/.test(normalizeBookQaText(input.question));
+      const explicitPages = inputExplicitPages.length > 0
+        ? inputExplicitPages
+        : (isContextPageFollowUp ? historyExplicitPages.slice(-2) : []);
+      const terms = buildBookQaTerms(searchQuestion);
+      const candidates: BookQaCandidate[] = [];
+      candidates.push(...findLocalPackageBookQaCandidates(book.title, searchQuestion));
 
-      try {
-        const { pageAiResponseCache } = await import("../../drizzle/schema");
-        const mdRows = await db
-          .select({ page: pageAiResponseCache.page, response: pageAiResponseCache.response })
-          .from(pageAiResponseCache)
-          .where(and(
-            eq(pageAiResponseCache.bookId, input.bookId),
-            eq(pageAiResponseCache.questionType, "page_markdown"),
-          ))
-          .orderBy(asc(pageAiResponseCache.page));
+      if (candidates.length === 0) {
+        try {
+          const { pageAiResponseCache } = await import("../../drizzle/schema");
+          const mdRows = await db
+            .select({ page: pageAiResponseCache.page, response: pageAiResponseCache.response })
+            .from(pageAiResponseCache)
+            .where(and(
+              eq(pageAiResponseCache.bookId, input.bookId),
+              eq(pageAiResponseCache.questionType, "page_markdown"),
+            ))
+            .orderBy(asc(pageAiResponseCache.page));
 
-        for (const row of mdRows) {
-          const text = normalizeBookQaText(row.response || "");
-          if (text) candidates.push({ page: row.page, text, sourceType: "page_markdown" });
+          for (const row of mdRows) {
+            const text = normalizeBookQaText(row.response || "");
+            if (text) candidates.push({ page: row.page, text, sourceType: "page_markdown", origin: "cache" });
+          }
+        } catch {
+          // Local staging databases may not have the markdown cache table yet.
         }
-      } catch {
-        // Local staging databases may not have the markdown cache table yet.
       }
 
       if (candidates.length === 0 && book.extractedText) {
         candidates.push(...splitBookQaText(book.extractedText, book.totalPages));
+      }
+
+      if (isContextPageFollowUp && explicitPages.length > 0) {
+        const localPdfPath = findLocalBookPdfPath(book.title);
+        if (localPdfPath) {
+          const existingPages = new Set(candidates.map(candidate => candidate.page));
+          for (const page of explicitPages) {
+            if (existingPages.has(page)) continue;
+            const textLayer = normalizeBookQaText(await extractPdfPageTextLayer(localPdfPath, page));
+            if (textLayer) {
+              candidates.push({
+                page,
+                text: textLayer,
+                sourceType: "page_markdown",
+                origin: "live_ocr",
+                boost: 10000,
+              });
+              existingPages.add(page);
+            }
+          }
+        }
+      }
+
+      const candidatePool = explicitPages.length > 0
+        ? candidates.filter(candidate => explicitPages.includes(candidate.page))
+        : candidates;
+
+      if (candidatePool.length === 0 && explicitPages.length > 0 && isDirectBookQaPageContentRequest(input.question)) {
+        const liveOcrChunks: Array<BookQaCandidate & { score: number }> = [];
+        let liveOcrError = "";
+        const resolvedPdfUrl = book.pdfUrl
+          ? (book.pdfUrl.startsWith("http") ? book.pdfUrl : `http://localhost:3000${book.pdfUrl.startsWith("/") ? "" : "/"}${book.pdfUrl}`)
+          : "";
+        const localPdfPath = findLocalBookPdfPath(book.title);
+
+        for (const page of explicitPages) {
+          let cachedRows: Array<{ id: number; text: string | null }> = [];
+          let canWritePageTextCache = true;
+
+          try {
+            cachedRows = await db
+              .select({ id: pageTextCache.id, text: pageTextCache.text })
+              .from(pageTextCache)
+              .where(and(eq(pageTextCache.bookId, input.bookId), eq(pageTextCache.page, page)))
+              .limit(1);
+          } catch {
+            // Some local staging databases do not have this cache table yet.
+            canWritePageTextCache = false;
+          }
+
+          const cachedText = normalizeBookQaText(cachedRows[0]?.text || "");
+          if (cachedText) {
+            liveOcrChunks.push({ page, text: cachedText, sourceType: "page_markdown", origin: "live_ocr", score: 1 });
+            continue;
+          }
+
+          if (!resolvedPdfUrl && !localPdfPath) continue;
+
+          try {
+            const ocrText = normalizeBookQaText(await withBookQaTimeout(
+              localPdfPath
+                ? ocrLocalPdfPageToMarkdown(localPdfPath, page)
+                : ocrPdfPageToMarkdown(resolvedPdfUrl, page),
+              90000,
+              "Live OCR timed out after 90 seconds",
+            ));
+            if (!ocrText) continue;
+
+            liveOcrChunks.push({ page, text: ocrText, sourceType: "page_markdown", origin: "live_ocr", score: 1 });
+
+            if (canWritePageTextCache) {
+              try {
+                const now = Date.now();
+                if (cachedRows.length > 0) {
+                  await db
+                    .update(pageTextCache)
+                    .set({ text: ocrText, updatedAt: now })
+                    .where(eq(pageTextCache.id, cachedRows[0].id));
+                } else {
+                  await db.insert(pageTextCache).values({
+                    bookId: input.bookId,
+                    page,
+                    text: ocrText,
+                    fetchCount: 1,
+                    createdAt: now,
+                    updatedAt: now,
+                  });
+                }
+              } catch {
+                // OCR still succeeded; caching is best-effort only.
+              }
+            }
+          } catch (error) {
+            liveOcrError = formatBookQaOcrError(error);
+          }
+        }
+
+        if (liveOcrChunks.length > 0) {
+          const answer = liveOcrChunks
+            .map(chunk => formatDirectBookQaPageContent(chunk.text, chunk.page))
+            .filter(Boolean)
+            .join("\n\n---\n\n")
+            .slice(0, 6000);
+
+          return {
+            answer,
+            sources: liveOcrChunks.map((chunk, index) => ({
+              index: index + 1,
+              relevance: index === 0 ? "primary" as const : "related" as const,
+              page: chunk.page,
+              score: 1,
+              sourceType: chunk.sourceType,
+              snippet: "",
+            })),
+            book: { id: book.id, title: book.title, author: book.author, totalPages: book.totalPages },
+          };
+        }
+
+        const availablePages = Array.from(new Set(candidates.map(candidate => candidate.page)))
+          .filter(page => Number.isFinite(page))
+          .sort((a, b) => a - b);
+        const nearbyPages = availablePages
+          .filter(page => explicitPages.some(explicitPage => Math.abs(page - explicitPage) <= 3))
+          .slice(0, 8);
+        const nearbyText = nearbyPages.length > 0
+          ? `目前附近有文字的頁碼：第 ${nearbyPages.join("、")} 頁。`
+          : "目前附近沒有可用頁面文字。";
+
+        return {
+          answer: `目前資料包裡沒有第 ${explicitPages.join("、")} 頁的 OCR/MD 文字，我也嘗試改從 PDF 第 ${explicitPages.join("、")} 頁即時 OCR，但目前沒有成功。${nearbyText}\n\n${liveOcrError ? `OCR 失敗原因：${liveOcrError}\n\n` : ""}建議確認本機/正式環境的 OCR 或 Vision AI 是否可用；若不想即時 OCR，也可以重新拆解或補匯入包含第 ${explicitPages.join("、")} 頁的 smart_book_package.json。`,
+          sources: [],
+          book: { id: book.id, title: book.title, author: book.author, totalPages: book.totalPages },
+        };
       }
 
       if (candidates.length === 0) {
@@ -1849,8 +2817,23 @@ export const tutorChatRouter = router({
         };
       }
 
-      const scored = candidates
-        .map(chunk => ({ ...chunk, score: scoreBookQaChunk(chunk.text, terms) }))
+      if (candidatePool.length === 0 && explicitPages.length > 0) {
+        return {
+          answer: `我在這本書目前可搜尋內容中找不到第 ${explicitPages.join("、")} 頁的文字，因此不能根據書本內容回答這題。`,
+          sources: [],
+          book: { id: book.id, title: book.title, author: book.author, totalPages: book.totalPages },
+        };
+      }
+
+      const scored = candidatePool
+        .map(chunk => ({
+          ...chunk,
+          score: scoreBookQaChunk(chunk.text, terms, searchQuestion)
+            + (chunk.boost || 0)
+            + (explicitPages.includes(chunk.page) ? 100000 : 0)
+            + (explicitPages.includes(chunk.page) && chunk.origin === "page" ? 70000 : 0)
+            - (explicitPages.includes(chunk.page) && chunk.origin === "prepared" ? 25000 : 0),
+        }))
         .filter(chunk => chunk.score > 0)
         .sort((a, b) => b.score - a.score)
         .slice(0, input.limit);
@@ -1863,14 +2846,38 @@ export const tutorChatRouter = router({
         };
       }
 
+      if (explicitPages.length > 0 && isDirectBookQaPageContentRequest(input.question)) {
+        const directChunks = scored.filter(chunk => chunk.origin && chunk.origin !== "prepared");
+        const pageChunks = directChunks.length > 0 ? directChunks : scored;
+        const answer = pageChunks
+          .map(chunk => formatDirectBookQaPageContent(chunk.text, chunk.page))
+          .filter(Boolean)
+          .join("\n\n---\n\n")
+          .slice(0, 6000);
+
+        return {
+          answer,
+          sources: pageChunks.map((chunk, index) => ({
+            index: index + 1,
+            relevance: index === 0 ? "primary" as const : "related" as const,
+            page: chunk.page,
+            score: chunk.score,
+            sourceType: chunk.sourceType,
+            snippet: "",
+          })),
+          book: { id: book.id, title: book.title, author: book.author, totalPages: book.totalPages },
+        };
+      }
+
       let contextLength = 0;
       const sources = scored
         .map((chunk, index) => {
           const remaining = Math.max(700, BOOK_ONLY_QA_MAX_CONTEXT_CHARS - contextLength);
-          const snippet = chunk.text.slice(0, Math.min(1600, remaining));
+          const snippet = formatBookQaContextText(chunk.text).slice(0, Math.min(2400, remaining));
           contextLength += snippet.length;
           return {
             index: index + 1,
+            relevance: (chunk.boost && chunk.boost >= 10000) || index === 0 ? "primary" as const : "related" as const,
             page: chunk.page,
             score: chunk.score,
             sourceType: chunk.sourceType,
@@ -1879,9 +2886,15 @@ export const tutorChatRouter = router({
         })
         .filter(source => source.snippet.trim().length > 0);
 
-      const context = sources
-        .map(source => `【片段 ${source.index}｜第 ${source.page} 頁｜${source.sourceType}】\n${source.snippet}`)
+      const primaryContext = sources
+        .filter(source => source.relevance === "primary")
+        .map(source => `【第 ${source.page} 頁】\n${source.snippet}`)
         .join("\n\n---\n\n");
+      const conversationContext = recentHistory.length > 0
+        ? recentHistory
+            .map(message => `${message.role === "user" ? "學生" : "AI"}：${message.content}`)
+            .join("\n")
+        : "無";
 
       let answer = "";
       try {
@@ -1894,16 +2907,32 @@ export const tutorChatRouter = router({
                 "你是一個書本限定的學習問答助手。",
                 "只能根據使用者提供的書本片段回答。",
                 "如果片段不足以回答，必須明確說「書本片段中沒有足夠依據」，不可使用外部知識、不可猜測、不可杜撰人名或出處。",
-                "回答請使用繁體中文，並在每個重點後標示引用片段，例如（片段 1，第 35 頁）。",
+                "可以參考對話紀錄理解追問脈絡，但答案的事實依據只能來自本次提供的書本片段。",
+                "請只根據「主要依據」回答核心問題，不要加入相關補充段落。",
+                "如果學生最新問題只是章節或小節標題，請直接整理該章節的重點與考試容易考的觀念，不要反問學生要問什麼。",
+                "若學生只是問章節或小節標題，請只整理該標題直接相關的概念；不要主動解例題、範例或題目，除非學生明確要求。",
+                "若學生明確指定第 N 頁、p.N 或 page N，請只整理該頁主要內容；不可改用其他頁回答。",
+                "若學生要求出題、考我、測驗、選擇題、ABC、不要先公布答案，請根據主要依據出一題選擇題，選項至少 A/B/C，能合理設計時用 A/B/C/D；不要公布正確答案或解析，只請學生回覆選項。",
+                "若最近對話中 AI 已出過選擇題，而學生最新問題只是 A、B、C、D、或明顯是在作答，請批改該答案，公布正確選項，並用主要依據簡短說明原因。",
+                "若學生問「上面第 N 題答案」、「第 N 題答案是多少」、「第 N 題選哪個」等題號追問，請直接從最近對話或主要依據中的第 N 題題幹、選項、解答標記或計算過程判斷，回覆正確選項與答案；若主要依據已明示答案，不可說沒有足夠依據。",
+                "遇到計算題時，若主要依據或最近對話已經出現解答標記（例如 (A)(B)(C)(D)、【解答】、計算過程），答案必須以書本解答為準；不要自行重算後改成其他選項，也不要出現算式結果與選項答案互相矛盾的回答。",
+                "若學生指出「你算法有錯」或「算錯了」，請先承認前一則可能有誤，再回到主要依據中的書本解答與計算過程重新整理；不要硬凹前一則推導。",
+                "若學生要求「要有 ABC」或「改成選擇題」，請把上一題重寫成 A/B/C/D 選項格式，不要換題，也不要公布答案。",
+                "若主要依據含有表格或 Markdown table，回答時必須保留表格結構，優先輸出 Markdown 表格，不要改寫成條列，也不要加 ```markdown、``` 或單獨的 markdown 字樣。",
+                "回答請使用自然對話語氣、繁體中文，像老師在回答學生問題。",
+                "若需要條列，請用 Markdown 的「- **標題**：說明」格式；不要讓 1.、2. 這種編號單獨成行。",
+                "不要在正文中寫資料來源、頁碼或註腳；頁碼會由系統另行顯示。",
+                "不要出現「片段」、「抽取文字」、「MD」、「相關補充」等檢索技術字樣。",
+                "不要在回答最後加「資料來源」。",
               ].join("\n"),
             },
             {
               role: "user",
-              content: `書名：${book.title}\n作者：${book.author || "未提供"}\n\n問題：${input.question}\n\n可用書本片段：\n${context}`,
+              content: `書名：${book.title}\n作者：${book.author || "未提供"}\n\n最近對話：\n${conversationContext}\n\n學生最新問題：${input.question}\n\n主要依據：\n${primaryContext}`,
             },
           ],
         });
-        answer = aiResp.choices?.[0]?.message?.content?.trim() || "AI 沒有回傳內容。";
+        answer = tidyBookOnlyQaAnswer(String(aiResp.choices?.[0]?.message?.content ?? "").trim() || "AI 沒有回傳內容。");
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         answer = [
@@ -1915,9 +2944,16 @@ export const tutorChatRouter = router({
         ].join("\n");
       }
 
+      const shouldHideSources = /沒有足夠|找不到足夠|不足以回答|不能根據書本內容回答|無法根據/.test(answer);
+
       return {
         answer,
-        sources,
+        sources: shouldHideSources ? [] : sources
+          .filter(source => source.relevance === "primary")
+          .map(source => ({
+            ...source,
+            snippet: "",
+          })),
         book: { id: book.id, title: book.title, author: book.author, totalPages: book.totalPages },
       };
     }),
