@@ -2232,8 +2232,17 @@ function isDirectBookQaPageContentRequest(question: string): boolean {
     || /(?:\u5167\u5bb9|\u6587\u5b57|\u539f\u6587|ocr|OCR)[\s\S]{0,20}(?:\u7b2c\s*)?\d{1,4}\s*\u9801/.test(normalized);
 }
 
+function isImplicitBookQaPageRequest(question: string): boolean {
+  const normalized = normalizeBookQaText(question);
+  return /這頁|本頁|這一頁|目前頁|當前頁|目前這頁|剛剛那頁/.test(normalized)
+    || /整理[\s\S]{0,8}頁/.test(normalized)
+    || /整理[\s\S]{0,8}頁[\s\S]{0,8}重點/.test(normalized)
+    || /頁[\s\S]{0,8}重點/.test(normalized);
+}
+
 function isBroadBookQaCandidateRequest(question: string): boolean {
   if (extractExplicitBookQaPages(question).length > 0) return false;
+  if (isImplicitBookQaPageRequest(question)) return false;
 
   const normalized = normalizeBookQaText(question);
   const compact = compactBookQaText(question);
@@ -2778,9 +2787,13 @@ export const tutorChatRouter = router({
 
       if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "找不到書本" });
 
-      const shouldAnswerAsFreshQuestion = extractBookQaDefinitionTerm(input.question) !== null
-        || isBroadBookQaCandidateRequest(input.question);
-      const recentHistory = shouldAnswerAsFreshQuestion ? [] : (input.history ?? []).slice(-6);
+      const isImplicitPageRequest = isImplicitBookQaPageRequest(input.question);
+      const rawRecentHistory = (input.history ?? []).slice(-6);
+      const shouldAnswerAsFreshQuestion = !isImplicitPageRequest && (
+        extractBookQaDefinitionTerm(input.question) !== null
+        || isBroadBookQaCandidateRequest(input.question)
+      );
+      const recentHistory = shouldAnswerAsFreshQuestion ? [] : rawRecentHistory;
       const searchQuestion = shouldAnswerAsFreshQuestion
         ? input.question.trim()
         : buildBookOnlyQaSearchQuestion(input.question, recentHistory);
@@ -2788,10 +2801,17 @@ export const tutorChatRouter = router({
       const historyExplicitPages = inputExplicitPages.length === 0 ? extractExplicitBookQaPages(searchQuestion) : [];
       const isContextPageFollowUp = inputExplicitPages.length === 0
         && historyExplicitPages.length > 0
-        && /上面|前面|剛剛|上一|這題|第\s*\d+\s*題|答案|選哪|多少/.test(normalizeBookQaText(input.question));
+        && (isImplicitPageRequest || /上面|前面|剛剛|上一|這題|第\s*\d+\s*題|答案|選哪|多少/.test(normalizeBookQaText(input.question)));
       const explicitPages = inputExplicitPages.length > 0
         ? inputExplicitPages
         : (isContextPageFollowUp ? historyExplicitPages.slice(-2) : []);
+      if (isImplicitPageRequest && inputExplicitPages.length === 0 && historyExplicitPages.length === 0) {
+        return {
+          answer: "我目前無法判斷你說的「這頁」是哪一頁。請告訴我頁碼，例如：「第 100 頁重點」或「整理第 100 頁」。",
+          sources: [],
+          book: { id: book.id, title: book.title, author: book.author, totalPages: book.totalPages },
+        };
+      }
       const terms = buildBookQaTerms(searchQuestion);
       const candidates: BookQaCandidate[] = [];
       candidates.push(...findLocalPackageBookQaCandidates(book.title, searchQuestion));
@@ -2846,7 +2866,7 @@ export const tutorChatRouter = router({
         ? candidates.filter(candidate => explicitPages.includes(candidate.page))
         : candidates;
 
-      if (candidatePool.length === 0 && explicitPages.length > 0 && isDirectBookQaPageContentRequest(input.question)) {
+      if (candidatePool.length === 0 && explicitPages.length > 0 && (isDirectBookQaPageContentRequest(input.question) || isImplicitPageRequest)) {
         const liveOcrChunks: Array<BookQaCandidate & { score: number }> = [];
         let liveOcrError = "";
         const resolvedPdfUrl = book.pdfUrl
