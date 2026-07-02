@@ -2200,10 +2200,57 @@ function isDirectBookQaPageContentRequest(question: string): boolean {
     || /(?:\u5167\u5bb9|\u6587\u5b57|\u539f\u6587|ocr|OCR)[\s\S]{0,20}(?:\u7b2c\s*)?\d{1,4}\s*\u9801/.test(normalized);
 }
 
+function isBroadBookQaCandidateRequest(question: string): boolean {
+  if (extractExplicitBookQaPages(question).length > 0) return false;
+
+  const normalized = normalizeBookQaText(question);
+  const compact = compactBookQaText(question);
+  if (compact.length === 0 || compact.length > 18) return false;
+
+  return /要件|構成要件|架構|重點|整理|分類|類型|有哪些|包括哪些|差異|比較|原則|公式|觀念|解題/.test(normalized);
+}
+
 function formatDirectBookQaPageContent(text: string, page: number): string {
   return formatBookQaContextText(text)
     .replace(new RegExp(`^#\\s*Page\\s+${page}\\s*`, "i"), "")
     .trim();
+}
+
+function buildBookQaCandidateSnippet(text: string, terms: string[]): string {
+  const formatted = formatBookQaContextText(text)
+    .replace(/^#\s*Page\s+\d+\s*/i, "")
+    .replace(/[#>*_`|]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!formatted) return "候選頁面內容";
+
+  const lowered = formatted.toLowerCase();
+  const firstTermIndex = terms
+    .map(term => lowered.indexOf(term.toLowerCase()))
+    .filter(index => index >= 0)
+    .sort((a, b) => a - b)[0];
+  const start = typeof firstTermIndex === "number" && Number.isFinite(firstTermIndex)
+    ? Math.max(0, firstTermIndex - 40)
+    : 0;
+  const snippet = formatted.slice(start, start + 140).trim();
+
+  return snippet.length < formatted.length ? `${snippet}...` : snippet;
+}
+
+function buildBroadBookQaCandidateAnswer(candidates: Array<BookQaCandidate & { score: number }>, terms: string[]): string {
+  const rows = candidates.map((chunk, index) => {
+    const snippet = buildBookQaCandidateSnippet(chunk.text, terms);
+    return `${index + 1}. 第 ${chunk.page} 頁：${snippet}`;
+  });
+
+  return [
+    "這個問題範圍比較廣，我先列幾個書內可能相關的候選資料：",
+    "",
+    ...rows,
+    "",
+    "你可以再指定其中一項，例如「第 18 頁的解題架構」或「恐嚇公眾罪的要件」。",
+  ].join("\n");
 }
 
 function findLocalBookPdfPath(bookTitle: string | null | undefined): string | null {
@@ -2869,6 +2916,28 @@ export const tutorChatRouter = router({
         return {
           answer: "我在這本書的可搜尋內容中找不到足夠相關的段落，因此不能根據書本內容回答這題。",
           sources: [],
+          book: { id: book.id, title: book.title, author: book.author, totalPages: book.totalPages },
+        };
+      }
+
+      if (isBroadBookQaCandidateRequest(input.question)) {
+        const uniquePageCandidates = Array.from(
+          scored.reduce((map, chunk) => {
+            if (!map.has(chunk.page)) map.set(chunk.page, chunk);
+            return map;
+          }, new Map<number, BookQaCandidate & { score: number }>()).values(),
+        ).slice(0, Math.min(6, input.limit));
+
+        return {
+          answer: buildBroadBookQaCandidateAnswer(uniquePageCandidates, terms),
+          sources: uniquePageCandidates.map((chunk, index) => ({
+            index: index + 1,
+            relevance: index === 0 ? "primary" as const : "related" as const,
+            page: chunk.page,
+            score: chunk.score,
+            sourceType: chunk.sourceType,
+            snippet: "",
+          })),
           book: { id: book.id, title: book.title, author: book.author, totalPages: book.totalPages },
         };
       }
