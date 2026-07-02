@@ -2182,8 +2182,10 @@ function buildBookQaTerms(question: string): string[] {
 function buildBookOnlyQaSearchQuestion(question: string, history: Array<{ role: "user" | "assistant"; content: string }>): string {
   const trimmed = question.trim();
   const compactQuestion = compactBookQaText(trimmed);
-  const isFollowUp = compactQuestion.length <= 10
-    || /^(舉例|例如|為什麼|怎麼說|再說明|差在哪|有哪些|包括哪些|這是什麼|什麼意思|如何)$/.test(compactQuestion);
+  const isFollowUp = /^(上面|前面|剛剛|上一|這題|這個|那個)/.test(compactQuestion)
+    || /^第\d+題/.test(compactQuestion)
+    || /^(舉例|例如|為什麼|怎麼說|再說明|差在哪|有哪些|包括哪些|這是什麼|什麼意思|如何|答案|答案是幾|答案是多少|選哪|選什麼|多少|可以嗎|要ABC|為何)$/.test(compactQuestion)
+    || /你算|算法|算錯|算式|答案對/.test(compactQuestion);
 
   if (!isFollowUp) return trimmed;
 
@@ -2230,10 +2232,92 @@ function isDirectBookQaPageContentRequest(question: string): boolean {
     || /(?:\u5167\u5bb9|\u6587\u5b57|\u539f\u6587|ocr|OCR)[\s\S]{0,20}(?:\u7b2c\s*)?\d{1,4}\s*\u9801/.test(normalized);
 }
 
+function isBroadBookQaCandidateRequest(question: string): boolean {
+  if (extractExplicitBookQaPages(question).length > 0) return false;
+
+  const normalized = normalizeBookQaText(question);
+  const compact = compactBookQaText(question);
+  if (compact.length === 0 || compact.length > 18) return false;
+
+  return /什麼是|甚麼是|何謂|是什麼|要件|構成要件|架構|重點|整理|分類|類型|有哪些|包括哪些|差異|比較|原則|公式|觀念|解題/.test(normalized);
+}
+
+function extractBookQaDefinitionTerm(question: string): string | null {
+  const normalized = normalizeBookQaText(question);
+  const patterns = [
+    /(?:什麼是|甚麼是|何謂|何為)\s*([^？?\s，,。；;]+)/,
+    /([^？?\s，,。；;]{2,12})\s*(?:是什麼|是甚麼)/,
+  ];
+
+  for (const pattern of patterns) {
+    const match = normalized.match(pattern);
+    const term = match?.[1]?.trim();
+    if (term) return term;
+  }
+
+  return null;
+}
+
+function buildBookQaTitleDefinitionIntro(question: string, bookTitle: string | null | undefined): string | null {
+  const term = extractBookQaDefinitionTerm(question);
+  if (!term) return null;
+
+  const compactTerm = compactBookQaText(term);
+  const title = bookTitle || "";
+  if (!compactTerm || !compactBookQaText(title).includes(compactTerm)) return null;
+
+  if (title.includes("刑法") && compactTerm.includes("分則")) {
+    return `你問的是書名中的「${term}」。就《${title}》的範圍來看，可以先理解成：刑法分則是相對於總則而言，重點放在各個具體犯罪類型、構成要件、個別爭點與解題架構。下面列出書內可能相關的候選資料：`;
+  }
+
+  if (title.includes("刑法") && compactTerm.includes("總則")) {
+    return `你問的是書名中的「${term}」。就《${title}》的範圍來看，可以先理解成：刑法總則偏向共同規則與基本概念，像犯罪成立、責任、未遂、共犯等通用判斷架構。下面列出書內可能相關的候選資料：`;
+  }
+
+  return `你問的是書名中的「${term}」。就《${title}》的範圍來看，這是本書的核心討論方向之一；下面列出書內可能相關的候選資料：`;
+}
+
 function formatDirectBookQaPageContent(text: string, page: number): string {
   return formatBookQaContextText(text)
     .replace(new RegExp(`^#\\s*Page\\s+${page}\\s*`, "i"), "")
     .trim();
+}
+
+function buildBookQaCandidateSnippet(text: string, terms: string[]): string {
+  const formatted = formatBookQaContextText(text)
+    .replace(/^#\s*Page\s+\d+\s*/i, "")
+    .replace(/[#>*_`|]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!formatted) return "候選頁面內容";
+
+  const lowered = formatted.toLowerCase();
+  const firstTermIndex = terms
+    .map(term => lowered.indexOf(term.toLowerCase()))
+    .filter(index => index >= 0)
+    .sort((a, b) => a - b)[0];
+  const start = typeof firstTermIndex === "number" && Number.isFinite(firstTermIndex)
+    ? Math.max(0, firstTermIndex - 40)
+    : 0;
+  const snippet = formatted.slice(start, start + 140).trim();
+
+  return snippet.length < formatted.length ? `${snippet}...` : snippet;
+}
+
+function buildBroadBookQaCandidateAnswer(candidates: Array<BookQaCandidate & { score: number }>, terms: string[], intro?: string | null): string {
+  const rows = candidates.map((chunk, index) => {
+    const snippet = buildBookQaCandidateSnippet(chunk.text, terms);
+    return `${index + 1}. 第 ${chunk.page} 頁：${snippet}`;
+  });
+
+  return [
+    intro || "這個問題範圍比較廣，我先列幾個書內可能相關的候選資料：",
+    "",
+    ...rows,
+    "",
+    "你可以再指定其中一項，例如「第 18 頁的解題架構」或「恐嚇公眾罪的要件」。",
+  ].join("\n");
 }
 
 function findLocalBookPdfPath(bookTitle: string | null | undefined): string | null {
@@ -2524,6 +2608,31 @@ function scoreBookQaChunk(text: string, terms: string[], question = ""): number 
 
   const compact = compactBookQaText(text);
   const compactQuestion = compactBookQaText(question);
+  const citationTerms = Array.from(new Set((question.match(/[a-z0-9]{2,}|[\u4e00-\u9fff]{2,}/gi) ?? [])
+    .map(term => compactBookQaText(term))
+    .filter(term => term.length >= 2)));
+
+  if (compactQuestion.length >= 4 && compact.includes(compactQuestion)) {
+    score += compactQuestion.length >= 12 ? 50000 : 80000;
+  }
+
+  if (citationTerms.length >= 2) {
+    const matchedTerms = citationTerms.filter(term => compact.includes(term));
+    score += matchedTerms.reduce((total, term) => total + Math.min(term.length, 8) * 12000, 0);
+
+    if (matchedTerms.length >= 2) {
+      score += matchedTerms.length * 25000;
+      const firstPositions = matchedTerms
+        .map(term => compact.indexOf(term))
+        .filter(position => position >= 0)
+        .sort((a, b) => a - b);
+      const span = firstPositions[firstPositions.length - 1] - firstPositions[0];
+      if (span >= 0 && span <= 120) score += 90000;
+    }
+  }
+
+  if (compactQuestion.includes("上") && compact.includes("上")) score += 8000;
+  if (compactQuestion.includes("下") && compact.includes("下")) score += 8000;
 
   if (compactQuestion.length >= 12) {
     if (compact.includes(compactQuestion)) {
@@ -2669,8 +2778,12 @@ export const tutorChatRouter = router({
 
       if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "找不到書本" });
 
-      const recentHistory = (input.history ?? []).slice(-6);
-      const searchQuestion = buildBookOnlyQaSearchQuestion(input.question, recentHistory);
+      const shouldAnswerAsFreshQuestion = extractBookQaDefinitionTerm(input.question) !== null
+        || isBroadBookQaCandidateRequest(input.question);
+      const recentHistory = shouldAnswerAsFreshQuestion ? [] : (input.history ?? []).slice(-6);
+      const searchQuestion = shouldAnswerAsFreshQuestion
+        ? input.question.trim()
+        : buildBookOnlyQaSearchQuestion(input.question, recentHistory);
       const inputExplicitPages = extractExplicitBookQaPages(input.question);
       const historyExplicitPages = inputExplicitPages.length === 0 ? extractExplicitBookQaPages(searchQuestion) : [];
       const isContextPageFollowUp = inputExplicitPages.length === 0
@@ -2870,10 +2983,56 @@ export const tutorChatRouter = router({
         .sort((a, b) => b.score - a.score)
         .slice(0, input.limit);
 
+      const titleDefinitionIntro = buildBookQaTitleDefinitionIntro(input.question, book.title);
+
       if (scored.length === 0) {
+        if (titleDefinitionIntro) {
+          const fallbackCandidates = Array.from(
+            candidatePool.reduce((map, chunk) => {
+              if (!map.has(chunk.page)) map.set(chunk.page, { ...chunk, score: chunk.boost || 0 });
+              return map;
+            }, new Map<number, BookQaCandidate & { score: number }>()).values(),
+          ).slice(0, Math.min(6, input.limit));
+
+          return {
+            answer: buildBroadBookQaCandidateAnswer(fallbackCandidates, terms, titleDefinitionIntro),
+            sources: fallbackCandidates.map((chunk, index) => ({
+              index: index + 1,
+              relevance: index === 0 ? "primary" as const : "related" as const,
+              page: chunk.page,
+              score: chunk.score,
+              sourceType: chunk.sourceType,
+              snippet: "",
+            })),
+            book: { id: book.id, title: book.title, author: book.author, totalPages: book.totalPages },
+          };
+        }
+
         return {
           answer: "我在這本書的可搜尋內容中找不到足夠相關的段落，因此不能根據書本內容回答這題。",
           sources: [],
+          book: { id: book.id, title: book.title, author: book.author, totalPages: book.totalPages },
+        };
+      }
+
+      if (isBroadBookQaCandidateRequest(input.question)) {
+        const uniquePageCandidates = Array.from(
+          scored.reduce((map, chunk) => {
+            if (!map.has(chunk.page)) map.set(chunk.page, chunk);
+            return map;
+          }, new Map<number, BookQaCandidate & { score: number }>()).values(),
+        ).slice(0, Math.min(6, input.limit));
+
+        return {
+          answer: buildBroadBookQaCandidateAnswer(uniquePageCandidates, terms, titleDefinitionIntro),
+          sources: uniquePageCandidates.map((chunk, index) => ({
+            index: index + 1,
+            relevance: index === 0 ? "primary" as const : "related" as const,
+            page: chunk.page,
+            score: chunk.score,
+            sourceType: chunk.sourceType,
+            snippet: "",
+          })),
           book: { id: book.id, title: book.title, author: book.author, totalPages: book.totalPages },
         };
       }
@@ -2940,6 +3099,7 @@ export const tutorChatRouter = router({
                 "只能根據使用者提供的書本片段回答。",
                 "如果片段不足以回答，必須明確說「書本片段中沒有足夠依據」，不可使用外部知識、不可猜測、不可杜撰人名或出處。",
                 "可以參考對話紀錄理解追問脈絡，但答案的事實依據只能來自本次提供的書本片段。",
+                "若學生最新問題是「什麼是 X」、「甚麼是 X」、「何謂 X」這類新概念定義題，請把它視為新的獨立問題，不要承接最近對話中的出題、測驗或選擇題要求。",
                 "請只根據「主要依據」回答核心問題，不要加入相關補充段落。",
                 "如果學生最新問題只是章節或小節標題，請直接整理該章節的重點與考試容易考的觀念，不要反問學生要問什麼。",
                 "若學生只是問章節或小節標題，請只整理該標題直接相關的概念；不要主動解例題、範例或題目，除非學生明確要求。",
@@ -2976,7 +3136,7 @@ export const tutorChatRouter = router({
         ].join("\n");
       }
 
-      const shouldHideSources = /沒有足夠|找不到足夠|不足以回答|不能根據書本內容回答|無法根據/.test(answer);
+      const shouldHideSources = /沒有足夠|找不到足夠|找不到|沒有提到|沒有明確|不足以回答|不能根據書本內容回答|不能回答|無法根據|無法回答/.test(answer);
 
       return {
         answer,
