@@ -41,6 +41,7 @@ import {
   Save,
   NotebookPen,
   RotateCcw,
+  ShieldAlert,
 } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Streamdown } from "streamdown";
@@ -58,6 +59,8 @@ import ImageEditorModal from "@/components/ImageEditorModal";
 
 import { BookDetail } from "./SmartBooksBookDetail";
 import { ChapterLearning } from "./SmartBooksChapterLearning";
+
+const BOOK_IP_LOCK_TEST_KEY = "ibrain.bookIpLockTest";
 
 function PagePreviewModal({
   bookId,
@@ -1218,6 +1221,7 @@ export default function SmartBooks() {
   const { user } = useAuth();
   const utils = trpc.useUtils();
   const [location] = useLocation();
+  const [bookIpLockTest, setBookIpLockTest] = useState(false);
 
   // 讀取 URL query 參數，支援 ?view=handouts 直接進入講義專區
   const initialView = (() => {
@@ -1240,6 +1244,10 @@ export default function SmartBooks() {
   const [view, setView] = useState<"list" | "verify" | "detail" | "chapter" | "handouts">(initialView);
   const [selectedBook, setSelectedBook] = useState<any>(null);
   const [selectedChapter, setSelectedChapter] = useState<any>(null);
+
+  useEffect(() => {
+    setBookIpLockTest(localStorage.getItem(BOOK_IP_LOCK_TEST_KEY) === "true");
+  }, []);
 
   const enterBookMutation = trpc.smartBookLearning.enterBook.useMutation({
     onSuccess: (data) => {
@@ -1283,6 +1291,36 @@ export default function SmartBooks() {
         }}
         isAdmin={(user as any)?.role === "admin"}
       />
+    );
+  }
+
+  if (view === "handouts" && bookIpLockTest) {
+    return (
+      <main className="min-h-screen bg-slate-50 px-4 py-10 text-slate-950">
+        <section className="mx-auto max-w-lg rounded-lg border border-amber-200 bg-white p-6 shadow-sm">
+          <div className="mb-3 flex items-center gap-2 text-amber-700">
+            <ShieldAlert className="h-5 w-5" />
+            <h1 className="text-lg font-semibold">IP 限制測試中</h1>
+          </div>
+          <p className="text-sm leading-6 text-slate-600">
+            上課講義目前模擬為「只允許指定 IP / 公司或教室網路閱讀」，此裝置不在允許名單內。
+          </p>
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => { window.location.href = "/"; }}>
+              回首頁
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                localStorage.setItem(BOOK_IP_LOCK_TEST_KEY, "false");
+                setBookIpLockTest(false);
+              }}
+            >
+              關閉測試
+            </Button>
+          </div>
+        </section>
+      </main>
     );
   }
 

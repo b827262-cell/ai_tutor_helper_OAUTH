@@ -58,6 +58,14 @@ function SubjectList({
     navigate(`/tutor/chat/${bookId}`);
   };
 
+  const handleHandoutClick = () => {
+    if (bookIpLockTest) {
+      setBlockedBookName("上課講義");
+      return;
+    }
+    window.location.href = '/smart-books?view=handouts&from=home';
+  };
+
   const toggleBookEntryMode = (checked: boolean) => {
     setOpenBooksInQa(checked);
     localStorage.setItem("ibrain.openBooksInBookOnlyQa", checked ? "true" : "false");
@@ -158,7 +166,7 @@ function SubjectList({
             {/* 講義入口：搜尋框左邊的小按鈕 */}
             {groupedBooks.some((g) => (g as any).isHandoutEntry) && (
               <button
-                onClick={() => { window.location.href = '/smart-books?view=handouts&from=home'; }}
+                onClick={handleHandoutClick}
                 className="flex items-center gap-1.5 shrink-0 px-3 h-10 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 hover:border-indigo-300 transition-all text-sm text-gray-600 hover:text-indigo-700"
                 title="講義專區"
               >
