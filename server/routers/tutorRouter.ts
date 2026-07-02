@@ -2228,8 +2228,14 @@ function extractExplicitBookQaPages(question: string): number[] {
 
 function isDirectBookQaPageContentRequest(question: string): boolean {
   const normalized = normalizeBookQaText(question);
-  return /(?:\u7b2c\s*)?\d{1,4}\s*\u9801\s*(?:\u5167\u5bb9|\u6587\u5b57|\u539f\u6587|ocr|OCR)/.test(normalized)
-    || /(?:\u5167\u5bb9|\u6587\u5b57|\u539f\u6587|ocr|OCR)[\s\S]{0,20}(?:\u7b2c\s*)?\d{1,4}\s*\u9801/.test(normalized);
+  return /(?:\u7b2c\s*)?\d{1,4}\s*\u9801\s*(?:\u539f\u6587|\u9010\u5b57|\u6587\u5b57\u5c64|\u5b8c\u6574\u6587\u5b57|ocr|OCR)/.test(normalized)
+    || /(?:\u539f\u6587|\u9010\u5b57|\u6587\u5b57\u5c64|\u5b8c\u6574\u6587\u5b57|ocr|OCR)[\s\S]{0,20}(?:\u7b2c\s*)?\d{1,4}\s*\u9801/.test(normalized);
+}
+
+function isExplicitBookQaPageReadRequest(question: string): boolean {
+  if (extractExplicitBookQaPages(question).length === 0) return false;
+  const normalized = normalizeBookQaText(question);
+  return /(?:\u5167\u5bb9|\u91cd\u9ede|\u6574\u7406|\u6458\u8981|\u8aaa\u660e|\u7e3d\u7d50|\u7cbe\u83ef|\u539f\u6587|\u9010\u5b57|\u6587\u5b57\u5c64|\u5b8c\u6574\u6587\u5b57|ocr|OCR)/.test(normalized);
 }
 
 function isImplicitBookQaPageRequest(question: string): boolean {
@@ -2238,6 +2244,13 @@ function isImplicitBookQaPageRequest(question: string): boolean {
     || /整理[\s\S]{0,8}頁/.test(normalized)
     || /整理[\s\S]{0,8}頁[\s\S]{0,8}重點/.test(normalized)
     || /頁[\s\S]{0,8}重點/.test(normalized);
+}
+
+function isBookQaPageSummaryRequest(question: string): boolean {
+  const normalized = normalizeBookQaText(question);
+  return !isDirectBookQaPageContentRequest(question)
+    && /內容|重點|整理|摘要|說明|總結|精華/.test(normalized)
+    && (extractExplicitBookQaPages(question).length > 0 || isImplicitBookQaPageRequest(question));
 }
 
 function isBroadBookQaCandidateRequest(question: string): boolean {
@@ -2805,6 +2818,7 @@ export const tutorChatRouter = router({
       const explicitPages = inputExplicitPages.length > 0
         ? inputExplicitPages
         : (isContextPageFollowUp ? historyExplicitPages.slice(-2) : []);
+      const isPageSummaryRequest = isBookQaPageSummaryRequest(input.question);
       if (isImplicitPageRequest && inputExplicitPages.length === 0 && historyExplicitPages.length === 0) {
         return {
           answer: "我目前無法判斷你說的「這頁」是哪一頁。請告訴我頁碼，例如：「第 100 頁重點」或「整理第 100 頁」。",
@@ -2862,11 +2876,11 @@ export const tutorChatRouter = router({
         }
       }
 
-      const candidatePool = explicitPages.length > 0
+      let candidatePool = explicitPages.length > 0
         ? candidates.filter(candidate => explicitPages.includes(candidate.page))
         : candidates;
 
-      if (candidatePool.length === 0 && explicitPages.length > 0 && (isDirectBookQaPageContentRequest(input.question) || isImplicitPageRequest)) {
+      if (candidatePool.length === 0 && explicitPages.length > 0 && (isExplicitBookQaPageReadRequest(input.question) || isImplicitPageRequest)) {
         const liveOcrChunks: Array<BookQaCandidate & { score: number }> = [];
         let liveOcrError = "";
         const resolvedPdfUrl = book.pdfUrl
@@ -2936,7 +2950,7 @@ export const tutorChatRouter = router({
           }
         }
 
-        if (liveOcrChunks.length > 0) {
+        if (liveOcrChunks.length > 0 && isDirectBookQaPageContentRequest(input.question) && !isPageSummaryRequest) {
           const answer = liveOcrChunks
             .map(chunk => formatDirectBookQaPageContent(chunk.text, chunk.page))
             .filter(Boolean)
@@ -2957,21 +2971,34 @@ export const tutorChatRouter = router({
           };
         }
 
-        const availablePages = Array.from(new Set(candidates.map(candidate => candidate.page)))
-          .filter(page => Number.isFinite(page))
-          .sort((a, b) => a - b);
-        const nearbyPages = availablePages
-          .filter(page => explicitPages.some(explicitPage => Math.abs(page - explicitPage) <= 3))
-          .slice(0, 8);
-        const nearbyText = nearbyPages.length > 0
-          ? `目前附近有文字的頁碼：第 ${nearbyPages.join("、")} 頁。`
-          : "目前附近沒有可用頁面文字。";
+        if (liveOcrChunks.length > 0) {
+          candidates.push(...liveOcrChunks.map(chunk => ({
+            page: chunk.page,
+            text: chunk.text,
+            sourceType: chunk.sourceType,
+            origin: chunk.origin,
+            boost: 100000,
+          } satisfies BookQaCandidate)));
+          candidatePool = candidates.filter(candidate => explicitPages.includes(candidate.page));
+        }
 
-        return {
-          answer: `目前資料包裡沒有第 ${explicitPages.join("、")} 頁的 OCR/MD 文字，我也嘗試改從 PDF 第 ${explicitPages.join("、")} 頁即時 OCR，但目前沒有成功。${nearbyText}\n\n${liveOcrError ? `OCR 失敗原因：${liveOcrError}\n\n` : ""}建議確認本機/正式環境的 OCR 或 Vision AI 是否可用；若不想即時 OCR，也可以重新拆解或補匯入包含第 ${explicitPages.join("、")} 頁的 smart_book_package.json。`,
-          sources: [],
-          book: { id: book.id, title: book.title, author: book.author, totalPages: book.totalPages },
-        };
+        if (liveOcrChunks.length === 0) {
+          const availablePages = Array.from(new Set(candidates.map(candidate => candidate.page)))
+            .filter(page => Number.isFinite(page))
+            .sort((a, b) => a - b);
+          const nearbyPages = availablePages
+            .filter(page => explicitPages.some(explicitPage => Math.abs(page - explicitPage) <= 3))
+            .slice(0, 8);
+          const nearbyText = nearbyPages.length > 0
+            ? `目前附近有文字的頁碼：第 ${nearbyPages.join("、")} 頁。`
+            : "目前附近沒有可用頁面文字。";
+
+          return {
+            answer: `目前資料包裡沒有第 ${explicitPages.join("、")} 頁的 OCR/MD 文字，我也嘗試改從 PDF 第 ${explicitPages.join("、")} 頁即時 OCR，但目前沒有成功。${nearbyText}\n\n${liveOcrError ? `OCR 失敗原因：${liveOcrError}\n\n` : ""}建議確認本機/正式環境的 OCR 或 Vision AI 是否可用；若不想即時 OCR，也可以重新拆解或補匯入包含第 ${explicitPages.join("、")} 頁的 smart_book_package.json。`,
+            sources: [],
+            book: { id: book.id, title: book.title, author: book.author, totalPages: book.totalPages },
+          };
+        }
       }
 
       if (candidates.length === 0) {
@@ -3124,6 +3151,7 @@ export const tutorChatRouter = router({
                 "如果學生最新問題只是章節或小節標題，請直接整理該章節的重點與考試容易考的觀念，不要反問學生要問什麼。",
                 "若學生只是問章節或小節標題，請只整理該標題直接相關的概念；不要主動解例題、範例或題目，除非學生明確要求。",
                 "若學生明確指定第 N 頁、p.N 或 page N，請只整理該頁主要內容；不可改用其他頁回答。",
+                "若學生問「第 N 頁內容」或「整理第 N 頁」，請整理成重點摘要與必要條列；除非學生明確要求原文、逐字、OCR 或完整文字，否則不要整段照抄原文。",
                 "若學生要求出題、考我、測驗、選擇題、ABC、不要先公布答案，請根據主要依據出一題選擇題，選項至少 A/B/C，能合理設計時用 A/B/C/D；不要公布正確答案或解析，只請學生回覆選項。",
                 "若最近對話中 AI 已出過選擇題，而學生最新問題只是 A、B、C、D、或明顯是在作答，請批改該答案，公布正確選項，並用主要依據簡短說明原因。",
                 "若學生問「上面第 N 題答案」、「第 N 題答案是多少」、「第 N 題選哪個」等題號追問，請直接從最近對話或主要依據中的第 N 題題幹、選項、解答標記或計算過程判斷，回覆正確選項與答案；若主要依據已明示答案，不可說沒有足夠依據。",
