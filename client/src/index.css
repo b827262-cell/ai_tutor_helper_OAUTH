@@ -1,0 +1,559 @@
+@import "tailwindcss";
+@source "../../node_modules/streamdown/dist/index.js";
+@plugin "@tailwindcss/typography";
+@import "tw-animate-css";
+@import "react-pdf/dist/Page/TextLayer.css";
+@import "react-pdf/dist/Page/AnnotationLayer.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+:root {
+  --primary: oklch(0.45 0.20 260);
+  --primary-foreground: oklch(0.98 0.01 270);
+  --sidebar-primary: oklch(0.45 0.20 260);
+  --sidebar-primary-foreground: oklch(0.98 0.01 270);
+  --chart-1: var(--color-blue-300);
+  --chart-2: var(--color-blue-500);
+  --chart-3: var(--color-blue-600);
+  --chart-4: var(--color-blue-700);
+  --chart-5: var(--color-blue-800);
+  --radius: 0.75rem;
+  --background: oklch(0.98 0.01 270);
+  --foreground: oklch(0.15 0.02 270);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.15 0.02 270);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.15 0.02 270);
+  --secondary: oklch(0.95 0.01 270);
+  --secondary-foreground: oklch(0.15 0.02 270);
+  --muted: oklch(0.95 0.01 270);
+  --muted-foreground: oklch(0.45 0.02 270);
+  --accent: oklch(0.95 0.01 270);
+  --accent-foreground: oklch(0.15 0.02 270);
+  --destructive: oklch(0.55 0.20 25);
+  --destructive-foreground: oklch(0.98 0.01 270);
+  --border: oklch(0.90 0.01 270);
+  --input: oklch(0.90 0.01 270);
+  --ring: oklch(0.45 0.20 260);
+  --sidebar: oklch(0.98 0.01 270);
+  --sidebar-foreground: oklch(0.15 0.02 270);
+  --sidebar-accent: oklch(0.95 0.01 270);
+  --sidebar-accent-foreground: oklch(0.15 0.02 270);
+  --sidebar-border: oklch(0.90 0.01 270);
+  --sidebar-ring: oklch(0.45 0.20 260);
+}
+
+.dark {
+  --primary: var(--color-blue-700);
+  --primary-foreground: var(--color-blue-50);
+  --sidebar-primary: var(--color-blue-500);
+  --sidebar-primary-foreground: var(--color-blue-50);
+  --background: oklch(0.141 0.005 285.823);
+  --foreground: oklch(0.85 0.005 65);
+  --card: oklch(0.21 0.006 285.885);
+  --card-foreground: oklch(0.85 0.005 65);
+  --popover: oklch(0.21 0.006 285.885);
+  --popover-foreground: oklch(0.85 0.005 65);
+  --secondary: oklch(0.24 0.006 286.033);
+  --secondary-foreground: oklch(0.7 0.005 65);
+  --muted: oklch(0.274 0.006 286.033);
+  --muted-foreground: oklch(0.705 0.015 286.067);
+  --accent: oklch(0.274 0.006 286.033);
+  --accent-foreground:  oklch(0.92 0.005 65);
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.488 0.243 264.376);
+  --chart-1: var(--color-blue-300);
+  --chart-2: var(--color-blue-500);
+  --chart-3: var(--color-blue-600);
+  --chart-4: var(--color-blue-700);
+  --chart-5: var(--color-blue-800);
+  --sidebar: oklch(0.21 0.006 285.885);
+  --sidebar-foreground: oklch(0.85 0.005 65);
+  --sidebar-accent: oklch(0.274 0.006 286.033);
+  --sidebar-accent-foreground:  oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.488 0.243 264.376);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html, body {
+    height: 100%;
+  }
+  #root {
+    height: 100%;
+    /* 不在全局設 overflow:hidden，避免 dvh 動態變化導致跑版 */
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [type="button"]:not(:disabled),
+  [type="submit"]:not(:disabled),
+  [type="reset"]:not(:disabled),
+  a[href],
+  select:not(:disabled),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled) {
+    @apply cursor-pointer;
+  }
+}
+
+@layer components {
+  /**
+   * Custom container utility that centers content and adds responsive padding.
+   *
+   * This overrides Tailwind's default container behavior to:
+   * - Auto-center content (mx-auto)
+   * - Add responsive horizontal padding
+   * - Set max-width for large screens
+   *
+   * Usage: <div className="container">...</div>
+   *
+   * For custom widths, use max-w-* utilities directly:
+   * <div className="max-w-6xl mx-auto px-4">...</div>
+   */
+  .container {
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 1rem; /* 16px - mobile padding */
+    padding-right: 1rem;
+  }
+
+  .flex {
+    min-height: 0;
+    min-width: 0;
+  }
+
+  @media (min-width: 640px) {
+    .container {
+      padding-left: 1.5rem; /* 24px - tablet padding */
+      padding-right: 1.5rem;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .container {
+      padding-left: 2rem; /* 32px - desktop padding */
+      padding-right: 2rem;
+      max-width: 1280px; /* Standard content width */
+    }
+  }
+}
+/* 建議問題卡片淡入動畫 */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* AI 思考動畫 */
+@keyframes thinkingBounce {
+  0%, 60%, 100% {
+    transform: translateY(0);
+    opacity: 0.6;
+  }
+  30% {
+    transform: translateY(-6px);
+    opacity: 1;
+  }
+}
+
+/* 金幣飛走動畫 */
+@keyframes coinFlyAway {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1) rotate(0deg);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--coin-dx, -15px) * 0.2), calc(-50% + var(--coin-dy, -30px) * 0.2)) scale(1.4) rotate(-10deg);
+  }
+  60% {
+    opacity: 0.8;
+    transform: translate(calc(-50% + var(--coin-dx, -15px) * 0.7), calc(-50% + var(--coin-dy, -30px) * 0.7)) scale(1.0) rotate(-25deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--coin-dx, -15px)), calc(-50% + var(--coin-dy, -30px))) scale(0.2) rotate(-45deg);
+  }
+}
+
+@keyframes coinNumberDecrease {
+  0%   { transform: scale(1); }
+  30%  { transform: scale(1.5); color: oklch(0.65 0.22 50); }
+  60%  { transform: scale(0.85); }
+  100% { transform: scale(1); }
+}
+
+.coin-number-decrease {
+  animation: coinNumberDecrease 0.5s ease-out forwards;
+  display: inline-block;
+}
+
+/* Markdown 內容防止文字溢出容器 */
+.markdown-content {
+  overflow-wrap: break-word;
+  word-break: break-word;
+  min-width: 0;
+}
+
+/* Markdown 列表項目內的段落不加底部間距，避免鬆散列表空白過多 */
+.markdown-content li > .md-p:last-child,
+.markdown-content li > .md-p:only-child {
+  margin-bottom: 0 !important;
+}
+.markdown-content li > .md-p {
+  margin-bottom: 0.2rem !important;
+}
+
+/* ==================== 圈圈數字美觀顯示 ==================== */
+/* 讓 ①②③④⑤⑥⑦⑧⑨⑩ 等圈圈數字在題目和選項中顯示更美觀 */
+.question-text,
+.option-text,
+.question-content {
+  /* 確保圈圈數字正確渲染 */
+  font-variant-numeric: normal;
+}
+
+/* 圈圈數字統一字型和顏色 */
+.question-text ①, .question-text ②, .question-text ③, .question-text ④, .question-text ⑤,
+.question-text ⑥, .question-text ⑦, .question-text ⑧, .question-text ⑨, .question-text ⑩ {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* 使用 unicode-range 讓圈圈數字（U+2460-U+2473）顯示更清晰 */
+@font-face {
+  font-family: 'CircledNumbers';
+  src: local('Arial Unicode MS'), local('Noto Sans CJK TC'), local('PingFang TC');
+  unicode-range: U+2460-U+2473, U+2474-U+2487, U+24B6-U+24CF, U+2776-U+277F;
+}
+
+/* 題目文字容器：讓圈圈數字有適當的間距和顏色 */
+.question-text,
+.option-text {
+  line-height: 1.8;
+  letter-spacing: 0.01em;
+}
+
+/* 在題目預覽和練習頁面，讓圈圈數字有藍色高亮 */
+.question-display {
+  line-height: 1.8;
+}
+
+/* 使用 CSS 偽元素讓圈圈數字更突出（透過 regex 樣式無法直接選取，改用全域字型設定） */
+/* 確保 ①-⑳ 和 ❶-❿ 在所有字型中都能正確顯示 */
+* {
+  font-feature-settings: "kern" 1, "liga" 1;
+}
+
+/* ==================== Apple Pencil / Touch 支援 ==================== */
+/* 讓所有按鈕支援 Apple Pencil（觸發 pointer events 而非只有 touch events） */
+button, [role="button"], a, input, select, textarea, label {
+  touch-action: manipulation;
+}
+
+/* ==================== Safe Area 適配（iPhone/iPad Home Bar）==================== */
+/* 讓 sticky/fixed 底部元素不被 Home Bar 遮住 */
+/* DrawingCanvas 底部工具列已在元件內直接使用 env(safe-area-inset-bottom) */
+
+/* 全域：讓 body 底部有 safe area 留白 */
+body {
+  /* iOS Safari 在全螢幕 PWA 模式下需要此設定 */
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* 針對 sticky bottom 元素的 safe area 工具類 */
+.pb-safe {
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+}
+
+.pb-safe-lg {
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+/* ==================== Tiptap 表格樣式（OCR 排版保留）==================== */
+/* 編輯器內的表格 */
+.ProseMirror table,
+.prose table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.5em 0;
+  font-size: 0.9em;
+  overflow: auto;
+  display: table;
+}
+
+.ProseMirror table td,
+.ProseMirror table th,
+.prose table td,
+.prose table th {
+  border: 1px solid hsl(var(--border));
+  padding: 4px 8px;
+  vertical-align: top;
+  min-width: 40px;
+  position: relative;
+}
+
+.ProseMirror table th,
+.prose table th {
+  background: transparent;
+  font-weight: 600;
+  text-align: left;
+}
+
+/* 數字欄位靠右（OCR 自動加的 style） */
+.ProseMirror table td[style*="text-align:right"],
+.ProseMirror table td[style*="text-align: right"],
+.prose table td[style*="text-align:right"],
+.prose table td[style*="text-align: right"] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 選中的表格儲存格 */
+.ProseMirror .selectedCell:after {
+  z-index: 2;
+  position: absolute;
+  content: "";
+  left: 0; right: 0; top: 0; bottom: 0;
+  background: rgba(100, 150, 255, 0.15);
+  pointer-events: none;
+}
+
+/* ==================== OCR 會計分錄排版樣式 ==================== */
+/* 讓 OCR 輸出的 div 會計分錄在前台也正確顯示 */
+.prose div[style*="display:flex"],
+.prose div[style*="display: flex"],
+.ProseMirror div[style*="display:flex"],
+.ProseMirror div[style*="display: flex"] {
+  display: flex !important;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+}
+
+/* ==================== RichTextRenderer 表格樣式 ==================== */
+.rich-text-content table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.5em 0;
+  font-size: 0.9em;
+  overflow: auto;
+  display: table;
+}
+
+.rich-text-content table td,
+.rich-text-content table th {
+  border: 1px solid hsl(var(--border));
+  padding: 4px 8px;
+  vertical-align: top;
+  min-width: 40px;
+}
+
+.rich-text-content table th {
+  background: hsl(var(--muted));
+  font-weight: 600;
+  text-align: left;
+}
+
+.rich-text-content table td[style*="text-align:right"],
+.rich-text-content table td[style*="text-align: right"] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.rich-text-content p {
+  margin: 0.25em 0;
+}
+
+/* 統一標題字體大小，避免 AI 生成的 h1/h2/h3 顯示過大 */
+.rich-text-content h1,
+.rich-text-content h2,
+.rich-text-content h3,
+.rich-text-content h4,
+.rich-text-content h5,
+.rich-text-content h6 {
+  font-size: 1em;
+  font-weight: 600;
+  margin: 0.25em 0;
+  line-height: 1.5;
+}
+
+.rich-text-content div[style*="display:flex"],
+.rich-text-content div[style*="display: flex"] {
+  display: flex !important;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+}
+
+/* ==================== 申論題參考解答排版樣式 ==================== */
+.essay-answer {
+  font-size: 0.875rem;
+  line-height: 1.8;
+  color: inherit;
+}
+
+/* 讓 p 標籤有段落間距 */
+.essay-answer p,
+.essay-answer .streamdown p {
+  margin-top: 0.6em;
+  margin-bottom: 0.6em;
+  line-height: 1.8;
+}
+
+/* 讓 br 換行後有適當間距 */
+.essay-answer br {
+  display: block;
+  content: '';
+  margin-top: 0.4em;
+}
+
+/* 表格樣式 */
+.essay-answer table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.75em 0;
+  font-size: 0.875rem;
+}
+
+.essay-answer table td,
+.essay-answer table th {
+  border: 1px solid rgba(147, 197, 253, 0.6);
+  padding: 6px 12px;
+  vertical-align: top;
+}
+
+.essay-answer table th {
+  background: rgba(219, 234, 254, 0.5);
+  font-weight: 600;
+}
+
+/* 數字靠右 */
+.essay-answer table td[style*="text-align:right"],
+.essay-answer table td[style*="text-align: right"] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 會計分錄 flex 排版 */
+.essay-answer div[style*="display:flex"],
+.essay-answer div[style*="display: flex"] {
+  display: flex !important;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.8;
+}
+
+/* 讓純文字內容的 (1)(2)(3) 編號前自動換行 */
+.essay-answer .streamdown > div,
+.essay-answer > div {
+  white-space: pre-wrap;
+}
+
+/* ==================== Streamdown Code Block 配色修正 ==================== */
+/* 修正 shiki github-dark 主題背景過深（深藍色）導致表格文字看不見的問題 */
+.prose pre.shiki,
+[data-streamdown] pre.shiki,
+.streamdown pre.shiki,
+pre.shiki {
+  background-color: hsl(var(--muted) / 0.5) !important;
+  color: hsl(var(--foreground)) !important;
+}
+
+/* shiki 內的 span 文字顏色也要確保可見 */
+pre.shiki span {
+  color: inherit;
+}
+
+/* 讓 shiki code block 的 inline style 背景色不生效 */
+[data-streamdown="code-block"] pre {
+  background-color: hsl(var(--muted) / 0.5) !important;
+  color: hsl(var(--foreground)) !important;
+}
+
+/* ==================== Streamdown 表格配色修正 ==================== */
+/* 修正 dark mode 下 streamdown 表格背景過深導致文字看不見的問題 */
+[data-streamdown="table-header"] {
+  background-color: hsl(var(--primary) / 0.1) !important;
+}
+[data-streamdown="table-body"] {
+  background-color: transparent !important;
+}
+[data-streamdown="table-body"] tr:nth-child(even) {
+  background-color: hsl(var(--muted) / 0.3) !important;
+}
+[data-streamdown="table-header-cell"] {
+  color: hsl(var(--foreground)) !important;
+}
+[data-streamdown="table-cell"] {
+  color: hsl(var(--foreground)) !important;
+}
+[data-streamdown="table"] {
+  border-color: hsl(var(--border)) !important;
+}
+
+/* ==================== react-pdf TextLayer 文字框選樣式 ==================== */
+/* 文字層預設透明，啟用 allowTextSelection 後可精準框選 */
+.react-pdf__Page__textContent {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.react-pdf__Page__textContent span {
+  cursor: text;
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  transform-origin: 0% 0%;
+}
+.react-pdf__Page__textContent span::selection {
+  background: rgba(59, 130, 246, 0.35);
+  color: transparent;
+}

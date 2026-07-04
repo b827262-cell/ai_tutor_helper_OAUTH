@@ -1,0 +1,1 @@
+ALTER TABLE `qa_cache` ADD `point_cost` int DEFAULT 0 NOT NULL;

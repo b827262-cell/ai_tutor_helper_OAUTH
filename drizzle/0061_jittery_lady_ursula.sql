@@ -1,0 +1,1 @@
+ALTER TABLE `smart_book_verifications` ADD `correct_round_count` int DEFAULT 0 NOT NULL;

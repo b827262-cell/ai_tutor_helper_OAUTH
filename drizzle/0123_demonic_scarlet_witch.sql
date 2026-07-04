@@ -1,0 +1,1 @@
+ALTER TABLE `practice_wrong_book` ADD `chapter_name` varchar(255);

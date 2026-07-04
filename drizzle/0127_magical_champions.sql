@@ -1,0 +1,1 @@
+ALTER TABLE `ai_classroom_records` ADD `last_knowledge_point_index` int DEFAULT 0 NOT NULL;

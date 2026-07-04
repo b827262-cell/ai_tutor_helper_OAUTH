@@ -1,0 +1,1 @@
+ALTER TABLE `smart_books` ADD `has_page_numbers` tinyint DEFAULT 1 NOT NULL;

@@ -1,0 +1,1 @@
+ALTER TABLE `smart_book_settings` ADD `unlock_valid_days` int DEFAULT null;

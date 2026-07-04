@@ -1,0 +1,47 @@
+{
+  "services": {
+    "ocr_url": "http://localhost:8000",
+    "qdrant_url": "http://localhost:6333",
+    "enable_qdrant": false
+  },
+  "cloud": {
+    "enable_upload": false,
+    "api_endpoint": "https://example.com/api/trpc",
+    "api_key": ""
+  },
+  "embedding": {
+    "provider": "local",
+    "model": "paraphrase-multilingual-MiniLM-L12-v2",
+    "dimension": 384,
+    "batch_size": 32
+  },
+  "chunking": {
+    "chunk_size": 1000,
+    "chunk_overlap": 200,
+    "strategy": "fixed"
+  },
+  "vector_index": {
+    "enabled": true,
+    "auto_upload": false
+  },
+  "output": {
+    "default_dir": "output",
+    "auto_naming": true,
+    "save_metadata": true,
+    "formats": {
+      "text": true,
+      "markdown": true,
+      "json": false,
+      "latex": false
+    }
+  },
+  "logging": {
+    "log_dir": "logs",
+    "save_to_file": true,
+    "show_debug": false
+  },
+  "gui": {
+    "window_width": 900,
+    "window_height": 700
+  }
+}

@@ -1,0 +1,1 @@
+ALTER TABLE `video_units` ADD `subtitles_enabled` tinyint DEFAULT 1 NOT NULL;

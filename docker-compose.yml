@@ -1,0 +1,82 @@
+services:
+  # MySQL Database
+  db:
+    image: mysql:8.0
+    container_name: ai_tutor_db
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: ${DB_NAME:-ai_tutor}
+      MYSQL_USER: ${DB_USER:-aiuser}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-aipassword}
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - ai_tutor_network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # AI Tutor Application
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ai_tutor_app
+    restart: always
+    ports:
+      - "3002:5000"
+    environment:
+      # Database connection
+      DATABASE_URL: mysql://${DB_USER:-aiuser}:${DB_PASSWORD:-aipassword}@db:3306/${DB_NAME:-ai_tutor}
+      
+      # Ollama connection (use host network to connect to local ollama)
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      
+      # JWT Secret
+      JWT_SECRET: ${JWT_SECRET:-your-secret-key-change-this}
+      
+      # OAuth (if using Manus OAuth)
+      OAUTH_SERVER_URL: ${OAUTH_SERVER_URL:-}
+      VITE_OAUTH_PORTAL_URL: ${VITE_OAUTH_PORTAL_URL:-}
+      VITE_APP_ID: ${VITE_APP_ID:-ai-tutor-helper-local}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
+      CLIENT_URL: ${CLIENT_URL:-}
+      VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
+      OWNER_OPEN_ID: ${OWNER_OPEN_ID:-}
+      OWNER_NAME: ${OWNER_NAME:-}
+      
+      # Built-in Forge API (if using Manus services)
+      BUILT_IN_FORGE_API_URL: ${BUILT_IN_FORGE_API_URL:-}
+      BUILT_IN_FORGE_API_KEY: ${BUILT_IN_FORGE_API_KEY:-}
+      VITE_FRONTEND_FORGE_API_KEY: ${VITE_FRONTEND_FORGE_API_KEY:-}
+      VITE_FRONTEND_FORGE_API_URL: ${VITE_FRONTEND_FORGE_API_URL:-}
+      
+      # App settings
+      NODE_ENV: production
+      PORT: 5000
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - ai_tutor_network
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - app_storage:/app/storage
+
+networks:
+  ai_tutor_network:
+    driver: bridge
+
+volumes:
+  mysql_data:
+    driver: local
+  app_storage:
+    driver: local

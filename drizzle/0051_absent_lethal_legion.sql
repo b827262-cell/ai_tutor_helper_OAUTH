@@ -1,0 +1,1 @@
+ALTER TABLE `smart_books` ADD `page_offset` int DEFAULT 0 NOT NULL;

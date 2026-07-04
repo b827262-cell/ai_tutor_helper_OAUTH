@@ -1,0 +1,23 @@
+{
+  "success": true,
+  "results": {
+    "text": "這是測試文字內容",
+    "markdown": "# 測試文件\n\n這是測試文字內容",
+    "json": "{\"file_name\": \"test.pdf\", \"total_pages\": 2, \"pages\": [{\"page_number\": 1, \"text\": \"第一頁內容\", \"confidence\": 0.95}, {\"page_number\": 2, \"text\": \"第二頁內容\", \"confidence\": 0.92}]}"
+  },
+  "metadata": {
+    "total_pages": 2,
+    "processing_time": 1.5
+  },
+  "pages": [
+    {
+      "page_number": 1,
+      "text": "第一頁內容"
+    },
+    {
+      "page_number": 2,
+      "text": "第二頁內容"
+    }
+  ],
+  "text": "這是測試文字內容"
+}

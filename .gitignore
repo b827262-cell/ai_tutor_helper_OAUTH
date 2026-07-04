@@ -1,0 +1,35 @@
+node_modules/
+dist/
+build/
+.next/
+.env
+.env.*
+*.pem
+*.key
+*.log
+.DS_Store
+coverage/
+.vite/
+.cache/
+
+# private/book import data
+data/import/
+data/books/
+uploads/books/
+public/books/
+client/public/books/
+client/public/uploads/
+server/data/import/
+server/data/books/
+
+# book generated JSON
+*book*.json
+*chapter*.json
+*sentence*.json
+*reader_toc*.json
+*manus*.json
+.git_broken/
+
+.webdev/
+*.pyc
+__pycache__/

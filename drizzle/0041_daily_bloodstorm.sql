@@ -1,0 +1,1 @@
+ALTER TABLE `goldensun_sync_jobs` MODIFY COLUMN `status` enum('pending','running','completed','failed','cancelled') NOT NULL DEFAULT 'pending';

@@ -1,0 +1,1 @@
+ALTER TABLE `smart_book_chapters` ADD `embedding` mediumtext;

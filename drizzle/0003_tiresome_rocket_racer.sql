@@ -1,0 +1,1 @@
+ALTER TABLE `messages` MODIFY COLUMN `aiModel` enum('ollama','manus','qwen');

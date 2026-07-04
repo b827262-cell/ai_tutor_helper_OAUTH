@@ -1,0 +1,1 @@
+ALTER TABLE `import_tokens` MODIFY COLUMN `book_id` int;

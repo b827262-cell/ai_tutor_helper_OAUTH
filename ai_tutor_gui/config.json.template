@@ -1,0 +1,32 @@
+{
+  "services": {
+    "ocr_url": "http://localhost:8000",
+    "qdrant_url": "http://localhost:6333",
+    "enable_qdrant": false
+  },
+  "cloud": {
+    "enable_upload": true,
+    "api_endpoint": "https://YOUR_MANUS_APP/api/trpc",
+    "api_key": "YOUR_API_KEY"
+  },
+  "output": {
+    "default_dir": "output",
+    "auto_naming": true,
+    "save_metadata": true,
+    "formats": {
+      "text": true,
+      "markdown": true,
+      "json": false,
+      "latex": false
+    }
+  },
+  "logging": {
+    "log_dir": "logs",
+    "save_to_file": true,
+    "show_debug": false
+  },
+  "gui": {
+    "window_width": 900,
+    "window_height": 700
+  }
+}

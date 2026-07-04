@@ -1,0 +1,1 @@
+ALTER TABLE `announcements` ADD `isPinned` tinyint DEFAULT 0 NOT NULL;

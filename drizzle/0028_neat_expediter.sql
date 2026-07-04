@@ -1,0 +1,1 @@
+ALTER TABLE `knowledge_base_pdfs` ADD `pdfType` enum('exam','book','handout') DEFAULT 'exam' NOT NULL;

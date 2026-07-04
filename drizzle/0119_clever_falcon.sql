@@ -1,0 +1,1 @@
+ALTER TABLE `smart_book_saved_messages` ADD `folder_name` varchar(100);

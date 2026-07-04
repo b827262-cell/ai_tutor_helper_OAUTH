@@ -1,0 +1,1 @@
+ALTER TABLE `video_courses` ADD `subject_id` int;

@@ -1,0 +1,1 @@
+ALTER TABLE `tutor_subject_exam_sources` MODIFY COLUMN `source_type` enum('exam_set','real_exam','ai_exam','past_exam') NOT NULL DEFAULT 'real_exam';

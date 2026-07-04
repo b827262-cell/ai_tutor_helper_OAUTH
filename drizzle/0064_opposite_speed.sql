@@ -1,0 +1,1 @@
+ALTER TABLE `smart_book_verifications` ADD `chapter_id` int;

@@ -1,0 +1,1 @@
+ALTER TABLE `question_bank` MODIFY COLUMN `correctAnswer` text;

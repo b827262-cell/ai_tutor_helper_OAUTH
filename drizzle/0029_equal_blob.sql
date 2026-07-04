@@ -1,0 +1,1 @@
+ALTER TABLE `knowledge_base_pdfs` ADD `hasQuestions` tinyint DEFAULT 0 NOT NULL;

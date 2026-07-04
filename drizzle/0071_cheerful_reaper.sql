@@ -1,0 +1,1 @@
+ALTER TABLE `smart_book_credits` ADD `balance_expires_at` timestamp;

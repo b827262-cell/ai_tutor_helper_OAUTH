@@ -1,0 +1,1 @@
+ALTER TABLE `saved_qa` MODIFY COLUMN `screenshot_url` mediumtext;

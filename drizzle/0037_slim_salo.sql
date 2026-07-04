@@ -1,0 +1,1 @@
+ALTER TABLE `knowledge_base_pdfs` MODIFY COLUMN `source` enum('manual_upload','past_exams','lecture_notes','ebook','lawdata','lawwise','ericdata') NOT NULL DEFAULT 'manual_upload';
