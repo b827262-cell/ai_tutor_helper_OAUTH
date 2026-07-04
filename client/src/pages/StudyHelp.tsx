@@ -34,6 +34,8 @@ type PromptMode = 'brief' | 'detail' | 'plain' | 'keypoints';
 // ─── 主元件 ──────────────────────────────────────────────
 export default function StudyHelp() {
   const [, navigate] = useLocation();
+  const { data: featureTogglesData } = trpc.featureToggles.getAll.useQuery();
+  const showAiNoteTools = featureTogglesData?.toggles?.ai_note_tools === true;
 
   // ── 入口頁狀態 ──
   const [pdfUrl, setPdfUrl] = useState("");
@@ -51,6 +53,13 @@ export default function StudyHelp() {
   const [screenshotDataUrl, setScreenshotDataUrl] = useState<string | null>(null);
   const [showAiDialog, setShowAiDialog] = useState(false);
   const [promptMode, setPromptMode] = useState<PromptMode>('detail');
+
+  useEffect(() => {
+    if (showAiNoteTools) return;
+    setIsOcrMode(false);
+    setShowPastePanel(false);
+    setShowAiDialog(false);
+  }, [showAiNoteTools]);
 
   // ── 本機 PDF ──
   const [localBlobUrl, setLocalBlobUrl] = useState<string | null>(null);
@@ -869,6 +878,8 @@ export default function StudyHelp() {
             <span className="hidden sm:inline">貼上截圖</span>
           </button>
 
+          {showAiNoteTools && (
+          <>
           {/* 截圖問 AI 按鈕 */}
           <button
             onClick={() => { setIsOcrMode(v => !v); setShowAiDialog(false); }}
@@ -892,12 +903,14 @@ export default function StudyHelp() {
             }`}
           >
             <BookmarkPlus className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">{showPastePanel ? '關閉筆記' : '貼回 AI 筆記'}</span>
+            <span>{showPastePanel ? '關閉筆記' : '貼回 AI 筆記'}</span>
           </button>
+          </>
+          )}
         </div>
 
         {/* 截圖模式提示條 */}
-        {isOcrMode && (
+        {showAiNoteTools && isOcrMode && (
           <div className="bg-violet-600 text-white text-xs px-4 py-1.5 text-center flex-shrink-0">
             📐 拖拉四角選取截圖範圍，點「OCR 辨識」確認截圖；或點「整頁截圖」截取整頁
           </div>
@@ -969,7 +982,7 @@ export default function StudyHelp() {
           </div>
 
           {/* 貼回 AI 筆記面板 */}
-          {showPastePanel && (
+          {showAiNoteTools && showPastePanel && (
             <div className="w-1/2 min-w-0 border-l border-border flex flex-col bg-card overflow-hidden">
               <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">
                 <div>
@@ -997,7 +1010,7 @@ export default function StudyHelp() {
         </div>
 
         {/* ── 截圖問 AI 對話框 ─────────────────────────────────── */}
-        {showAiDialog && screenshotDataUrl && (
+        {showAiNoteTools && showAiDialog && screenshotDataUrl && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
             <div className="bg-card rounded-2xl shadow-2xl w-full max-w-lg flex flex-col" style={{maxHeight:'90vh'}}>
               <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">

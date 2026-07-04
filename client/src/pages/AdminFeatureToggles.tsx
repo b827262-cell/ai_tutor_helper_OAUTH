@@ -89,6 +89,12 @@ const FEATURE_LABELS: Record<string, { label: string; description: string; icon:
     icon: Brain,
     color: "text-orange-500",
   },
+  ai_note_tools: {
+    label: "AI 工具入口",
+    description: "關閉後隱藏截圖問 AI 與貼回 AI 筆記。",
+    icon: BookMarked,
+    color: "text-amber-500",
+  },
 };
 
 export default function AdminFeatureToggles() {
@@ -298,7 +304,7 @@ export default function AdminFeatureToggles() {
     setExcludeMutation.mutate({ enabled });
   };
 
-  const subFeatures = ["practice_system", "learning_materials", "smart_classroom", "law_book", "material_qa", "auditory_hall", "ai_question_bank", "smart_books", "accounting", "video_course", "ai_tutor_group"];
+  const subFeatures = ["practice_system", "learning_materials", "smart_classroom", "law_book", "material_qa", "auditory_hall", "ai_question_bank", "smart_books", "accounting", "video_course", "ai_tutor_group", "ai_note_tools"];
 
   // TutorChat Tab 開關
   const TUTOR_TAB_LABELS: Record<string, string> = {
@@ -309,11 +315,10 @@ export default function AdminFeatureToggles() {
     lecture: "智能影音",
     practice: "智能練習",
     solve: "智能題庫",
-    notes: "智能筆記",
-    drawing_notes: "智能手稿",
+    drawing_notes: "手寫筆記",
     calendar: "智能考情",
   };
-  const TUTOR_TAB_KEYS = ["chat","classroom","lessonpoints","chapters","lecture","practice","solve","notes","drawing_notes","calendar"] as const;
+  const TUTOR_TAB_KEYS = ["chat","classroom","lessonpoints","chapters","lecture","practice","solve","drawing_notes","calendar"] as const;
   const { data: tutorTabData, isLoading: tutorTabLoading, refetch: refetchTutorTab } = trpc.featureToggles.getTutorTabToggles.useQuery();
   const [tutorTabPending, setTutorTabPending] = useState<Record<string, boolean>>({});
   const updateTutorTabMutation = trpc.featureToggles.updateTutorTab.useMutation({

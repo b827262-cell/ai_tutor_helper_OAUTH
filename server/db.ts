@@ -182,6 +182,7 @@ import {
 import { ENV } from "./_core/env";
 
 let _db: ReturnType<typeof drizzle> | null = null;
+let hasWarnedMissingCreditTransactions = false;
 
 function toMySqlDateTime(date = new Date()) {
   return date.toISOString().slice(0, 19).replace("T", " ");
@@ -194,6 +195,39 @@ function normalizeMySqlTimestamp(value: string | Date) {
 
   return toMySqlDateTime(new Date(value));
 }
+
+function isMissingTableError(error: unknown, tableName: string) {
+  const candidate = error as any;
+  return (
+    candidate?.code === "ER_NO_SUCH_TABLE" ||
+    candidate?.cause?.code === "ER_NO_SUCH_TABLE" ||
+    (typeof candidate?.message === "string" && candidate.message.includes(tableName)) ||
+    (typeof candidate?.cause?.sqlMessage === "string" && candidate.cause.sqlMessage.includes(tableName))
+  );
+}
+
+export async function canUseCreditTransactions(): Promise<boolean> {
+  const db = await getDb();
+  if (!db) return false;
+
+  try {
+    await db
+      .select({ id: creditTransactions.id })
+      .from(creditTransactions)
+      .limit(1);
+    return true;
+  } catch (error) {
+    if (isMissingTableError(error, "credit_transactions")) {
+      if (!hasWarnedMissingCreditTransactions) {
+        console.warn("[Database] credit_transactions 缺表，點數交易功能改用降級模式");
+        hasWarnedMissingCreditTransactions = true;
+      }
+      return false;
+    }
+    throw error;
+  }
+}
+
 
 // Lazily create the drizzle instance so local tooling can run without a DB.
 export async function getDb() {
@@ -1247,16 +1281,12 @@ export async function setSystemSetting(key: string, value: string, description?:
   const db = await getDb();
   if (!db) return;
 
-  const existing = await getSystemSetting(key);
-
-  if (existing) {
-    await db
-      .update(systemSettings)
-      .set({ value, description, updatedAt: new Date() })
-      .where(eq(systemSettings.key, key));
-  } else {
-    await db.insert(systemSettings).values({ key, value, description });
-  }
+  await db
+    .insert(systemSettings)
+    .values({ key, value, description })
+    .onDuplicateKeyUpdate({
+      set: { value, description, updatedAt: new Date() },
+    });
 }
 
 /**
@@ -8510,6 +8540,9 @@ export async function addUserCredits(
  */
 export async function getUserCreditTransactions(userId: number, limit: number = 50) {
   const db = await getDb();
+  if (!(await canUseCreditTransactions())) {
+    return [];
+  }
   
   return await db
     .select()
@@ -8524,6 +8557,9 @@ export async function getUserCreditTransactions(userId: number, limit: number = 
  */
 export async function hasReceivedInitialGrant(userId: number): Promise<boolean> {
   const db = await getDb();
+  if (!(await canUseCreditTransactions())) {
+    return false;
+  }
   
   const result = await db
     .select()
@@ -9627,6 +9663,7 @@ export async function getCreditsSystemSettings(): Promise<{
 export async function grantInitialCreditsIfNeeded(userId: number): Promise<{ granted: boolean; amount: number }> {
   const database = await getDb();
   if (!database) return { granted: false, amount: 0 };
+  if (!(await canUseCreditTransactions())) return { granted: false, amount: 0 };
 
   // 檢查 isFirstLogin 旗標
   const [user] = await database
@@ -9670,6 +9707,7 @@ export async function grantInitialCreditsIfNeeded(userId: number): Promise<{ gra
 export async function grantDailyCreditsIfNeeded(userId: number): Promise<{ granted: boolean; amount: number }> {
   const database = await getDb();
   if (!database) return { granted: false, amount: 0 };
+  if (!(await canUseCreditTransactions())) return { granted: false, amount: 0 };
 
   // 取得今日日期（台灣時區 UTC+8）
   const now = new Date();

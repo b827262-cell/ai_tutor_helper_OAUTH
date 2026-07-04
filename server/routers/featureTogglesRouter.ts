@@ -33,6 +33,16 @@ const VALID_TUTOR_TAB_KEYS = [
 
 type TutorTabKey = typeof VALID_TUTOR_TAB_KEYS[number];
 
+function isMissingSmartBookSettingsTable(error: unknown) {
+  const candidate = error as any;
+  return (
+    candidate?.code === "ER_NO_SUCH_TABLE" ||
+    candidate?.cause?.code === "ER_NO_SUCH_TABLE" ||
+    (typeof candidate?.message === "string" && candidate.message.includes("smart_book_settings")) ||
+    (typeof candidate?.cause?.sqlMessage === "string" && candidate.cause.sqlMessage.includes("smart_book_settings"))
+  );
+}
+
 // 功能開關的 key 定義
 const FEATURE_TOGGLE_KEYS = {
   STUDENT_PORTAL: "feature_toggle_student_portal",       // 智能專區整體開關
@@ -48,6 +58,7 @@ const FEATURE_TOGGLE_KEYS = {
   ACCOUNTING: "feature_toggle_accounting",               // 10. 會計實務助手
   VIDEO_COURSE: "feature_toggle_video_course",             // 11. 智能影音
   AI_TUTOR_GROUP: "feature_toggle_ai_tutor_group",          // 12. AI 助教群
+  AI_NOTE_TOOLS: "feature_toggle_ai_note_tools",
 } as const;
 
 // 內部開關 key（管理員測試用）
@@ -65,6 +76,7 @@ const INTERNAL_TOGGLE_KEYS = {
   ACCOUNTING: "feature_toggle_accounting_internal",
   VIDEO_COURSE: "feature_toggle_video_course_internal",
   AI_TUTOR_GROUP: "feature_toggle_ai_tutor_group_internal",
+  AI_NOTE_TOOLS: "feature_toggle_ai_note_tools_internal",
 } as const;
 
 type FeatureToggleKey = typeof FEATURE_TOGGLE_KEYS[keyof typeof FEATURE_TOGGLE_KEYS];
@@ -99,6 +111,7 @@ const DEFAULT_TOGGLES: Record<string, boolean> = {
   [FEATURE_TOGGLE_KEYS.ACCOUNTING]: true,
   [FEATURE_TOGGLE_KEYS.VIDEO_COURSE]: false,              // 智能影音預設關閉（需管理員手動開啟）
   [FEATURE_TOGGLE_KEYS.AI_TUTOR_GROUP]: false,             // AI 助教群預設關閉
+  [FEATURE_TOGGLE_KEYS.AI_NOTE_TOOLS]: false,              // 截圖問 AI / 貼回 AI 筆記預設關閉
   // 內部預設全部開啟
   [INTERNAL_TOGGLE_KEYS.STUDENT_PORTAL]: true,
   [INTERNAL_TOGGLE_KEYS.PRACTICE_SYSTEM]: true,
@@ -112,6 +125,7 @@ const DEFAULT_TOGGLES: Record<string, boolean> = {
   [INTERNAL_TOGGLE_KEYS.ACCOUNTING]: true,
   [INTERNAL_TOGGLE_KEYS.VIDEO_COURSE]: true,              // 管理員內部開關預設開啟
   [INTERNAL_TOGGLE_KEYS.AI_TUTOR_GROUP]: true,             // 管理員內部開關預設開啟
+  [INTERNAL_TOGGLE_KEYS.AI_NOTE_TOOLS]: false,             // 截圖問 AI / 貼回 AI 筆記內部預設關閉
 };
 
 async function getToggleValue(key: string): Promise<boolean> {
@@ -173,6 +187,7 @@ const VALID_FEATURE_KEYS = [
   "accounting",
   "video_course",
   "ai_tutor_group",
+  "ai_note_tools",
 ] as const;
 
 type FeatureKey = typeof VALID_FEATURE_KEYS[number];
@@ -226,6 +241,9 @@ export const featureTogglesRouter = router({
             for (const [tcKey, tabKey] of Object.entries(keyMap)) {
               if (tc[tcKey] === false) result[tabKey] = false;
             }
+            // 智能影音不是每本書都有：單本書必須明確開啟 showVideo 才顯示。
+            // 舊資料若缺少 showVideo，後台畫面會呈現關閉，學生端也應一致隱藏。
+            if (tc.showVideo !== true) result.lecture = false;
           }
           // 從 smart_book_settings 讀取練題子頁簽開關和筆記子功能開關
           const [bookSettings] = await database
@@ -260,7 +278,11 @@ export const featureTogglesRouter = router({
             result['enable_chapter_summary_btn'] = bookSettings.enableChapterSummaryBtn !== 0;
           }
         } catch (e) {
-          console.error('[getTutorTabToggles] 讀取書本設定失敗:', e);
+          if (isMissingSmartBookSettingsTable(e)) {
+            console.warn('[getTutorTabToggles] smart_book_settings 缺表，改用預設設定');
+          } else {
+            console.error('[getTutorTabToggles] 讀取書本設定失敗:', e);
+          }
         }
       }
       return { toggles: result };

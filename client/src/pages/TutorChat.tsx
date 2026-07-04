@@ -16,10 +16,11 @@ import {
   GraduationCap, PlayCircle, Lock, Unlock, ChevronLeft,
   Video, Brain, Upload, ZoomIn, ZoomOut, Zap, ShoppingCart, Undo2, Hand, PenLine,
   HelpCircle, MessageCircleQuestion, Bell, Circle, StickyNote, MousePointer2,
-  ClipboardList, ListChecks, Bookmark, Calendar, Bot, ImagePlus, Clipboard, Send, Eraser,
+  ClipboardList, ListChecks, Calendar, Bot, ImagePlus, Clipboard, Send, Eraser,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { useIsTouchDevice } from "@/hooks/useMobile";
+import { HandoutCover } from "@/components/HandoutCover";
 import { toast } from "sonner";
 const ImageEditorModal = React.lazy(() => import("@/components/ImageEditorModal"));
 const CalendarTab = React.lazy(() => import("@/pages/CalendarTab").then(m => ({ default: m.CalendarTab })));
@@ -27,13 +28,13 @@ const SmartSolveTab = React.lazy(() => import("@/components/SmartSolveTab").then
 import { useFloatingNotepad } from "@/contexts/FloatingNotepadContext";
 import { cleanMarkdown } from "../../../shared/cleanMarkdown";
 import { AIClassroomTab, LectureCourseTab } from "./AIClassroomTab";
-import { InlineNotesTab } from "./InlineNotesTab";
 import { DrawingNotesTab } from "./DrawingNotesTab";
 import type { Source, Message } from "./TutorChatTypes";
 import { ExpandableSourceCard, QuizCardGroup, QuizCard, SourceBadge, MessageBubble, OcrConfirmDialog, HistorySidebar, LessonPointsTab, PracticeTab } from "./TutorChatHelpers";
 const ChaptersTab = React.lazy(() => import("./ChaptersTab").then(m => ({ default: m.ChaptersTab })));
 const MyQuestionBankTab = React.lazy(() => import("./MyQuestionBankTab").then(m => ({ default: m.MyQuestionBankTab })));
 
+const BOOK_ACCESS_STUDENT_CODE_KEY = "ibrain.bookAccessStudentCode";
 
 function CreditsDisplay() {
   const { user } = useAuth();
@@ -78,9 +79,9 @@ export default function TutorChat() {
   // 側欄
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Tab
-  const [activeTab, setActiveTab] = useState<"chat" | "practice" | "solve" | "chapters" | "lessonpoints" | "classroom" | "notes" | "lecture" | "calendar" | "drawing_notes" | "my_question_bank">(() => {
+  const [activeTab, setActiveTab] = useState<"chat" | "practice" | "solve" | "chapters" | "lessonpoints" | "classroom" | "lecture" | "calendar" | "drawing_notes" | "my_question_bank">(() => {
     const tabParam = new URLSearchParams(window.location.search).get('tab');
-    const validTabs = ["chat","practice","solve","chapters","lessonpoints","classroom","notes","lecture","calendar","drawing_notes","my_question_bank"];
+    const validTabs = ["chat","practice","solve","chapters","lessonpoints","classroom","lecture","calendar","drawing_notes","my_question_bank"];
     if (tabParam && validTabs.includes(tabParam)) return tabParam as any;
     return "chapters"; // 預設直接開啟智能書本，避免閃現 chat 頁
   });
@@ -91,7 +92,7 @@ export default function TutorChat() {
   const [solveTabKey, setSolveTabKey] = useState(0); // 每次切換到 solve tab 時遞增，強制重新掛載 SmartSolveTab
   const [solveTabQuestionId, setSolveTabQuestionId] = useState<number | null>(null);
   useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
-  // 函授跳轉（從智能筆記點擊時間點，切換到智能影音分頁並定位）
+  // 函授跳轉（從舊筆記點擊時間點，切換到影音分頁並定位）
   const [lectureJumpTo, setLectureJumpTo] = useState<{ unitId: number; timeSec: number } | null>(null);
   // 題庫跳轉（從「這頁有考題嗎？」按鈕觸發）
   const [jumpToSessionId, setJumpToSessionId] = useState<number | null>(null);
@@ -162,7 +163,7 @@ export default function TutorChat() {
   );
   const isTabVisible = (key: string): boolean => tutorTabToggles?.toggles?.[key] ?? true;
   // 當開關載入後，若目前 activeTab 已被隱藏，自動切換到第一個可見的 Tab
-  const ALL_TAB_KEYS = ["chat","classroom","lessonpoints","chapters","lecture","practice","solve","notes","drawing_notes","calendar","my_question_bank"] as const;
+  const ALL_TAB_KEYS = ["chat","classroom","lessonpoints","chapters","lecture","practice","solve","drawing_notes","calendar","my_question_bank"] as const;
   useEffect(() => {
     if (!tutorTabToggles) return;
     if (!isTabVisible(activeTab)) {
@@ -197,6 +198,31 @@ export default function TutorChat() {
   );
 
   const utils = trpc.useUtils();
+
+  useEffect(() => {
+    if (!bookIdNum) return;
+    let cancelled = false;
+    utils.bookAccess.getStatus.fetch({
+      bookId: bookIdNum,
+      studentCode: localStorage.getItem(BOOK_ACCESS_STUDENT_CODE_KEY) || undefined,
+    }).then((status) => {
+      if (cancelled || status.allowed) return;
+      toast.error(
+        status.blockedReason === "student_code"
+          ? "此教材限班內學員閱讀，請先回首頁輸入學員編號"
+          : "目前無法閱讀此教材"
+      );
+      navigate("/");
+    }).catch(() => {
+      if (!cancelled) {
+        toast.error("目前無法確認閱讀權限，請稍後再試");
+        navigate("/");
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [bookIdNum]);
 
   const askMutation = trpc.tutorChat.ask.useMutation({
     onSuccess: (data) => {
@@ -558,6 +584,8 @@ export default function TutorChat() {
             noteMode={true}
             saveLabel="儲存筆記"
             backgroundImage={lectureDrawingBgImage}
+            exportWithoutBackground
+            hideImageTool={true}
             onSave={(imageDataUrl, pagesJson) => {
               if (!bookIdNum) return;
               lectureDrawingSaveMutation.mutate({
@@ -566,6 +594,7 @@ export default function TutorChat() {
                 source: "lecture",
                 imageDataUrl,
                 drawingJson: pagesJson,
+                clearBackgroundImage: true,
               });
             }}
             onCancel={() => { setLectureDrawingOpen(false); setLectureDrawingBgImage(undefined); setLectureDrawingPdfPage(0); }}
@@ -610,6 +639,10 @@ export default function TutorChat() {
           )}
           {book?.coverImageUrl ? (
             <img src={book.coverImageUrl} alt={book.title ?? ""} className="w-8 h-10 object-cover rounded flex-shrink-0" />
+          ) : (book as any)?.contentType === "handout" ? (
+            <div className="w-8 h-10 overflow-hidden rounded flex-shrink-0">
+              <HandoutCover title={book?.title} author={book?.author} totalPages={(book as any)?.totalPages} compact className="rounded" />
+            </div>
           ) : (
             <div className="w-8 h-10 rounded bg-primary/10 flex items-center justify-center flex-shrink-0">
               <BookOpen className="w-4 h-4 text-primary" />
@@ -645,8 +678,7 @@ export default function TutorChat() {
               { key: "lecture", label: "智能影音", icon: GraduationCap },
               { key: "practice", label: "智能練題", icon: ListChecks },
               { key: "solve", label: "智能題庫", icon: Brain },
-              { key: "notes", label: "智能筆記", icon: Bookmark },
-              { key: "drawing_notes", label: "智能手稿", icon: PenLine },
+              { key: "drawing_notes", label: "手寫筆記", icon: PenLine },
               { key: "calendar", label: "智能考情", icon: Calendar },
               { key: "my_question_bank", label: "我的題庫", icon: BookOpen },
             ] as const).filter(({ key }) => isTabVisible(key)).map(({ key, label, icon: Icon }) => (
@@ -858,21 +890,6 @@ export default function TutorChat() {
           <React.Suspense fallback={<div className="flex-1 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>}>
           <CalendarTab bookId={bookIdNum} subjectId={subjectIdFromUrl} subjectName={subjectName || undefined} />
           </React.Suspense>
-        </div>
-      )}
-
-      {/* 智能筆記 Tab */}
-      {activeTab === "notes" && (
-        <div className="flex-1 overflow-hidden min-h-0">
-          <InlineNotesTab
-            bookId={bookIdNum}
-            subjectId={subjectIdFromUrl}
-            subjectName={subjectName || undefined}
-            onSwitchToLecture={(unitId, timeSec) => { setLectureJumpTo({ unitId, timeSec }); setActiveTab('lecture'); }}
-            onGoToBook={(pg) => { setChaptersJumpPage(pg); setActiveTab('chapters'); }}
-            onGoToLecture={(_pg) => { setActiveTab('lecture'); }}
-            isTabVisible={isTabVisible}
-          />
         </div>
       )}
 

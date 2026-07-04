@@ -199,7 +199,7 @@ export function QuizCard({ quiz, solveBookId, solveBookTitle, currentIndex, tota
   const [showAiPopup, setShowAiPopup] = React.useState(false);
   const utils = trpc.useUtils();
   const saveNoteMutation = trpc.savedNotes.save.useMutation({
-    onSuccess: () => { setIsSaved(true); toast.success('已收藏到智能筆記！'); },
+    onSuccess: () => { setIsSaved(true); toast.success('已收藏到我的筆記！'); },
     onError: () => toast.error('收藏失敗，請稍後再試'),
   });
   const solveQuestionMutation = trpc.smartSolveStudent.solveQuestion.useMutation({
@@ -2923,7 +2923,7 @@ export function PracticeTab({ bookId, subjectName, bookTitle, isTabVisible }: { 
 // ─── 貼回AI筆記 Tab Panel（橫向 Tab + 大預覽 + AI 比較分析）─────────────────────
 export type PasteNoteCard = { id: string; title: string; aiKey: string; content: string; content2?: string; saving: boolean; saved: boolean; };
 
-// 從智能筆記叫回的選擇器
+// 從我的筆記叫回的選擇器
 function RecallNoteSelector({ bookId, onSelect, onClose }: {
   bookId: string | number;
   onSelect: (notes: { title: string; aiKey: string; content: string }[]) => void;
@@ -2975,7 +2975,7 @@ function RecallNoteSelector({ bookId, onSelect, onClose }: {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
       <div className="bg-background rounded-2xl shadow-2xl w-full max-w-md mx-4 overflow-hidden" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-          <span className="text-sm font-semibold">📚 從智能筆記叫回</span>
+          <span className="text-sm font-semibold">📚 從我的筆記叫回</span>
           <button onClick={onClose} className="text-muted-foreground hover:text-foreground"><X className="w-4 h-4" /></button>
         </div>
         <div className="p-3 border-b border-border">
@@ -3182,7 +3182,7 @@ export function PasteNoteTabPanel({
     return () => clearTimeout(timer);
   }, [questionText]);
 
-  // 從智能筆記叫回多張卡片（清空舊的，換成新的）
+  // 從我的筆記叫回多張卡片（清空舊的，換成新的）
   const handleRecallNotes = (notes: { title: string; aiKey: string; content: string }[]) => {
     const newCards = notes.map(n => ({
       id: Date.now().toString() + Math.random().toString(36).slice(2),
@@ -3338,7 +3338,7 @@ export function PasteNoteTabPanel({
     }
   };
 
-  // 儲存比較分析結果到智能筆記（含各 AI 個別回答）
+  // 儲存比較分析結果到我的筆記（含各 AI 個別回答）
   const handleSaveCompareResult = async () => {
     const reviewCardsWithContent = reviewCards.filter(c => c.content.trim());
     if (reviewCardsWithContent.length === 0 || !bookId) return;
@@ -3534,7 +3534,7 @@ export function PasteNoteTabPanel({
           {/* <button
             onClick={() => setShowRecall(true)}
             className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/20 rounded-t-lg flex-shrink-0"
-            title="從智能筆記叫回"
+            title="從我的筆記叫回"
           ><FolderOpen className="w-3.5 h-3.5" /> 叫回筆記</button> */}
           {/* 比較分析 Tab：至少 2 個有內容的卡片就顯示 */}
           {pasteNoteCards.filter(c => c.content.trim()).length >= 2 && (
@@ -3858,7 +3858,7 @@ export function PasteNoteTabPanel({
                     disabled={activeCard.saved || activeCard.saving}
                     onClick={() => handleSaveCard(activeCard)}
                   >
-                    {activeCard.saved ? '✓ 已儲存到智能筆記' : activeCard.saving ? '儲存中...' : '💾 儲存到智能筆記'}
+                    {activeCard.saved ? '✓ 已儲存到我的筆記' : activeCard.saving ? '儲存中...' : '💾 儲存到我的筆記'}
                   </button>
                 </div>
                 <div className="text-sm leading-relaxed">
@@ -3874,7 +3874,7 @@ export function PasteNoteTabPanel({
           <div className="text-center py-10 text-muted-foreground">
             <StickyNote className="w-10 h-10 mx-auto mb-3 opacity-25" />
             <p className="text-sm font-medium mb-1">還沒有 AI 筆記</p>
-            <p className="text-xs opacity-60 mb-4">貼入新筆記，或從智能筆記叫回已儲存的筆記</p>
+            <p className="text-xs opacity-60 mb-4">貼入新筆記，或從我的筆記叫回已儲存的筆記</p>
             <div className="flex items-center justify-center gap-2">
               <button
                 onClick={handleAddCard}

@@ -2623,16 +2623,16 @@ export const smartBookSettings = mysqlTable("smart_book_settings", {
   // 章節切換驗證設定
   chapterVerifyEnabled: tinyint("chapter_verify_enabled").default(1).notNull(),
   // 申論題功能開關（0=關閉，1=開啟）
-  essayEnabled: tinyint("essay_enabled").default(1).notNull(),
+  essayEnabled: tinyint("essay_enabled").default(0).notNull(),
   // 智能練題功能開關（0=關閉，1=開啟）
-  quizEnabled: tinyint("quiz_enabled").default(1).notNull(),
+  quizEnabled: tinyint("quiz_enabled").default(0).notNull(),
   // 智能練題子頁簽開關（0=關閉，1=開啟）
-  practiceBookEnabled: tinyint("practice_book_enabled").default(1).notNull(),   // 書本練題
-  practiceMockEnabled: tinyint("practice_mock_enabled").default(1).notNull(),   // 模擬考
-  practiceWrongbookEnabled: tinyint("practice_wrongbook_enabled").default(1).notNull(), // 错題本
-  practiceLinkedExamEnabled: tinyint("practice_linked_exam_enabled").default(1).notNull(), // 考古題練習
+  practiceBookEnabled: tinyint("practice_book_enabled").default(0).notNull(),   // 書本練題
+  practiceMockEnabled: tinyint("practice_mock_enabled").default(0).notNull(),   // 模擬考
+  practiceWrongbookEnabled: tinyint("practice_wrongbook_enabled").default(0).notNull(), // 错題本
+  practiceLinkedExamEnabled: tinyint("practice_linked_exam_enabled").default(0).notNull(), // 考古題練習
   // 智能筆記子功能開關（0=關閉，1=開啟）
-  noteAskTeacherEnabled: tinyint("note_ask_teacher_enabled").default(1).notNull(), // 還是想問老師
+  noteAskTeacherEnabled: tinyint("note_ask_teacher_enabled").default(0).notNull(), // 還是想問老師
   // PDF 遮答案功能開關（0=關閉，1=開啟）
   enableAnswerMask: tinyint("enable_answer_mask").default(0).notNull(),
   // 整理整章重點按鈕開關（0=關閉，1=開啟）
@@ -2712,6 +2712,25 @@ export const smartBookLearningSessions = mysqlTable("smart_book_learning_session
   index("sbls_userId_idx").on(table.userId),
 ]);
 export type SmartBookLearningSession = typeof smartBookLearningSessions.$inferSelect;
+
+export const smartBookReadingEvents = mysqlTable("smart_book_reading_events", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),
+  userId: int("user_id").notNull(),
+  contentType: mysqlEnum("content_type", ['book', 'handout']).default('book').notNull(),
+  eventType: mysqlEnum("event_type", ['open', 'page_view']).notNull(),
+  pageNumber: int("page_number"),
+  durationSeconds: int("duration_seconds").default(0).notNull(),
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+},
+(table) => [
+  index("sbre_book_user_time_idx").on(table.bookId, table.userId, table.createdAt),
+  index("sbre_book_page_idx").on(table.bookId, table.pageNumber),
+  index("sbre_event_time_idx").on(table.eventType, table.createdAt),
+  index("sbre_content_time_idx").on(table.contentType, table.createdAt),
+]);
+export type SmartBookReadingEvent = typeof smartBookReadingEvents.$inferSelect;
+export type InsertSmartBookReadingEvent = typeof smartBookReadingEvents.$inferInsert;
 
 // 每日章節切換驗證記錄表
 export const smartBookChapterDailyVerifications = mysqlTable("smart_book_chapter_daily_verifications", {

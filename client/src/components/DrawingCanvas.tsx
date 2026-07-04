@@ -38,6 +38,7 @@ export interface DrawingCanvasProps {
   appendScreenshotTriggerRef?: React.MutableRefObject<((dataUrl: string, srtContext?: string) => void) | null>; // 父層可透過此 ref 觸發插入截圖（影片截圖用）
   isSaving?: boolean; // 父層傳入儲存中狀態，顯示 loading
   hideImageTool?: boolean; // 隱藏「圖片」工具（純手寫模式）
+  exportWithoutBackground?: boolean; // 儲存時只輸出筆跡，不把 PDF 底圖合成進預覽圖
 }
 
 // ─── 型別 ──────────────────────────────────────────────────────────────────
@@ -365,7 +366,7 @@ function drawImageItem(ctx: CanvasRenderingContext2D, item: ImageItem, imgCache:
 }
 
 // ─── 主元件 ────────────────────────────────────────────────────────────────
-export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson, backgroundImage, backgroundFit = 'contain', onSave, saveLabel, onNewNote, onDeleteNote, onLoadBackground, defaultTemplate, initialScreenshot, appendScreenshot, onPasteOcr, saveTriggerRef, appendScreenshotTriggerRef, isSaving = false, hideImageTool = false }: DrawingCanvasProps) {
+export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMode = false, submitLabel, initialPagesJson, backgroundImage, backgroundFit = 'contain', onSave, saveLabel, onNewNote, onDeleteNote, onLoadBackground, defaultTemplate, initialScreenshot, appendScreenshot, onPasteOcr, saveTriggerRef, appendScreenshotTriggerRef, isSaving = false, hideImageTool = false, exportWithoutBackground = false }: DrawingCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bgCanvasRef = useRef<HTMLCanvasElement>(null); // 底層：只畫 PDF 背景
   const containerRef = useRef<HTMLDivElement>(null);
@@ -1452,7 +1453,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
       mctx.translate(0, offsetY);
 
       // 畫背景
-      const pageBgImg = pageBgImagesRef.current[p] ?? (p === 0 ? bgImageRef.current : null);
+      const pageBgImg = exportWithoutBackground ? null : (pageBgImagesRef.current[p] ?? (p === 0 ? bgImageRef.current : null));
       if (pageBgImg) {
         mctx.fillStyle = "#ffffff";
         mctx.fillRect(0, 0, PAGE_W, PAGE_H);
@@ -1530,7 +1531,7 @@ export default function DrawingCanvas({ questionText, onSubmit, onCancel, noteMo
     const sctx = saveCanvas.getContext("2d")!;
     sctx.scale(dpr, dpr);
     // 背景
-    const saveBgImg = pageBgImagesRef.current[currentPage] ?? bgImageRef.current;
+    const saveBgImg = exportWithoutBackground ? null : (pageBgImagesRef.current[currentPage] ?? bgImageRef.current);
     if (saveBgImg) {
       sctx.fillStyle = "#ffffff";
       sctx.fillRect(0, 0, PAGE_W, PAGE_H);

@@ -64,6 +64,8 @@ import { realExamAdminRouter, realExamStudentRouter } from "./routers/realExamRo
 import { smartBookAdminRouter, smartBookStudentRouter } from "./routers/smartBookRouter";
 import { smartBookMarkdownRouter } from "./routers/smartBookMarkdownBuilder";
 import { smartBookLearningRouter, smartBookLearningAdminRouter } from "./routers/smartBookLearningRouter";
+import { readingAnalyticsRouter, readingAnalyticsAdminRouter } from "./routers/readingAnalyticsRouter";
+import { bookAccessRouter } from "./routers/bookAccessRouter";
 import { accountingRouter } from "./routers/accountingRouter";
 import { lessonPointsAdminRouter, lessonPointsStudentRouter } from "./routers/lessonPointsRouter";
 import { videoCourseAdminRouter, videoCourseStudentRouter, videoCourseQuestionRouter } from "./routers/videoCourseRouter";
@@ -233,6 +235,9 @@ export const appRouter = router({
   smartBookLearning: smartBookLearningRouter,
   smartBookLearningAdmin: smartBookLearningAdminRouter,
   smartBookMarkdown: smartBookMarkdownRouter,
+  readingAnalytics: readingAnalyticsRouter,
+  readingAnalyticsAdmin: readingAnalyticsAdminRouter,
+  bookAccess: bookAccessRouter,
 
   // ==================== 智能題庫 ====================
   smartSolveAdmin: smartSolveAdminRouter,
@@ -424,7 +429,11 @@ export const appRouter = router({
             grantDesc = `試玩訪客贈點 ${grantAmount} 點`;
           }
           if (grantAmount > 0) {
-            await db.addUserCredits(ctx.user.id, grantAmount, 'initial_grant', grantDesc);
+            if (await db.canUseCreditTransactions()) {
+              await db.addUserCredits(ctx.user.id, grantAmount, 'initial_grant', grantDesc);
+            } else {
+              console.warn("[auth.setIdentity] credit_transactions 缺表，跳過身分贈點");
+            }
           }
         }
         return { success: true, identityType: input.identityType };
@@ -13406,10 +13415,17 @@ ${contentSummary}`;
           };
         }
 
-        const [initialResult, dailyResult] = await Promise.all([
-          db.grantInitialCreditsIfNeeded(ctx.user.id),
-          db.grantDailyCreditsIfNeeded(ctx.user.id),
-        ]);
+        const canGrantCredits = await db.canUseCreditTransactions();
+        const [initialResult, dailyResult] = canGrantCredits
+          ? await Promise.all([
+              db.grantInitialCreditsIfNeeded(ctx.user.id),
+              db.grantDailyCreditsIfNeeded(ctx.user.id),
+            ])
+          : [{ granted: false, amount: 0 }, { granted: false, amount: 0 }];
+
+        if (!canGrantCredits) {
+          console.warn("[credits.autoGrant] credit_transactions 缺表，跳過自動贈點");
+        }
 
         const detail = await db.getUserCreditsDetail(ctx.user.id);
         return {
@@ -15500,4 +15516,3 @@ ${contentSummary}`;
 });
 
 export type AppRouter = typeof appRouter;
-

@@ -78,11 +78,19 @@ import {
   Copy,
 } from "lucide-react";
 import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
+import {
+  getCleanSmartBookCategoryName,
+  SMART_BOOK_CATEGORY_ICON_SRC,
+} from "@/lib/smartBookCategoryDisplay";
 import ImageEditDialog from "@/components/ImageEditDialog";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 
 import { BookSettingsDialog, UploadBookDialog, MergePdfsDialog } from "./AdminSmartBooksDialogs";
 import { BookEditor } from "./AdminSmartBooksBookEditor";
+
+function renderSmartBookCategoryIcon(className = "h-7 w-7 rounded-md object-contain") {
+  return <img src={SMART_BOOK_CATEGORY_ICON_SRC} alt="" className={className} />;
+}
 
 function BatchUploadDialog({ open, onClose, onAutoProcessStarted }: { open: boolean; onClose: () => void; onAutoProcessStarted?: () => void }) {
   const utils = trpc.useUtils();
@@ -241,9 +249,9 @@ function BatchUploadDialog({ open, onClose, onAutoProcessStarted }: { open: bool
                 <SelectContent>
                   <SelectItem value="none">不設定分類</SelectItem>
                   {categories?.map(cat => (
-                    <SelectItem key={cat.id} value={String(cat.id)}>
-                      {cat.icon} {cat.name}
-                    </SelectItem>
+                  <SelectItem key={cat.id} value={String(cat.id)}>
+                      {getCleanSmartBookCategoryName(cat)}
+                  </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -419,11 +427,11 @@ function CategoryManagerDialog({ open, onClose }: { open: boolean; onClose: () =
                           className="w-12 text-center border rounded text-xs py-0.5"
                           title="排序數字（越小越前面）"
                         />
-                        <span className="text-lg w-8 text-center">{cat.icon}</span>
-                        <span className="flex-1 font-medium text-sm">{cat.name}</span>
+                        <span className="flex h-8 w-8 items-center justify-center">{renderSmartBookCategoryIcon("h-6 w-6 rounded-md object-contain")}</span>
+                        <span className="flex-1 font-medium text-sm">{getCleanSmartBookCategoryName(cat)}</span>
                         {(cat as any).isHandoutRoot === 1 && <span className="text-xs text-purple-500 bg-purple-100 px-1.5 py-0.5 rounded-full">📋 講義入口</span>}
                         <div className="w-4 h-4 rounded-full border" style={{ backgroundColor: cat.color }} />
-                        <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { setEditingId(cat.id); setEditName(cat.name); setEditColor(cat.color); setEditIcon(cat.icon); setEditIsHandoutRoot((cat as any).isHandoutRoot === 1); }}><Pencil className="w-3 h-3" /></Button>
+                        <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { setEditingId(cat.id); setEditName(getCleanSmartBookCategoryName(cat)); setEditColor(cat.color); setEditIcon(cat?.icon ?? ""); setEditIsHandoutRoot((cat as any).isHandoutRoot === 1); }}><Pencil className="w-3 h-3" /></Button>
                         <Button size="sm" variant="ghost" className="h-7 text-xs text-red-500" onClick={() => deleteCategory.mutate({ id: cat.id })} disabled={deleteCategory.isPending}><Trash2 className="w-3 h-3" /></Button>
                       </>
                     )}
@@ -441,10 +449,10 @@ function CategoryManagerDialog({ open, onClose }: { open: boolean; onClose: () =
                         </>
                       ) : (
                         <>
-                          <span className="text-sm w-6 text-center">{sub.icon}</span>
-                          <span className="flex-1 text-sm text-gray-700">{sub.name}</span>
+                          <span className="flex h-6 w-6 items-center justify-center">{renderSmartBookCategoryIcon("h-5 w-5 rounded-md object-contain")}</span>
+                          <span className="flex-1 text-sm text-gray-700">{getCleanSmartBookCategoryName(sub)}</span>
                           <div className="w-3 h-3 rounded-full border" style={{ backgroundColor: sub.color }} />
-                          <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { setEditingId(sub.id); setEditName(sub.name); setEditColor(sub.color); setEditIcon(sub.icon); }}><Pencil className="w-3 h-3" /></Button>
+                          <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { setEditingId(sub.id); setEditName(getCleanSmartBookCategoryName(sub)); setEditColor(sub.color); setEditIcon(sub?.icon ?? ""); }}><Pencil className="w-3 h-3" /></Button>
                           <Button size="sm" variant="ghost" className="h-7 text-xs text-red-500" onClick={() => deleteCategory.mutate({ id: sub.id })} disabled={deleteCategory.isPending}><Trash2 className="w-3 h-3" /></Button>
                         </>
                       )}
@@ -474,7 +482,7 @@ function CategoryManagerDialog({ open, onClose }: { open: boolean; onClose: () =
               >
                 <option value="">頂層分類（不屬於任何分類）</option>
                 {handoutRoots.map(r => (
-                  <option key={r.id} value={r.id}>{r.icon} {r.name}（講義專區子分類）</option>
+                  <option key={r.id} value={r.id}>{getCleanSmartBookCategoryName(r)}（講義專區子分類）</option>
                 ))}
               </select>
             </div>
@@ -757,8 +765,8 @@ export default function AdminSmartBooks() {
             }`}
             style={filterCategoryId === cat.id ? { backgroundColor: cat.color } : {}}
           >
-            <span>{cat.icon}</span>
-            <span>{cat.name}（{books?.filter(b => getCategoryAndSubIds(cat.id).has((b as any).categoryId)).length || 0}）</span>
+            <span className="inline-flex items-center justify-center">{renderSmartBookCategoryIcon("h-5 w-5 rounded-md object-contain")}</span>
+            <span>{getCleanSmartBookCategoryName(cat)}（{books?.filter(b => getCategoryAndSubIds(cat.id).has((b as any).categoryId)).length || 0}）</span>
           </button>
         ))}
         <button
@@ -853,8 +861,8 @@ export default function AdminSmartBooks() {
                   return cat ? (
                     <div className="flex items-center gap-1 mb-2">
                       <span className="text-xs px-2 py-0.5 rounded-full text-white flex items-center gap-1" style={{ backgroundColor: cat.color }}>
-                        <span>{cat.icon}</span>
-                        <span>{cat.name}</span>
+                        <span className="inline-flex items-center justify-center">{renderSmartBookCategoryIcon("h-4 w-4 rounded-md object-contain")}</span>
+                        <span>{getCleanSmartBookCategoryName(cat)}</span>
                       </span>
                     </div>
                   ) : null;
@@ -1084,8 +1092,8 @@ export default function AdminSmartBooks() {
                       currentCatId === cat.id ? 'border-indigo-400 bg-indigo-50' : ''
                     }`}
                   >
-                    <span>{cat.icon}</span>
-                    <span className="font-medium">{cat.name}</span>
+                    <span className="inline-flex items-center justify-center">{renderSmartBookCategoryIcon("h-5 w-5 rounded-md object-contain")}</span>
+                    <span className="font-medium">{getCleanSmartBookCategoryName(cat)}</span>
                     {(cat as any).isHandoutRoot === 1 && <span className="text-xs text-purple-400">📋講義</span>}
                     <div className="w-3 h-3 rounded-full ml-auto" style={{ backgroundColor: cat.color }} />
                   </button>
@@ -1099,8 +1107,8 @@ export default function AdminSmartBooks() {
                       }`}
                     >
                       <span className="text-xs">↳</span>
-                      <span>{sub.icon}</span>
-                      <span>{sub.name}</span>
+                      <span className="inline-flex items-center justify-center">{renderSmartBookCategoryIcon("h-4 w-4 rounded-md object-contain")}</span>
+                      <span>{getCleanSmartBookCategoryName(sub)}</span>
                       <div className="w-3 h-3 rounded-full ml-auto" style={{ backgroundColor: sub.color }} />
                     </button>
                   ))}

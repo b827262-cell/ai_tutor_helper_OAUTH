@@ -46,8 +46,8 @@ services:
       VITE_APP_ID: ${VITE_APP_ID:-ai-tutor-helper-local}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
-      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
-      CLIENT_URL: ${CLIENT_URL:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-https://ai-tutor.b827262.org/api/auth/google/callback}
+      CLIENT_URL: ${CLIENT_URL:-https://ai-tutor.b827262.org}
       VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
       OWNER_OPEN_ID: ${OWNER_OPEN_ID:-}
       OWNER_NAME: ${OWNER_NAME:-}

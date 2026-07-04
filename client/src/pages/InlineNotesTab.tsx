@@ -21,7 +21,7 @@ import ImageEditorModal from "@/components/ImageEditorModal";
 import DrawingCanvas from "@/components/DrawingCanvas";
 
 // =====================================================
-// InlineNotesTab：智能筆記（內嵌版，不需跳頁）
+// InlineNotesTab：我的筆記（內嵌版，不需跳頁）
 // =====================================================
 
 // 影片時間格式化（如 1分30秒）
@@ -98,6 +98,16 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
   const [compareDetailTab, setCompareDetailTab] = useState<string>('compare');
 
   const utils = trpc.useUtils();
+  const { data: featureTogglesData } = trpc.featureToggles.getAll.useQuery();
+  const showAiNoteTools = featureTogglesData?.toggles?.ai_note_tools === true;
+  useEffect(() => {
+    if (showAiNoteTools) return;
+    if (activeFolder === 'AI 筆記' || activeFolder === '比較分析') {
+      setActiveFolder('智能書本');
+      setSelectedId(null);
+      setShowVideoSavedQA(false);
+    }
+  }, [showAiNoteTools, activeFolder]);
 
   // ── Queries ──
   const bookId = _bookId; // 當前書本 ID，用於篩選科目和資料夾
@@ -824,7 +834,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
         {/* 頂部：批次管理 */}
         <div className="px-3 py-2 border-b border-border flex items-center gap-2">
           <NotebookPen className="w-4 h-4 text-primary" />
-          <span className="text-sm font-medium flex-1">智能筆記</span>
+          <span className="text-sm font-medium flex-1">我的筆記</span>
           <Badge variant="secondary" className="text-xs">{totalCountData?.count ?? notes.length}</Badge>
           <button onClick={() => setSidebarCollapsed(true)} className="p-1 rounded hover:bg-muted text-muted-foreground" title="收合側欄">
             <ChevronLeft className="w-3.5 h-3.5" />
@@ -911,7 +921,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
           })}
 
           {/* AI 筆記資料夾（固定顯示） */}
-          {(() => {
+          {showAiNoteTools && (() => {
             const aiNoteCount = folderRows.filter(r => r.folderName === 'AI 筆記').reduce((s, r) => s + Number(r.count), 0);
             return (
               <div className="group relative">
@@ -939,7 +949,7 @@ function InlineNotesTab({ bookId: _bookId, subjectId: _subjectId, subjectName, o
           })()}
 
           {/* 比較分析資料夾（固定顯示） */}
-          {(() => {
+          {showAiNoteTools && (() => {
             const compareCount = folderRows.filter(r => r.folderName === '比較分析').reduce((s, r) => s + Number(r.count), 0);
             return (
               <div className="group relative">

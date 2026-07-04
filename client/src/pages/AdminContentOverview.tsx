@@ -311,7 +311,7 @@ function WrongAnswersTab({ books }: { books: { id: number; title: string }[] }) 
   );
 }
 
-// ==================== 智能筆記 Tab ====================
+// ==================== 我的筆記 Tab ====================
 function NotesTab({ books }: { books: { id: number; title: string }[] }) {
   const [keyword, setKeyword] = useState("");
   const [userSearch, setUserSearch] = useState("");
@@ -389,7 +389,7 @@ function NotesTab({ books }: { books: { id: number; title: string }[] }) {
   );
 }
 
-// ==================== 智能手稿 Tab ====================
+// ==================== 手寫筆記 Tab ====================
 function HandscriptsTab({ books }: { books: { id: number; title: string }[] }) {
   const [keyword, setKeyword] = useState("");
   const [userSearch, setUserSearch] = useState("");
@@ -480,8 +480,8 @@ function StatsTab() {
   const summaryCards = [
     { label: "對話訊息", value: summary?.conversations ?? 0, icon: MessageSquare, color: "text-indigo-600", bg: "bg-indigo-50" },
     { label: "錯題本", value: summary?.wrongAnswers ?? 0, icon: AlertCircle, color: "text-red-600", bg: "bg-red-50" },
-    { label: "智能筆記", value: summary?.notes ?? 0, icon: FileText, color: "text-amber-600", bg: "bg-amber-50" },
-    { label: "智能手稿", value: summary?.handscripts ?? 0, icon: PenLine, color: "text-emerald-600", bg: "bg-emerald-50" },
+    { label: "我的筆記", value: summary?.notes ?? 0, icon: FileText, color: "text-amber-600", bg: "bg-amber-50" },
+    { label: "手寫筆記", value: summary?.handscripts ?? 0, icon: PenLine, color: "text-emerald-600", bg: "bg-emerald-50" },
   ];
 
   return (
@@ -635,8 +635,8 @@ export default function AdminContentOverview() {
     { id: "stats", label: "統計總覽", icon: BarChart3 },
     { id: "conversations", label: "對話紀錄", icon: MessageSquare },
     { id: "wrongAnswers", label: "錯題本", icon: AlertCircle },
-    { id: "notes", label: "智能筆記", icon: FileText },
-    { id: "handscripts", label: "智能手稿", icon: PenLine },
+    { id: "notes", label: "我的筆記", icon: FileText },
+    { id: "handscripts", label: "手寫筆記", icon: PenLine },
     { id: "askTeacher", label: "問老師的問題", icon: HelpCircle },
   ];
 
@@ -647,7 +647,7 @@ export default function AdminContentOverview() {
           <BarChart3 className="w-5 h-5 text-indigo-600" />
           學生內容總覽
         </h1>
-        <p className="text-sm text-slate-500 mt-1">查看所有學生的對話紀錄、錯題本、智能筆記與手稿，支援關鍵字搜尋與統計分析</p>
+        <p className="text-sm text-slate-500 mt-1">查看所有學生的對話紀錄、錯題本、我的筆記與手寫筆記，支援關鍵字搜尋與統計分析</p>
       </div>
 
       {/* Tab 列 */}

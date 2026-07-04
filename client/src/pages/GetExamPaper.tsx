@@ -87,6 +87,8 @@ Prompt 規格如下：
 export default function GetExamPaper() {
   const [, navigate] = useLocation();
   const utils = trpc.useUtils();
+  const { data: featureTogglesData } = trpc.featureToggles.getAll.useQuery();
+  const showAiNoteTools = featureTogglesData?.toggles?.ai_note_tools === true;
 
   // ── 入口頁狀態 ──
   const [pdfUrl, setPdfUrl] = useState("");
@@ -136,6 +138,13 @@ export default function GetExamPaper() {
   const [showAiDialog, setShowAiDialog] = useState(false);
   const [promptMode, setPromptMode] = useState<'brief' | 'detail' | 'plain' | 'keypoints' | 'comic_japanese' | 'comic_ancient'>('detail');
   const [comicStyle, setComicStyle] = useState<'comic_japanese' | 'comic_ancient'>('comic_japanese');
+
+  useEffect(() => {
+    if (showAiNoteTools) return;
+    setIsOcrMode(false);
+    setShowPastePanel(false);
+    setShowAiDialog(false);
+  }, [showAiNoteTools]);
   // ── 選擇題/出題模式 ──
   const [isQuizPromptMode, setIsQuizPromptMode] = useState<false | 'choice' | 'generate'>(false);
   const [pageFilter, setPageFilter] = useState(''); // 頁碼過濾，支援逗點分隔（如 3,6,8）和範圍（如 1-5）
@@ -768,6 +777,8 @@ export default function GetExamPaper() {
             <span className="hidden sm:inline">{isCurrentFav ? '已加入' : '加入最愛'}</span>
           </button>
 
+          {showAiNoteTools && (
+          <>
           {/* 截圖問 AI 按鈕 */}
           <button
             onClick={() => { setIsOcrMode(v => !v); setShowAiDialog(false); }}
@@ -805,10 +816,12 @@ export default function GetExamPaper() {
             <BookmarkPlus className="w-3.5 h-3.5" />
             <span>{showPastePanel ? '關閉筆記' : '貼回 AI 筆記'}</span>
           </button>
+          </>
+          )}
         </div>
 
         {/* 截圖模式提示條 */}
-        {isOcrMode && (
+        {showAiNoteTools && isOcrMode && (
           <div className="bg-violet-600 text-white text-xs px-4 py-1.5 text-center flex-shrink-0">
             📐 拖拉四角選取截圖範圍，點「OCR 辨識」確認截圖
           </div>
@@ -980,7 +993,7 @@ export default function GetExamPaper() {
           </div>
 
           {/* 貼回 AI 筆記面板 — 多 AI 彙整比較（PasteNoteTabPanel） */}
-          {showPastePanel && (
+          {showAiNoteTools && showPastePanel && (
             <div className="w-1/2 border-l border-border flex flex-col bg-card overflow-hidden">
               {/* 標題列 */}
               <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">
@@ -1010,7 +1023,7 @@ export default function GetExamPaper() {
         </div>
 
         {/* ── 截圖問 AI 對話框 ─────────────────────────────────── */}
-        {showAiDialog && screenshotDataUrl && (
+        {showAiNoteTools && showAiDialog && screenshotDataUrl && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
             <div className="bg-card rounded-2xl shadow-2xl w-full max-w-lg flex flex-col" style={{maxHeight:'90vh'}}>
               <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">

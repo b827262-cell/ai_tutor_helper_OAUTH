@@ -2130,6 +2130,8 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                         key={lectureDrawingKey}
                         backgroundImage={lectureDrawingBg ?? undefined}
                         backgroundFit={isTouchDevice ? 'fill' : 'contain'}
+                        exportWithoutBackground
+                        hideImageTool={true}
                         submitLabel="存入影音手稿"
                         initialPagesJson={lectureDrawingJson}
                         onSubmit={(imageDataUrl, drawingJson) => {
@@ -2142,8 +2144,8 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                             pageNumber: pdfCurrentPage,
                             source: 'lecture',
                             imageDataUrl,
-                            backgroundImageUrl: lectureDrawingBg ?? undefined,
                             drawingJson,
+                            clearBackgroundImage: true,
                             title: `第 ${pdfCurrentPage} 頁${timeLabel}`,
                             videoTimeSec: timeSec > 0 ? timeSec : undefined,
                             unitId: unitId ? Number(unitId) : undefined,
@@ -2161,8 +2163,8 @@ function UnitPlayer({ unitId, subjectId, onBack, onNextUnit, initialTimeSec, onO
                             pageNumber: pdfCurrentPage,
                             source: 'lecture',
                             imageDataUrl,
-                            backgroundImageUrl: lectureDrawingBg ?? undefined,
                             drawingJson,
+                            clearBackgroundImage: true,
                             title: `第 ${pdfCurrentPage} 頁${timeLabel}`,
                             videoTimeSec: timeSec > 0 ? timeSec : undefined,
                             unitId: unitId ? Number(unitId) : undefined,

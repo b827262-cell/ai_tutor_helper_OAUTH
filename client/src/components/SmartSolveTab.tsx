@@ -493,7 +493,7 @@ function PracticeView({
   const practiceUtils = trpc.useUtils();
 
   const saveNote = trpc.savedNotes.save.useMutation({
-    onSuccess: () => toast.success("已收藏到智能筆記「智能題庫」資料夾"),
+    onSuccess: () => toast.success("已收藏到我的筆記「題庫」資料夾"),
     onError: (e) => toast.error("收藏失敗：" + e.message),
   });
 
@@ -1638,7 +1638,7 @@ function QuestionCard({
                     : 'bg-muted text-muted-foreground cursor-not-allowed'
                 }`}
               >
-                {pnActiveCard.saving ? '儲存中...' : pnActiveCard.saved ? '✓ 已儲存到智能筆記' : '💾 儲存此筆記'}
+                {pnActiveCard.saving ? '儲存中...' : pnActiveCard.saved ? '✓ 已儲存到我的筆記' : '💾 儲存此筆記'}
               </button>
             </div>
           )}

@@ -2,7 +2,8 @@ import { z } from "zod";
 import { router, protectedProcedure } from "../_core/trpc";
 import { getDb } from "../db";
 import { pdfHighlights } from "../../drizzle/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
 
 // 新版線段格式（對應 PdfViewer.tsx 的 HighlightMark 介面）
 const HighlightMarkSchema = z.object({
@@ -19,12 +20,48 @@ const HighlightMarkSchema = z.object({
   strokeId: z.string().optional(),
 });
 
+let ensurePdfHighlightsSchemaPromise: Promise<void> | null = null;
+
+async function ensurePdfHighlightsSchema(db: Awaited<ReturnType<typeof getDb>>) {
+  if (!db) return;
+  if (!ensurePdfHighlightsSchemaPromise) {
+    ensurePdfHighlightsSchemaPromise = (async () => {
+      await db.execute(sql.raw(`
+        CREATE TABLE IF NOT EXISTS pdf_highlights (
+          id int AUTO_INCREMENT NOT NULL,
+          user_id int NOT NULL,
+          book_id int NOT NULL,
+          page_number int NOT NULL,
+          color varchar(20) NOT NULL DEFAULT '#FFFF00',
+          mark_data json NOT NULL,
+          created_at bigint NOT NULL,
+          updated_at bigint NOT NULL,
+          PRIMARY KEY (id),
+          INDEX ph_userId_bookId_idx (user_id, book_id),
+          INDEX ph_bookId_page_idx (book_id, page_number)
+        )
+      `));
+    })().catch((error) => {
+      ensurePdfHighlightsSchemaPromise = null;
+      throw error;
+    });
+  }
+  await ensurePdfHighlightsSchemaPromise;
+}
+
+async function getReadyDb() {
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+  await ensurePdfHighlightsSchema(db);
+  return db;
+}
+
 export const pdfHighlightsRouter = router({
   // 取得某本書的所有螢光筆標記
   getHighlights: protectedProcedure
     .input(z.object({ bookId: z.number() }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await getReadyDb();
       const rows = await db
         .select()
         .from(pdfHighlights)
@@ -45,7 +82,7 @@ export const pdfHighlightsRouter = router({
       marks: z.array(HighlightMarkSchema),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await getReadyDb();
       const now = Date.now();
 
       // 刪除該頁的舊標記
@@ -89,7 +126,7 @@ export const pdfHighlightsRouter = router({
   clearAllHighlights: protectedProcedure
     .input(z.object({ bookId: z.number() }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await getReadyDb();
       await db
         .delete(pdfHighlights)
         .where(
@@ -108,7 +145,7 @@ export const pdfHighlightsRouter = router({
       pageNumber: z.number(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
+      const db = await getReadyDb();
       await db
         .delete(pdfHighlights)
         .where(

@@ -47,7 +47,7 @@ function FloatingNotepadInner() {
       utils.pdfImageNotes.getPagesWithNotes.invalidate();
       utils.pdfImageNotes.getByPage.invalidate();
       utils.pdfImageNotes.listByBook.invalidate();
-      toast.success("筆記已儲存到智能筆記");
+      toast.success("筆記已儲存到我的筆記");
     },
     onError: () => toast.error("儲存失敗，請稍後再試"),
   });
@@ -99,11 +99,7 @@ function FloatingNotepadInner() {
         imageDataUrl,
         drawingJson: pagesJson,
         overwriteId: payload.noteId ?? undefined,
-        ...(payload.backgroundImageUrl
-          ? payload.backgroundImageUrl.startsWith("data:")
-            ? { backgroundImageDataUrl: payload.backgroundImageUrl }
-            : { backgroundImageUrl: payload.backgroundImageUrl }
-          : {}),
+        clearBackgroundImage: true,
       });
       updatePayload({ drawingJson: pagesJson });
     },
@@ -120,11 +116,7 @@ function FloatingNotepadInner() {
           imageDataUrl,
           drawingJson: pagesJson,
           overwriteId: payload.noteId ?? undefined,
-          ...(payload.backgroundImageUrl
-            ? payload.backgroundImageUrl.startsWith("data:")
-              ? { backgroundImageDataUrl: payload.backgroundImageUrl }
-              : { backgroundImageUrl: payload.backgroundImageUrl }
-            : {}),
+          clearBackgroundImage: true,
         },
         { onSettled: () => closeNotepad() }
       );
@@ -305,6 +297,8 @@ function FloatingNotepadInner() {
             saveTriggerRef={drawingSaveTriggerRef}
             backgroundImage={payload.backgroundImageUrl ?? undefined}
             backgroundFit="contain"
+            exportWithoutBackground
+            hideImageTool={true}
             initialPagesJson={payload.drawingJson}
             initialScreenshot={payload.initialScreenshot ?? undefined}
             appendScreenshot={payload.appendScreenshot ?? undefined}

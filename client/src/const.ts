@@ -51,3 +51,4 @@ export const getGoogleLoginUrl = (redirectTo = "/") => {
   url.searchParams.set("redirectTo", safeRedirect);
   return url.toString();
 };
+

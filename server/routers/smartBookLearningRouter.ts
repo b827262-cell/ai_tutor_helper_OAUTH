@@ -66,6 +66,37 @@ const quizAutoGenReports = new Map<string, QuizAutoGenReport>();
 // 點數輔助函數
 // ===========================
 
+const DEFAULT_SMART_BOOK_SETTINGS = {
+  initialCredits: 30,
+  verifyBonusCredits: 1,
+  questionCost: 1,
+  challengeEnabled: 1,
+  challengeQuestionCount: 5,
+  challengeRewardCredits: 3,
+  unlockCredits: null,
+  unlockValidDays: null,
+  chapterVerifyEnabled: 1,
+  essayEnabled: 0,
+  quizEnabled: 0,
+  practiceBookEnabled: 0,
+  practiceMockEnabled: 0,
+  practiceWrongbookEnabled: 0,
+  practiceLinkedExamEnabled: 0,
+  noteAskTeacherEnabled: 0,
+  enableAnswerMask: 0,
+  enableChapterSummaryBtn: 0,
+} as const;
+
+function isMissingSmartBookSettingsTable(error: unknown) {
+  const candidate = error as any;
+  return (
+    candidate?.code === "ER_NO_SUCH_TABLE" ||
+    candidate?.cause?.code === "ER_NO_SUCH_TABLE" ||
+    (typeof candidate?.message === "string" && candidate.message.includes("smart_book_settings")) ||
+    (typeof candidate?.cause?.sqlMessage === "string" && candidate.cause.sqlMessage.includes("smart_book_settings"))
+  );
+}
+
 async function getOrCreateCredit(db: any, bookId: number, userId: number) {
   const [existing] = await db
     .select()
@@ -146,14 +177,28 @@ async function getDailyBalance(db: any, bookId: number, userId: number): Promise
 }
 
 async function getBookSettings(db: any, bookId: number) {
-  const [settings] = await db
-    .select()
-    .from(smartBookSettings)
-    .where(eq(smartBookSettings.bookId, bookId))
-    .limit(1);
+  let settings;
+  try {
+    [settings] = await db
+      .select()
+      .from(smartBookSettings)
+      .where(eq(smartBookSettings.bookId, bookId))
+      .limit(1);
+  } catch (error) {
+    if (isMissingSmartBookSettingsTable(error)) {
+      console.warn("[smartBookLearning.getBookSettings] smart_book_settings 缺表，改用預設設定");
+      return {
+        id: 0,
+        bookId,
+        updatedAt: new Date().toISOString(),
+        ...DEFAULT_SMART_BOOK_SETTINGS,
+      };
+    }
+    throw error;
+  }
   if (settings) return settings;
   // 建立預設設定
-  await db.insert(smartBookSettings).values({ bookId });
+  await db.insert(smartBookSettings).values({ bookId, ...DEFAULT_SMART_BOOK_SETTINGS });
   const [created] = await db
     .select()
     .from(smartBookSettings)
@@ -1413,7 +1458,7 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
     .input(z.object({ bookId: z.number() }))
     .query(async ({ input }) => {
       const db = await getDb();
-      if (!db) return { essayEnabled: true, quizEnabled: true };
+      if (!db) return { essayEnabled: false, quizEnabled: false };
       const settings = await getBookSettings(db, input.bookId);
       return {
         essayEnabled: (settings as any).essayEnabled !== 0,

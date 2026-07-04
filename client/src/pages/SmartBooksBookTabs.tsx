@@ -49,6 +49,10 @@ import remarkGfm from "remark-gfm";
 import { useLocation } from "wouter";
 import { ImageEditModal } from "@/components/ImageEditModal";
 import { ImageIcon, Camera, BookmarkPlus, Download, ZoomIn, ZoomOut } from "lucide-react";
+import {
+  getCleanSmartBookCategoryName,
+  SMART_BOOK_CATEGORY_ICON_SRC,
+} from "@/lib/smartBookCategoryDisplay";
 import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
 import { useTTS } from "@/hooks/useTTS";
 import { SpeakingWave } from "@/components/SpeakingWave";
@@ -56,6 +60,15 @@ import DrawingCanvas from "@/components/DrawingCanvas";
 import PdfViewer from "@/components/PdfViewer";
 import ImageEditorModal from "@/components/ImageEditorModal";
 
+function renderCategoryIcon() {
+  return (
+    <img
+      src={SMART_BOOK_CATEGORY_ICON_SRC}
+      alt=""
+      className="h-7 w-7 rounded-md object-contain"
+    />
+  );
+}
 
 export function ProgressDashboard({
   bookId,
@@ -307,9 +320,9 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
             返回類科
           </button>
           <div className="flex items-center gap-2 flex-1">
-            <span className="text-xl">{selectedCat?.icon ?? '📚'}</span>
+            <span className="text-xl">{renderCategoryIcon()}</span>
             <h1 className="text-xl font-bold" style={{ color: selectedCat?.color ?? '#6366f1' }}>
-              {selectedCat?.name ?? '書本'}
+              {getCleanSmartBookCategoryName(selectedCat)}
             </h1>
             <span className="text-sm text-gray-400">({displayBooks.length} 本)</span>
           </div>
@@ -448,9 +461,9 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
               <div key={cat.id}>
                 {/* 類科大標題 */}
                 <div className="flex items-center gap-2 mb-3">
-                  <span className="text-xl">{cat.icon}</span>
+                  <span className="text-xl">{renderCategoryIcon()}</span>
                   <h2 className="text-base font-bold" style={{ color: cat.color }}>
-                    {cat.name}
+                    {getCleanSmartBookCategoryName(cat)}
                   </h2>
                   <span className="text-xs text-gray-400 ml-1">{catBooks.length} 本</span>
                   <div className="flex-1 h-px bg-gray-100 ml-2" />

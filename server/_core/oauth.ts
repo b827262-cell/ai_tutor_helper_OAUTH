@@ -81,7 +81,7 @@ export function registerOAuthRoutes(app: Express) {
           h1{color:#dc2626;font-size:1.5rem;margin-bottom:12px;}p{color:#374151;line-height:1.6;}
           .reason{background:#fef2f2;border-radius:8px;padding:12px;margin:16px 0;color:#991b1b;font-size:0.9rem;}
           </style></head><body><div class="box">
-          <h1>🚫 帳號已被封鎖</h1>
+          <h1>🚫 帳號已封鎖</h1>
           <p>您的帳號已被管理員停用，無法登入系統。</p>
           <div class="reason">原因：${reason}</div>
           <p style="font-size:0.85rem;color:#6b7280;">如有疑問請聯繫管理員。</p>

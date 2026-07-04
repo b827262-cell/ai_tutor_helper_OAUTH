@@ -981,6 +981,13 @@
       "when": 1782707697080,
       "tag": "0139_medical_shaman",
       "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "5",
+      "when": 1782953000000,
+      "tag": "0140_smart_book_reading_events",
+      "breakpoints": true
     }
   ]
 }

@@ -81,6 +81,37 @@ import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
 import ImageEditDialog from "@/components/ImageEditDialog";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 
+const DEFAULT_QUICK_BUTTON_CONFIG = {
+  showLessonPoints: false,
+  showSuggestedQuestions: false,
+  showSummary: false,
+  showExample: false,
+  showChapterQuiz: false,
+  showKeywordSearch: false,
+  showSolveQuestion: false,
+};
+
+const DEFAULT_TAB_CONFIG = {
+  showBook: false,
+  showVideo: false,
+  showQuiz: false,
+  showHandwriting: false,
+  showPractice: false,
+};
+
+function parseBookConfig<T extends Record<string, boolean>>(raw: unknown, defaults: T): T {
+  try {
+    const parsed = typeof raw === 'string'
+      ? JSON.parse(raw)
+      : raw && typeof raw === 'object'
+        ? raw
+        : {};
+    return { ...defaults, ...(parsed && typeof parsed === 'object' ? parsed : {}) };
+  } catch {
+    return { ...defaults };
+  }
+}
+
 
 export function BookSettingsDialog({
   book,
@@ -164,23 +195,21 @@ export function BookSettingsDialog({
     try { return typeof rb === 'string' ? (JSON.parse(rb) || []) : (Array.isArray(rb) ? rb : []); } catch { return []; }
   });
   const [quickButtonConfig, setQuickButtonConfig] = useState<{showSummary?: boolean; showExample?: boolean; showChapterQuiz?: boolean; showKeywordSearch?: boolean; showSolveQuestion?: boolean; showSuggestedQuestions?: boolean; showLessonPoints?: boolean}>(() => {
-    const qbc = (book as any)?.quickButtonConfig;
-    try { return typeof qbc === 'string' ? (JSON.parse(qbc) || {}) : (qbc && typeof qbc === 'object' ? qbc : {}); } catch { return {}; }
+    return parseBookConfig((book as any)?.quickButtonConfig, DEFAULT_QUICK_BUTTON_CONFIG);
   });
-  const [tabConfig, setTabConfig] = useState<{showBook?: boolean; showVideo?: boolean; showQuiz?: boolean; showNote?: boolean; showHandwriting?: boolean; showPractice?: boolean}>(() => {
-    const tc = (book as any)?.tabConfig;
-    try { return typeof tc === 'string' ? (JSON.parse(tc) || {}) : (tc && typeof tc === 'object' ? tc : {}); } catch { return {}; }
+  const [tabConfig, setTabConfig] = useState<{showBook?: boolean; showVideo?: boolean; showQuiz?: boolean; showHandwriting?: boolean; showPractice?: boolean}>(() => {
+    return parseBookConfig((book as any)?.tabConfig, DEFAULT_TAB_CONFIG);
   });
   // 智能練題子頁籤開關（從 smartBookSettings 讀取）
-  const [practiceBookEnabled, setPracticeBookEnabled] = useState(true);
-  const [practiceMockEnabled, setPracticeMockEnabled] = useState(true);
-  const [practiceWrongbookEnabled, setPracticeWrongbookEnabled] = useState(true);
-  const [practiceEssayEnabled, setPracticeEssayEnabled] = useState(true);
-  const [practiceLinkedExamEnabled, setPracticeLinkedExamEnabled] = useState(true);
+  const [practiceBookEnabled, setPracticeBookEnabled] = useState(false);
+  const [practiceMockEnabled, setPracticeMockEnabled] = useState(false);
+  const [practiceWrongbookEnabled, setPracticeWrongbookEnabled] = useState(false);
+  const [practiceEssayEnabled, setPracticeEssayEnabled] = useState(false);
+  const [practiceLinkedExamEnabled, setPracticeLinkedExamEnabled] = useState(false);
 
   // (practice state 已在上方宣告)
-  // 智能筆記子功能開關
-  const [noteAskTeacherEnabled, setNoteAskTeacherEnabled] = useState(true);
+  // 舊版筆記提問開關：保留資料相容，學生端不再顯示「我的筆記」入口
+  const [noteAskTeacherEnabled, setNoteAskTeacherEnabled] = useState(false);
   // PDF 遮答案功能開關
   const [enableAnswerMask, setEnableAnswerMask] = useState(false);
   // 整理整章重點按鈕開關
@@ -287,10 +316,8 @@ export function BookSettingsDialog({
       // 支援兩種格式：字串（從 DB）和陣列/物件（從 optimistic update）
       const rb = (book as any)?.relatedBooks;
       try { setRelatedBooks(typeof rb === 'string' ? (JSON.parse(rb) || []) : (Array.isArray(rb) ? rb : [])); } catch { setRelatedBooks([]); }
-      const qbc = (book as any)?.quickButtonConfig;
-      try { setQuickButtonConfig(typeof qbc === 'string' ? (JSON.parse(qbc) || {}) : (qbc && typeof qbc === 'object' ? qbc : {})); } catch { setQuickButtonConfig({}); }
-      const tc = (book as any)?.tabConfig;
-      try { setTabConfig(typeof tc === 'string' ? (JSON.parse(tc) || {}) : (tc && typeof tc === 'object' ? tc : {})); } catch { setTabConfig({}); }
+      setQuickButtonConfig(parseBookConfig((book as any)?.quickButtonConfig, DEFAULT_QUICK_BUTTON_CONFIG));
+      setTabConfig(parseBookConfig((book as any)?.tabConfig, DEFAULT_TAB_CONFIG));
     }
   }, [book]);
 
@@ -702,12 +729,12 @@ export function BookSettingsDialog({
             <Label className="text-sm font-medium text-purple-900">⚡ 快捷按鈕設定</Label>
             <p className="text-xs text-purple-600">選擇要顯示給學生看到的快捷按鈕</p>
             {[
-              { key: 'showLessonPoints', label: '🧠 知識點整理（右側面板）', defaultOn: true },
-              { key: 'showSuggestedQuestions', label: '✨ 智能推薦問題（AI 問答面板）', defaultOn: true },
-              { key: 'showSummary', label: '📝 整理這頁重點', defaultOn: true },
-              { key: 'showExample', label: '💡 用例子解釋', defaultOn: true },
-              { key: 'showChapterQuiz', label: '📚 本章有考題？', defaultOn: true },
-              { key: 'showKeywordSearch', label: '🔍 關鍵字找考題', defaultOn: true },
+              { key: 'showLessonPoints', label: '🧠 知識點整理（右側面板）', defaultOn: false },
+              { key: 'showSuggestedQuestions', label: '✨ 智能推薦問題（AI 問答面板）', defaultOn: false },
+              { key: 'showSummary', label: '📝 整理這頁重點', defaultOn: false },
+              { key: 'showExample', label: '💡 用例子解釋', defaultOn: false },
+              { key: 'showChapterQuiz', label: '📚 本章有考題？', defaultOn: false },
+              { key: 'showKeywordSearch', label: '🔍 關鍵字找考題', defaultOn: false },
               { key: 'showSolveQuestion', label: '🧩 解析第＿題', defaultOn: false },
             ].map(({ key, label, defaultOn }) => (
               <div key={key} className="flex items-center justify-between">
@@ -788,12 +815,11 @@ export function BookSettingsDialog({
             <Label className="text-sm font-medium text-green-900">📱 功能頁籤設定</Label>
             <p className="text-xs text-green-600">選擇要顯示給學生的功能頁籤（隔藏未使用的功能）</p>
             {[
-              { key: 'showBook', label: '📔 智能書本', defaultOn: true },
-              { key: 'showVideo', label: '🎥 智能影音', defaultOn: true },
-              { key: 'showQuiz', label: '🏆 智能題庫', defaultOn: true },
-              { key: 'showNote', label: '📓 智能筆記', defaultOn: true },
-              { key: 'showHandwriting', label: '✏️ 智能手稿', defaultOn: true },
-              { key: 'showPractice', label: '🎯 智能練題', defaultOn: true },
+              { key: 'showBook', label: '📔 智能書本', defaultOn: false },
+              { key: 'showVideo', label: '🎥 智能影音', defaultOn: false },
+              { key: 'showQuiz', label: '🏆 智能題庫', defaultOn: false },
+              { key: 'showHandwriting', label: '✏️ 手寫筆記', defaultOn: false },
+              { key: 'showPractice', label: '🎯 智能練題', defaultOn: false },
             ].map(({ key, label, defaultOn }) => (
               <div key={key}>
                 <div className="flex items-center justify-between">
@@ -803,24 +829,8 @@ export function BookSettingsDialog({
                     onCheckedChange={v => setTabConfig(prev => ({ ...prev, [key]: v }))}
                   />
                 </div>
-                {/* 智能筆記子功能開關 */}
-                {key === 'showNote' && (tabConfig['showNote'] ?? true) && (
-                  <div className="ml-4 mt-1 space-y-1 border-l-2 border-green-200 pl-3">
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <span className="text-xs text-green-700">💬 自由提問 / 圖片提問</span>
-                        <p className="text-[11px] text-green-600 mt-0.5">關閉後學生只能使用預生成內容按鈕，不能自行輸入問題或上傳圖片</p>
-                      </div>
-                      <Switch
-                        checked={noteAskTeacherEnabled}
-                        onCheckedChange={setNoteAskTeacherEnabled}
-                        className="scale-75 origin-right"
-                      />
-                    </div>
-                  </div>
-                )}
                 {/* 智能練題子頁籤開關 */}
-                {key === 'showPractice' && (tabConfig['showPractice'] ?? true) && (
+                {key === 'showPractice' && (tabConfig['showPractice'] ?? false) && (
                   <div className="ml-4 mt-1 space-y-1 border-l-2 border-green-200 pl-3">
                     {[
                       { label: '📚 書本練題', value: practiceBookEnabled, setter: setPracticeBookEnabled },

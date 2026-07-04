@@ -2,15 +2,16 @@ node_modules/
 dist/
 build/
 .next/
+.vite/
+.cache/
+coverage/
+
 .env
 .env.*
 *.pem
 *.key
 *.log
 .DS_Store
-coverage/
-.vite/
-.cache/
 
 # private/book import data
 data/import/
@@ -22,14 +23,17 @@ client/public/uploads/
 server/data/import/
 server/data/books/
 
-# book generated JSON
+# generated/private book json
 *book*.json
 *chapter*.json
 *sentence*.json
 *reader_toc*.json
 *manus*.json
-.git_broken/
+
+# test/generated output
+test_output/
 
 .webdev/
-*.pyc
-__pycache__/
+.git_broken/
+ai_tutor_gui/
+**/__pycache__/

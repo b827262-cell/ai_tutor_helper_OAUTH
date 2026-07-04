@@ -6,11 +6,13 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { HandoutCover } from "@/components/HandoutCover";
 import { toast } from "sonner";
 import {
   BookOpen,
   Lock,
   Unlock,
+  Users,
   ChevronLeft,
   ChevronRight,
   Send,
@@ -43,6 +45,35 @@ import {
   RotateCcw,
   ShieldAlert,
 } from "lucide-react";
+
+type BookAccessItemRule = "inherit" | "free" | "class_only" | "locked";
+const BOOK_ACCESS_STUDENT_CODE_KEY = "ibrain.bookAccessStudentCode";
+
+function renderCategoryIcon() {
+  return (
+    <img
+      src={SMART_BOOK_CATEGORY_ICON_SRC}
+      alt=""
+      className="h-7 w-7 rounded-md object-contain"
+    />
+  );
+}
+
+function BookAccessBadge({ rule }: { rule: BookAccessItemRule | undefined }) {
+  if (!rule || rule === "inherit") return null;
+  const config = rule === "free"
+    ? { label: "免費試閱", icon: Unlock, className: "border-emerald-200 bg-emerald-50 text-emerald-700" }
+    : rule === "class_only"
+      ? { label: "限指定班級", icon: Users, className: "border-blue-200 bg-blue-50 text-blue-700" }
+      : { label: "已鎖住", icon: Lock, className: "border-red-200 bg-red-50 text-red-700" };
+  const Icon = config.icon;
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${config.className}`}>
+      <Icon className="h-3 w-3" />
+      {config.label}
+    </span>
+  );
+}
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Streamdown } from "streamdown";
 import ReactMarkdown from "react-markdown";
@@ -50,6 +81,10 @@ import remarkGfm from "remark-gfm";
 import { useLocation } from "wouter";
 import { ImageEditModal } from "@/components/ImageEditModal";
 import { ImageIcon, Camera, BookmarkPlus, Download, ZoomIn, ZoomOut } from "lucide-react";
+import {
+  getCleanSmartBookCategoryName,
+  SMART_BOOK_CATEGORY_ICON_SRC,
+} from "@/lib/smartBookCategoryDisplay";
 import { stripOptionPrefix } from "@/lib/stripOptionPrefix";
 import { useTTS } from "@/hooks/useTTS";
 import { SpeakingWave } from "@/components/SpeakingWave";
@@ -224,18 +259,49 @@ function MultiBookChat({ books, onBack }: { books: any[]; onBack: () => void }) 
 // ===== 講義專區頁 =====
 function HandoutList({ onBack }: { onBack: () => void }) {
   const [, navigate] = useLocation();
-  const goToBook = (book: any) => { navigate(`/tutor/chat/${book.id}?from=handouts`); };
+  const utils = trpc.useUtils();
   const { data: books, isLoading } = trpc.smartBookStudent.list.useQuery();
   const { data: categories, isLoading: catLoading } = trpc.smartBookStudent.listCategories.useQuery();
+  const { data: itemRules = {} } = trpc.bookAccess.getItemRules.useQuery(undefined, {
+    refetchOnWindowFocus: false,
+    staleTime: 15000,
+  });
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedHandoutId, setExpandedHandoutId] = useState<number | null>(null);
   const [collapsedCategoryIds, setCollapsedCategoryIds] = useState<Set<number>>(new Set());
 
   const loading = isLoading || catLoading;
+  const getItemRule = (bookId: number | null | undefined): BookAccessItemRule => {
+    if (!bookId) return "inherit";
+    return (itemRules as Record<string, BookAccessItemRule>)[String(bookId)] ?? "inherit";
+  };
+
+  const goToBook = async (book: any) => {
+    const bookId = Number(book.id);
+    if (!Number.isInteger(bookId) || bookId <= 0) return;
+    const itemRule = getItemRule(bookId);
+    if (itemRule === "locked") {
+      toast.error("此講義目前未開放閱讀");
+      return;
+    }
+
+    const status = await utils.bookAccess.getStatus.fetch({
+      bookId,
+      studentCode: localStorage.getItem(BOOK_ACCESS_STUDENT_CODE_KEY) || undefined,
+    });
+    if (status.allowed) {
+      navigate(`/tutor/chat/${bookId}?from=handouts`);
+      return;
+    }
+    if (status.blockedReason === "student_code") {
+      toast.error("此講義限班內學員閱讀，請先回首頁輸入學員編號");
+      return;
+    }
+    toast.error("目前 IP 不在允許範圍，無法閱讀此講義");
+  };
 
   // 講義書本： contentType === 'handout' 且 isPublic（前台只顯示已公開的）
-  const allHandouts = (books ?? []).filter(b => (b as any).contentType === 'handout' && (b as any).isPublic === 1);
-  console.log('[HandoutList] books total:', books?.length, 'allHandouts:', allHandouts.length, 'sample:', books?.slice(0, 3).map(b => ({ id: (b as any).id, contentType: (b as any).contentType })));
+  const allHandouts = (books ?? []).filter(b => (b as any).contentType === 'handout');
 
   // 搜尋過濾（書名 + 作者）
   const filteredHandouts = searchQuery.trim()
@@ -263,6 +329,7 @@ function HandoutList({ onBack }: { onBack: () => void }) {
     const totalPages = (book as any).totalPages ?? (book as any).pageCount;
     const author = (book as any).author;
     const description = (book as any).description;
+    const itemRule = (itemRules as Record<string, BookAccessItemRule>)[String(bookId)] ?? "inherit";
 
     return (
       <div
@@ -276,8 +343,15 @@ function HandoutList({ onBack }: { onBack: () => void }) {
           className="flex w-full items-center gap-2 px-3 py-2 text-left"
           onClick={() => setExpandedHandoutId(isExpanded ? null : bookId)}
         >
-          <FileText className="h-4 w-4 flex-shrink-0 text-slate-500" />
+          <div className="h-14 w-10 flex-shrink-0 overflow-hidden rounded-md">
+            {book.coverImageUrl ? (
+              <img src={book.coverImageUrl} alt={book.title} className="h-full w-full object-cover" />
+            ) : (
+              <HandoutCover title={book.title} author={author} totalPages={totalPages} compact className="rounded-md" />
+            )}
+          </div>
           <span className="min-w-0 flex-1 truncate text-sm font-medium text-gray-800">{book.title}</span>
+          <BookAccessBadge rule={itemRule} />
           {totalPages ? (
             <span className="flex-shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-500">
               {totalPages} 頁
@@ -387,8 +461,8 @@ function HandoutList({ onBack }: { onBack: () => void }) {
                   className="w-full flex items-center gap-2 mb-3 group"
                   onClick={() => toggleCategory(Number(cat.id))}
                 >
-                  <BookOpen className="h-4 w-4 text-slate-500" />
-                  <h2 className="text-base font-bold text-slate-700">{cat.name}</h2>
+                  {renderCategoryIcon()}
+                  <h2 className="text-base font-bold text-slate-700">{getCleanSmartBookCategoryName(cat)}</h2>
                   <span className="text-xs text-gray-400 ml-1">({catHandouts.length} 本)</span>
                   <div className="flex-1 h-px bg-gray-100 ml-2" />
                   <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${isExpanded ? '' : '-rotate-90'}`} />
@@ -406,7 +480,7 @@ function HandoutList({ onBack }: { onBack: () => void }) {
           {uncatHandouts.length > 0 && (
             <div>
               <div className="flex items-center gap-2 mb-3">
-                <BookOpen className="h-4 w-4 text-slate-500" />
+                <span className="inline-flex items-center justify-center w-4 h-4">{renderCategoryIcon()}</span>
                 <h2 className="text-base font-bold text-gray-600">其他講義</h2>
                 <span className="text-xs text-gray-400 ml-1">({uncatHandouts.length} 本)</span>
                 <div className="flex-1 h-px bg-gray-100 ml-2" />
@@ -426,6 +500,10 @@ function HandoutList({ onBack }: { onBack: () => void }) {
 function BookList({ onSelectBook, onGoHandouts }: { onSelectBook: (book: any) => void; onGoHandouts: () => void }) {
   const { data: books, isLoading } = trpc.smartBookStudent.list.useQuery();
   const { data: categories, isLoading: catLoading } = trpc.smartBookStudent.listCategories.useQuery();
+  const { data: itemRules = {} } = trpc.bookAccess.getItemRules.useQuery(undefined, {
+    refetchOnWindowFocus: false,
+    staleTime: 15000,
+  });
   // 第一層：選定的類科 ID（null = 顯示類科列表）
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
   // 多書勾選
@@ -435,6 +513,10 @@ function BookList({ onSelectBook, onGoHandouts }: { onSelectBook: (book: any) =>
   const [searchQuery, setSearchQuery] = useState("");
 
   const loading = isLoading || catLoading;
+  const getItemRule = (bookId: number | null | undefined): BookAccessItemRule => {
+    if (!bookId) return "inherit";
+    return (itemRules as Record<string, BookAccessItemRule>)[String(bookId)] ?? "inherit";
+  };
 
   // 過濾書本（書名 + 作者，不區分大小寫；只搜尋書本，不含講義）
   const filteredBooks = searchQuery.trim()
@@ -500,9 +582,9 @@ function BookList({ onSelectBook, onGoHandouts }: { onSelectBook: (book: any) =>
             返回類科
           </button>
           <div className="flex items-center gap-2 flex-1">
-            <span className="text-xl">{selectedCat?.icon ?? '📚'}</span>
+            <span className="text-xl">{renderCategoryIcon()}</span>
             <h1 className="text-xl font-bold" style={{ color: selectedCat?.color ?? '#6366f1' }}>
-              {selectedCat?.name ?? '書本'}
+              {getCleanSmartBookCategoryName(selectedCat)}
             </h1>
             <span className="text-sm text-gray-400">({displayBooks.length} 本)</span>
           </div>
@@ -593,6 +675,7 @@ function BookList({ onSelectBook, onGoHandouts }: { onSelectBook: (book: any) =>
                   <div className="flex-1 min-w-0 cursor-pointer" onClick={() => onSelectBook(book)}>
                     <div className="flex items-center gap-2 mb-1">
                       <span className="text-xs font-bold text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded-full">Vol.{idx + 1}</span>
+                      <BookAccessBadge rule={getItemRule(book.id)} />
                     </div>
                     <h3 className="font-semibold text-sm hover:text-indigo-600 transition-colors line-clamp-2 leading-snug">{book.title}</h3>
                     {book.author && <p className="text-xs text-gray-400 mt-1">{book.author}</p>}
@@ -668,6 +751,9 @@ function BookList({ onSelectBook, onGoHandouts }: { onSelectBook: (book: any) =>
                   )}
                 </div>
                 <div className="flex-1 min-w-0">
+                  <div className="mb-1">
+                    <BookAccessBadge rule={getItemRule(book.id)} />
+                  </div>
                   <h3 className="font-semibold text-sm hover:text-indigo-600 transition-colors line-clamp-2 leading-snug">{book.title}</h3>
                   {(book as any).author && <p className="text-xs text-gray-400 mt-1">{(book as any).author}</p>}
                 </div>
@@ -739,9 +825,9 @@ function BookList({ onSelectBook, onGoHandouts }: { onSelectBook: (book: any) =>
               <div key={cat.id}>
                 {/* 類科大標題 */}
                 <div className="flex items-center gap-2 mb-3">
-                  <span className="text-xl">{cat.icon}</span>
+                  <span className="text-xl">{renderCategoryIcon()}</span>
                   <h2 className="text-base font-bold" style={{ color: cat.color }}>
-                    {cat.name}
+                    {getCleanSmartBookCategoryName(cat)}
                   </h2>
                   <span className="text-xs text-gray-400 ml-1">{catBooks.length} 本</span>
                   <div className="flex-1 h-px bg-gray-100 ml-2" />
@@ -761,6 +847,9 @@ function BookList({ onSelectBook, onGoHandouts }: { onSelectBook: (book: any) =>
                           ) : (
                             <BookOpen className="w-8 h-8 text-blue-200" />
                           )}
+                        </div>
+                        <div className="mt-1">
+                          <BookAccessBadge rule={getItemRule(book.id)} />
                         </div>
                         <p className="text-xs font-medium mt-1.5 leading-snug line-clamp-2 text-gray-700 group-hover:text-indigo-600 transition-colors">{book.title}</p>
                         {book.author && <p className="text-xs text-gray-400 mt-0.5 truncate">{book.author}</p>}
@@ -794,6 +883,9 @@ function BookList({ onSelectBook, onGoHandouts }: { onSelectBook: (book: any) =>
                       ) : (
                         <BookOpen className="w-8 h-8 text-gray-300" />
                       )}
+                    </div>
+                    <div className="mt-1">
+                      <BookAccessBadge rule={getItemRule(book.id)} />
                     </div>
                     <p className="text-xs font-medium mt-1.5 leading-snug line-clamp-2 text-gray-700 group-hover:text-indigo-600 transition-colors">{book.title}</p>
                     {book.author && <p className="text-xs text-gray-400 mt-0.5 truncate">{book.author}</p>}

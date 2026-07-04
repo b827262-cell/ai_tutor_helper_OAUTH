@@ -110,6 +110,56 @@ function encodePdfUrl(rawUrl: string): string {
   }
 }
 
+function cleanSmartBookCategoryText(value: unknown): string {
+  let s = String(value ?? "");
+
+  // 移除常見 mojibake / emoji / markdown heading
+  s = s
+    .replace(/ðŸ“š/g, "")
+    .replace(/ðŸ[\s\S]{0,6}?š/g, "")
+    .replace(/ðŸ/g, "")
+    .replace(/📚/g, "")
+    .replace(/^\s*#{1,6}\s*/gm, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  // 若字串含中文，直接取第一個中文字開始到結尾
+  // 例如「ðŸ“š ## 中級會計學」=>「中級會計學」
+  const cjk = s.match(/[\u4e00-\u9fff].*$/u);
+  if (cjk?.[0]) {
+    return cjk[0]
+      .replace(/^\s*#{1,6}\s*/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  return s;
+}
+
+function normalizeSmartBookCategoryForClient(category: any) {
+  const combined = `${category?.icon ?? ""} ${category?.name ?? ""}`;
+  const cleanName =
+    cleanSmartBookCategoryText(combined) ||
+    cleanSmartBookCategoryText(category?.name) ||
+    "未分類";
+
+  return {
+    ...category,
+    name: cleanName,
+    icon: "",
+  };
+}
+
+function isMissingSmartBookSettingsTable(error: unknown) {
+  const candidate = error as any;
+  return (
+    candidate?.code === "ER_NO_SUCH_TABLE" ||
+    candidate?.cause?.code === "ER_NO_SUCH_TABLE" ||
+    (typeof candidate?.message === "string" && candidate.message.includes("smart_book_settings")) ||
+    (typeof candidate?.cause?.sqlMessage === "string" && candidate.cause.sqlMessage.includes("smart_book_settings"))
+  );
+}
+
 // ===== Tavily 網路搜尋 helper =====
 async function searchWeb(query: string): Promise<{ answer: string; sources: Array<{ title: string; url: string; content: string }> } | null> {
   const tavilyKey = process.env.TAVILY_API_KEY;
@@ -6912,7 +6962,11 @@ ${chapterText}`
   listCategories: adminProcedure.query(async () => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-    return db2.select().from(smartBookCategories).orderBy(asc(smartBookCategories.sortOrder), asc(smartBookCategories.id));
+    const categories = await db2
+      .select()
+      .from(smartBookCategories)
+      .orderBy(asc(smartBookCategories.sortOrder), asc(smartBookCategories.id));
+    return categories.map(normalizeSmartBookCategoryForClient);
   }),
 
   /** 建立分類 */
@@ -10953,11 +11007,21 @@ export const smartBookStudentRouter = router({
     const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.bookId));
     if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
 
-    const [bookSettings] = await db2.select({ noteAskTeacherEnabled: smartBookSettings.noteAskTeacherEnabled })
-      .from(smartBookSettings)
-      .where(eq(smartBookSettings.bookId, input.bookId))
-      .limit(1);
-    const freeAskEnabled = (bookSettings?.noteAskTeacherEnabled ?? 1) !== 0;
+    let bookSettings;
+    try {
+      [bookSettings] = await db2.select({ noteAskTeacherEnabled: smartBookSettings.noteAskTeacherEnabled })
+        .from(smartBookSettings)
+        .where(eq(smartBookSettings.bookId, input.bookId))
+        .limit(1);
+    } catch (error) {
+      if (isMissingSmartBookSettingsTable(error)) {
+        console.warn("[smartBook.askQuestion] smart_book_settings 缺表，改用預設設定");
+        bookSettings = { noteAskTeacherEnabled: 0 };
+      } else {
+        throw error;
+      }
+    }
+    const freeAskEnabled = (bookSettings?.noteAskTeacherEnabled ?? 0) !== 0;
     const isFreeAskRequest = !!input.imageUrl || input.isReviewMode || (!input.isInitial && !input.isStartButton && !input.isGuidedMode);
     if (!freeAskEnabled && isFreeAskRequest) {
       throw new TRPCError({ code: "FORBIDDEN", message: "此書本已關閉自由提問與圖片提問，請使用預生成學習內容。" });
@@ -12733,7 +12797,7 @@ ${lessonPointPrompt || modePrompt}
     const subCategoryIds = allCategories.filter(c => c.parentId != null && handoutRootIds.includes(c.parentId)).map(c => c.id);
     const visibleIds = new Set([...usedCategoryIds, ...handoutRootIds, ...subCategoryIds]);
     const categories = allCategories.filter(c => visibleIds.has(c.id));
-    return categories;
+    return categories.map(normalizeSmartBookCategoryForClient);
   }),
 
   /** 多書交叉搜尋問答（同類科多本書統一問答） */

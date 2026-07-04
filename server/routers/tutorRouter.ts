@@ -628,62 +628,61 @@ export const tutorPublicRouter = router({
       return ids.map((id) => byId.get(id)).filter(Boolean);
     }),
 
-  // 搜尋書本（科目名稱、作者）
+  // 搜尋公開教材（書本與講義，依書名、作者、分類、科目文字搜尋）
   searchBooks: protectedProcedure
     .input(z.object({ keyword: z.string() }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const { smartBooks } = await import("../../drizzle/schema");
-      if (!input.keyword.trim()) {
-        // 無關鍵字：回傳所有公開書本
-        const rows = await db
-          .select({
-            id: smartBooks.id,
-            title: smartBooks.title,
-            author: smartBooks.author,
-            coverImageUrl: smartBooks.coverImageUrl,
-            examType: smartBooks.examType,
-            subjectId: tutorSubjectBooks.subjectId,
-          })
-          .from(tutorSubjectBooks)
-          .leftJoin(smartBooks, eq(tutorSubjectBooks.smartBookId, smartBooks.id))
-          .where(eq(smartBooks.isPublic, 1));
-        const seen = new Set<number>();
-        return rows.filter((r) => {
-          if (!r.id || seen.has(r.id)) return false;
-          seen.add(r.id);
-          return true;
-        });
-      }
-      const kw = `%${input.keyword}%`;
+      const categories = await db
+        .select()
+        .from(smartBookCategories)
+        .orderBy(asc(smartBookCategories.sortOrder), asc(smartBookCategories.id));
+      const handoutRootIds = new Set(categories.filter((c) => c.isHandoutRoot === 1).map((c) => c.id));
+      const handoutCategoryIds = new Set([
+        ...handoutRootIds,
+        ...categories.filter((c) => c.parentId != null && handoutRootIds.has(c.parentId)).map((c) => c.id),
+      ]);
       const rows = await db
         .select({
-          id: smartBooks.id,
-          title: smartBooks.title,
-          author: smartBooks.author,
-          coverImageUrl: smartBooks.coverImageUrl,
-          examType: smartBooks.examType,
-          subjectId: tutorSubjectBooks.subjectId,
+          id: smartBooksTable.id,
+          title: smartBooksTable.title,
+          author: smartBooksTable.author,
+          coverImageUrl: smartBooksTable.coverImageUrl,
+          examType: smartBooksTable.examType,
+          subjectId: smartBooksTable.categoryId,
+          contentType: smartBooksTable.contentType,
+          isPublic: smartBooksTable.isPublic,
+          categoryId: smartBooksTable.categoryId,
+          categoryName: smartBookCategories.name,
         })
-        .from(tutorSubjectBooks)
-        .leftJoin(smartBooks, eq(tutorSubjectBooks.smartBookId, smartBooks.id))
-        .where(
-          and(
-            eq(smartBooks.isPublic, 1),
-            or(
-              like(smartBooks.title, kw),
-              like(smartBooks.author, kw),
-              like(smartBooks.examType, kw)
-            )
-          )
-        );
+        .from(smartBooksTable)
+        .leftJoin(smartBookCategories, eq(smartBooksTable.categoryId, smartBookCategories.id))
+        .orderBy(asc(smartBooksTable.sortOrder), asc(smartBooksTable.id));
+      const keyword = input.keyword.trim().toLowerCase();
       const seen = new Set<number>();
       return rows.filter((r) => {
         if (!r.id || seen.has(r.id)) return false;
+        const isHandout = r.contentType === "handout" || (r.categoryId != null && handoutCategoryIds.has(r.categoryId));
+        if (r.isPublic !== 1 && !isHandout) return false;
+        if (keyword) {
+          const haystack = [
+            r.title,
+            r.author,
+            r.examType,
+            r.categoryName,
+            isHandout ? "講義 上課講義 handout" : "書本 book",
+          ].filter(Boolean).join(" ").toLowerCase();
+          if (!haystack.includes(keyword)) return false;
+        }
         seen.add(r.id);
         return true;
-      });
+      }).map(({ categoryName, isPublic, categoryId, ...book }) => ({
+        ...book,
+        contentType: book.contentType === "handout" || (categoryId != null && handoutCategoryIds.has(categoryId))
+          ? "handout"
+          : book.contentType,
+      }));
     }),
 
   // 取得某類科的關聯考題來源（前台用）

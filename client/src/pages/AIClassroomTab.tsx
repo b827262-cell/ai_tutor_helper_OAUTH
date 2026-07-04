@@ -30,7 +30,7 @@ type ConversationItem = {
   role: "teacher" | "student";
   content: string;
   isCorrect?: boolean | null;
-  kp?: KnowledgePointData; // 知識點資料（用於儲存到智能筆記）
+  kp?: KnowledgePointData; // 知識點資料（用於儲存到我的筆記）
   quiz?: QuizData; // 已答題的選擇題（用於收合顯示）
   selectedAnswer?: string; // 學生選擇的答案
   isCollapsed?: boolean; // 歷史知識點預設收合
@@ -530,8 +530,8 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
 
   const saveNotesMutation = trpc.savedNotes.save.useMutation({
     onSuccess: () => {
-      toast.success("知識點已儲存到智能筆記！");
-      // 讓智能筆記頁面切過去時資料是最新的
+      toast.success("知識點已儲存到我的筆記！");
+      // 讓我的筆記頁面切過去時資料是最新的
       utils.savedNotes.list.invalidate();
       utils.savedNotes.getFolders.invalidate();
       utils.savedNotes.getCategories.invalidate();
@@ -1092,7 +1092,7 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
                                       );
                                     })}
                                   </div>
-                                  {/* 下一題按鈕 + 加到智能筆記 */}
+                                  {/* 下一題按鈕 + 加到我的筆記 */}
                                   {phase === "feedback" && !isLoading && (
                                     <div className="mt-3 flex items-center justify-between gap-2">
                                       <button
@@ -1101,7 +1101,7 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
                                         className="flex items-center gap-1.5 text-xs text-violet-600 hover:text-violet-800 transition-colors disabled:opacity-50"
                                       >
                                         <BookMarked className="w-3.5 h-3.5" />
-                                        {saveNotesMutation.isPending ? "儲存中..." : "有疑問？加到智能筆記"}
+                                        {saveNotesMutation.isPending ? "儲存中..." : "有疑問？加到我的筆記"}
                                       </button>
                                       {pendingNextKP && (
                                         <Button
@@ -1178,7 +1178,7 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
                                   className="flex items-center gap-1.5 text-xs text-violet-600 hover:text-violet-800 transition-colors"
                                 >
                                   <BookMarked className="w-3.5 h-3.5" />
-                                  {saveNotesMutation.isPending ? "儲存中..." : "儲存到智能筆記"}
+                                  {saveNotesMutation.isPending ? "儲存中..." : "儲存到我的筆記"}
                                 </button>
                               </div>
                             )}
@@ -1242,7 +1242,7 @@ function AIClassroomTab({ bookId, subjectId }: { bookId: number; subjectId?: num
             </div>
           )}
 
-          {/* 問老師輸入框已移除，改用「加到智能筆記」功能 */}
+          {/* 問老師輸入框已移除，改用「加到我的筆記」功能 */}
 
           <div ref={bottomRef} />
         </div>

@@ -338,7 +338,7 @@ function DrawingNotesTab({ bookId, onGoToPage, onSwitchToLecture }: { bookId: nu
       <div className="max-w-4xl mx-auto px-4 py-4">
         <div className="flex items-center gap-2 mb-4">
           <PenLine className="w-4 h-4 text-orange-400" />
-          <h2 className="text-sm font-semibold">智能手稿</h2>
+          <h2 className="text-sm font-semibold">手寫筆記</h2>
           <span className="text-xs text-muted-foreground">共 {notes.length} 則</span>
           {/* iPad 建議說明：僅在非觸控裝置顯示 */}
           {!isTouchDeviceForNotes && (
@@ -382,7 +382,7 @@ function DrawingNotesTab({ bookId, onGoToPage, onSwitchToLecture }: { bookId: nu
           )}
         </div>
 
-        {/* 智能手稿：所有筆記（不分影音/書本），兩欄排列 */}
+        {/* 手寫筆記：所有筆記（不分影音/書本），兩欄排列 */}
         {renderNoteGroup(notes)}
       </div>
 

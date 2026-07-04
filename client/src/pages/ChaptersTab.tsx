@@ -31,6 +31,7 @@ import { useFloatingNotepad } from "@/contexts/FloatingNotepadContext";
 import { cleanMarkdown, cleanMarkdownOption } from "../../../shared/cleanMarkdown";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { ExternalAIButtons } from "@/components/ExternalAIButtons";
+import { HandoutCover } from "@/components/HandoutCover";
 import { EXTERNAL_AIS } from "@/lib/externalAIs";
 import type { Source, Message } from "./TutorChatTypes";
 import { ExpandableSourceCard, QuizCardGroup, QuizCard, SourceBadge, MessageBubble, OcrConfirmDialog, LessonPointsTab, PasteNoteTabPanel } from "./TutorChatHelpers";
@@ -41,6 +42,12 @@ const PDF_PAGE_ALIGNMENT_KEY = "ibrain_pdf_page_alignment";
 
 // dataUrl → Blob（相容所有瀏覽器，不依賴 fetch）
 const DEFAULT_SCREENSHOT_PROMPT = '請解析下方題目或課本內容，說明重點、解題步驟、答案與常見錯誤。';
+type ReadingLockState = {
+  lockedAt: number;
+  page: number;
+  uniquePagesInMinute: number;
+  reason: "rapid_page_turn";
+};
 
 function dataUrlToBlob(dataUrl: string): Blob {
   const [header, data] = dataUrl.split(',');
@@ -121,17 +128,22 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   const selectedBook = allBooks.find(b => b.id === selectedBookId);
   const bookId = selectedBookId;
   const pdfUrl = selectedBook?.pdfUrl ?? initialPdfUrl;
+  const readingLockKey = useMemo(() => `ibrain_reading_lock_${bookId}`, [bookId]);
   // 判斷是否為講義書本
   const isHandout = (selectedBook as any)?.contentType === 'handout';
   // 講義章節側欄開關（從後台讀取）
   const { data: handoutSidebarData } = trpc.featureToggles.getHandoutSidebar.useQuery();
   const handoutSidebarEnabled = handoutSidebarData?.enabled ?? false;
+  const { data: featureTogglesData } = trpc.featureToggles.getAll.useQuery();
+  const showAiNoteTools = featureTogglesData?.toggles?.ai_note_tools === true;
   // 講義書本且開關關閉時，隱藏側欄
   const shouldHideSidebar = isHandout && !handoutSidebarEnabled;
 
   const [currentPage, setCurrentPage] = useState(1);
   const [pageInputValue, setPageInputValue] = useState("1"); // 頁碼輸入框的顯示値（分離變數與顯示）
   const [showSidebar, setShowSidebar] = useState(false); // 預設收合
+  const [readingLock, setReadingLock] = useState<ReadingLockState | null>(null);
+  const [rapidPageAlert, setRapidPageAlert] = useState<{ uniquePages: number; pageSpan: number } | null>(null);
   // 電腦版預設開啟 AI 問答面板，iPad/觸控裝置預設關閉
   const [showChat, setShowChat] = useState(() => {
     // 知識點面板預設關閉（知識點功能已隱藏，避免空白面板佔版面）
@@ -381,6 +393,7 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
 
   // ── 記住上次閱讀頁數 ──────────────────────────────────────────────────────────────────────────
   const saveLastPageMutation = trpc.tutorChat.saveLastPage.useMutation();
+  const recordReadingEventMutation = trpc.readingAnalytics.record.useMutation();
   const { data: lastPageData } = trpc.tutorChat.getLastPage.useQuery(
     { bookId: bookId! },
     { enabled: !!bookId, staleTime: Infinity }
@@ -408,6 +421,111 @@ export function ChaptersTab({ bookId: initialBookId, pdfUrl: initialPdfUrl, onAs
   }, [currentPage, bookId]);
 
   // ── 「這頁有考題嗎？」功能 ─────────────────────────────────────────────────────────────────────────────────────
+  const readingOpenTrackedRef = React.useRef<number | null>(null);
+  React.useEffect(() => {
+    if (!bookId || readingOpenTrackedRef.current === bookId) return;
+    readingOpenTrackedRef.current = bookId;
+    recordReadingEventMutation.mutate({ bookId, eventType: "open" });
+  }, [bookId]);
+
+  const pageViewTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  React.useEffect(() => {
+    if (!bookId || currentPage < 1) return;
+    if (pageViewTimerRef.current) clearTimeout(pageViewTimerRef.current);
+    const startedAt = Date.now();
+    pageViewTimerRef.current = setTimeout(() => {
+      recordReadingEventMutation.mutate({
+        bookId,
+        eventType: "page_view",
+        pageNumber: currentPage,
+        durationSeconds: Math.max(3, Math.round((Date.now() - startedAt) / 1000)),
+      });
+    }, 3000);
+    return () => { if (pageViewTimerRef.current) clearTimeout(pageViewTimerRef.current); };
+  }, [bookId, currentPage]);
+
+  const rapidPageWarningRef = React.useRef<{ events: Array<{ page: number; at: number }>; lastWarnedAt: number; warningEvents: number[] }>({
+    events: [],
+    lastWarnedAt: 0,
+    warningEvents: [],
+  });
+  React.useEffect(() => {
+    if (!bookId || currentPage < 1) return;
+    if (readingLock) return;
+    const now = Date.now();
+    const state = rapidPageWarningRef.current;
+    state.events = [...state.events.filter((event) => now - event.at <= 60_000), { page: currentPage, at: now }];
+
+    const uniquePagesInMinute = new Set(state.events.map((event) => event.page)).size;
+    const recentEvents = state.events.filter((event) => now - event.at <= 20_000);
+    const uniquePagesIn20Sec = new Set(recentEvents.map((event) => event.page)).size;
+    const pageSpanIn20Sec = recentEvents.length >= 2
+      ? Math.max(...recentEvents.map((event) => event.page)) - Math.min(...recentEvents.map((event) => event.page))
+      : 0;
+
+    const shouldWarn =
+      uniquePagesInMinute >= 30 ||
+      uniquePagesIn20Sec >= 15 ||
+      (recentEvents.length >= 8 && pageSpanIn20Sec >= 20);
+
+    state.warningEvents = state.warningEvents.filter((warnedAt) => now - warnedAt <= 300_000);
+    const repeatedAfterWarning = shouldWarn && state.warningEvents.length >= 1 && now - state.lastWarnedAt > 45_000;
+    const shouldLock =
+      repeatedAfterWarning ||
+      uniquePagesInMinute >= 45 ||
+      uniquePagesIn20Sec >= 24 ||
+      (recentEvents.length >= 14 && pageSpanIn20Sec >= 35);
+
+    if (shouldLock) {
+      const nextLock: ReadingLockState = {
+        lockedAt: now,
+        page: currentPage,
+        uniquePagesInMinute,
+        reason: "rapid_page_turn",
+      };
+      setReadingLock(nextLock);
+      setRapidPageAlert(null);
+      try { localStorage.setItem(readingLockKey, JSON.stringify(nextLock)); } catch {}
+      toast.error("閱讀已暫時鎖定，請洽管理員解鎖。", {
+        duration: 12000,
+      });
+      return;
+    }
+
+    if (shouldWarn && now - state.lastWarnedAt > 45_000) {
+      state.lastWarnedAt = now;
+      state.warningEvents = [...state.warningEvents, now];
+      setRapidPageAlert({ uniquePages: uniquePagesInMinute, pageSpan: pageSpanIn20Sec });
+      toast.warning("翻頁速度異常。若持續快速翻頁，系統會暫時鎖定閱讀。", {
+        duration: 10000,
+      });
+    }
+  }, [bookId, currentPage, readingLock, readingLockKey]);
+
+  React.useEffect(() => {
+    rapidPageWarningRef.current = { events: [], lastWarnedAt: 0, warningEvents: [] };
+    try {
+      const stored = localStorage.getItem(readingLockKey);
+      setReadingLock(stored ? JSON.parse(stored) : null);
+    } catch {
+      setReadingLock(null);
+    }
+  }, [readingLockKey]);
+
+  React.useEffect(() => {
+    if (!rapidPageAlert) return;
+    const timer = setTimeout(() => setRapidPageAlert(null), 12000);
+    return () => clearTimeout(timer);
+  }, [rapidPageAlert]);
+
+  const clearReadingLockForLocalTest = React.useCallback(() => {
+    try { localStorage.removeItem(readingLockKey); } catch {}
+    rapidPageWarningRef.current = { events: [], lastWarnedAt: 0, warningEvents: [] };
+    setReadingLock(null);
+    setRapidPageAlert(null);
+    toast.success("已解除本機測試鎖定");
+  }, [readingLockKey]);
+
   const [isLoadingQuiz, setIsLoadingQuiz] = React.useState(false);
   const [isLoadingChapterQuiz, setIsLoadingChapterQuiz] = React.useState(false);
   const generateExamPointsMutation = trpc.smartSolveStudent.generateExamPoints.useMutation();
@@ -910,8 +1028,8 @@ ${base}`;
       setPdfDrawingNoteId(data.id);
       utils.pdfImageNotes.getPagesWithNotes.invalidate();
       utils.pdfImageNotes.getByPage.invalidate();
-      utils.pdfImageNotes.listByBook.invalidate(); // 確保智能手稿即時更新
-      toast.success('筆記已儲存到智能筆記');
+      utils.pdfImageNotes.listByBook.invalidate(); // 確保手寫筆記即時更新
+      toast.success('筆記已儲存到我的筆記');
     },
     onError: () => toast.error('儲存失敗，請稍後再試'),
   });
@@ -1390,9 +1508,24 @@ ${base}`;
   const [pasteNoteToolbarOpen, setPasteNoteToolbarOpen] = useState(false); // 工具列貼回筆記面板
   const pasteNoteTextareaRef = useRef<HTMLTextAreaElement>(null);
   const toolbarPasteNoteTextareaRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (showAiNoteTools) return;
+    setIsOcrMode(false);
+    setShowOcrChoiceMenu(false);
+    setPasteNoteOpen(false);
+    setPasteNoteToolbarOpen(false);
+    setPasteNoteMode(false);
+    setTextSelectMode(false);
+    setIsTextSelectDialog(false);
+    setPdfSelectionPopup(null);
+    if (rightPanelMode === 'pasteNote') {
+      setRightPanelMode('knowledge');
+      setShowChat(false);
+    }
+  }, [showAiNoteTools, rightPanelMode]);
   const pasteNoteMutation = trpc.savedNotes.save.useMutation({
     onSuccess: () => {
-      toast.success('已儲存到智能筆記！', { duration: 2500 });
+      toast.success('已儲存到我的筆記！', { duration: 2500 });
       utils.savedNotes.list.invalidate();
       utils.savedNotes.totalCount.invalidate();
       setPasteNoteMode(false);
@@ -1682,10 +1815,21 @@ ${text}`;
     }
   };
 
-  const jumpToPage = (page: number) => { setCurrentPage(page); setPageInputValue(String(page)); };
+  const jumpToPage = (page: number) => {
+    if (readingLock) {
+      toast.error("閱讀已暫時鎖定，請洽管理員解鎖。", { duration: 8000 });
+      return;
+    }
+    setCurrentPage(page);
+    setPageInputValue(String(page));
+  };
 
   // 帶鎖定檢查的跳頁（用於所有翻頁操作）
   const navigateToPage = React.useCallback((page: number) => {
+    if (readingLock) {
+      toast.error("閱讀已暫時鎖定，請洽管理員解鎖。", { duration: 8000 });
+      return;
+    }
     // 只檢查頂層章節（parentChapterId 為 null），節的鎖定不影響翻頁
     // 依 startPage 最近原則：找 startPage <= 目標頁碼的最後一個頂層章節，判斷是否鎖定
     const topChapters = chapters
@@ -1701,11 +1845,16 @@ ${text}`;
     }
     jumpToPage(page);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chapters, localUnlockedIds]);
+  }, [chapters, localUnlockedIds, readingLock]);
 
   // 外部跳頁（手寫筆記點「書本」按鈕時觸發）
   useEffect(() => {
     if (externalJumpPage && externalJumpPage > 0) {
+      if (readingLock) {
+        toast.error("閱讀已暫時鎖定，請洽管理員解鎖。", { duration: 8000 });
+        onJumpConsumed?.();
+        return;
+      }
       // 檢查目標頁碼是否在鎖定章節內
       const targetPage = externalJumpPage;
       // 只檢查頂層章節（parentChapterId 為 null），節的鎖定不影響翻頁
@@ -1725,7 +1874,7 @@ ${text}`;
       onJumpConsumed?.();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [externalJumpPage, chapters]);
+  }, [externalJumpPage, chapters, readingLock]);
 
   // 頁碼變化時同步輸入框顯示値（鍵盤翹頁、外部跳頁等）
   useEffect(() => { setPageInputValue(String(currentPage)); }, [currentPage]);
@@ -1840,6 +1989,10 @@ ${text}`;
                 >
                   {b.coverImageUrl ? (
                     <img src={b.coverImageUrl} alt="" className="w-8 h-10 object-cover rounded flex-shrink-0 border border-border" />
+                  ) : (b as any).contentType === "handout" ? (
+                    <div className="w-8 h-10 overflow-hidden rounded flex-shrink-0 border border-border">
+                      <HandoutCover title={b.title} author={b.author} totalPages={(b as any).totalPages} compact className="rounded" />
+                    </div>
                   ) : (
                     <div className="w-8 h-10 rounded flex-shrink-0 border border-border bg-muted flex items-center justify-center">
                       <BookOpen className="w-4 h-4 text-muted-foreground" />
@@ -1877,6 +2030,57 @@ ${text}`;
     <div className="flex flex-1 overflow-hidden" style={{ minHeight: 0 }}>
       {/* 隱藏的 file input */}
       <input ref={splitFileInputRef} type="file" accept="image/*" className="hidden" onChange={handleSplitFileSelect} />
+
+      {rapidPageAlert && !readingLock && (
+        <div className="fixed inset-x-4 top-24 z-[80] mx-auto max-w-xl rounded-2xl border-2 border-amber-400 bg-amber-50 p-5 text-amber-950 shadow-2xl">
+          <div className="flex gap-3">
+            <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-amber-200">
+              <AlertTriangle className="h-7 w-7 text-amber-700" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-lg font-bold">翻頁速度異常，請停止快速翻頁</div>
+              <p className="mt-1 text-sm leading-relaxed">
+                系統偵測到短時間大量翻頁。教材閱讀行為會被記錄；若持續快速翻頁，閱讀功能會暫時鎖定，需洽管理員解鎖。
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2 text-xs text-amber-800">
+                <span className="rounded-full bg-white/70 px-2.5 py-1">近 1 分鐘約 {rapidPageAlert.uniquePages} 頁</span>
+                <span className="rounded-full bg-white/70 px-2.5 py-1">快速跳頁跨度 {rapidPageAlert.pageSpan} 頁</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="h-8 w-8 rounded-full text-amber-700 hover:bg-amber-200"
+              onClick={() => setRapidPageAlert(null)}
+              aria-label="關閉警告"
+            >
+              <X className="mx-auto h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {readingLock && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/65 px-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-red-200 bg-background p-6 text-center shadow-2xl">
+            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-red-100">
+              <Lock className="h-8 w-8 text-red-600" />
+            </div>
+            <h2 className="text-xl font-bold text-foreground">閱讀已暫時鎖定</h2>
+            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+              系統偵測到持續快速翻頁，為保護教材內容，已暫停本書閱讀。請停止操作並洽管理員解鎖。
+            </p>
+            <div className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-left text-xs leading-relaxed text-red-700">
+              <div>鎖定頁面：第 {readingLock.page} 頁</div>
+              <div>近 1 分鐘翻閱：約 {readingLock.uniquePagesInMinute} 頁</div>
+            </div>
+            {(typeof window !== "undefined") && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (
+              <Button variant="outline" className="mt-5 w-full" onClick={clearReadingLockForLocalTest}>
+                本機測試解除鎖定
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* 章節解鎖 Dialog */}
       {unlockDialog && (
@@ -2157,7 +2361,7 @@ ${text}`;
           : (rightPanelMode === 'knowledge' && splitRatio === '0:1') ? 'none' : undefined,
         flex: isPdfFullscreen ? 1 : (rightPanelMode === 'pasteNote'
           ? (pasteNoteSplitView === 'pdf' ? 1 : 1)
-          : ((!showChat || !isQuickBtnVisible('showLessonPoints', true)) ? 1 : pdfFlex)),
+          : ((!showChat || !isQuickBtnVisible('showLessonPoints', false)) ? 1 : pdfFlex)),
         minWidth: 0,
         minHeight: 0,
         maxWidth: undefined,
@@ -2326,7 +2530,7 @@ ${text}`;
                 }`}
                 onClick={() => {
                   // 始終新增一筆新筆記（不自動載入舊筆記，避免覆蓋）
-                  // 用戶要編輯舊筆記請到「智能手稿」頁面點鉛筆按鈕
+                  // 用戶要編輯舊筆記請到「手寫筆記」頁面點鉛筆按鈕
                   flushSync(() => { setPdfDrawingInitialScreenshot(null); setPdfDrawingAppendScreenshot(null); });
                   setPdfDrawingBg(null);
                   setPdfDrawingKey(k => k + 1); setPdfDrawingOpen(true);
@@ -2342,7 +2546,7 @@ ${text}`;
             )}
 
             {/* 貼回筆記按鈕（工具列，進入分割對照模式） */}
-            {true && (
+            {showAiNoteTools && (
               <div className="relative flex-shrink-0">
                 <button
                   className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-colors ${
@@ -2396,6 +2600,7 @@ ${text}`;
             </button>
 
             {/* 截圖辨識文字按鈕 */}
+            {showAiNoteTools && (
             <div className="relative flex-shrink-0">
               <button
                 ref={ocrChoiceBtnRef}
@@ -2459,9 +2664,10 @@ ${text}`;
                 </div>
               )}
             </div>
+            )}
 
             {/* 分割比例按鈕（右側面板開啟時即顯示） */}
-            {showChat && isQuickBtnVisible('showLessonPoints', true) && (
+            {showChat && isQuickBtnVisible('showLessonPoints', false) && (
               <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5 flex-shrink-0">
                 {(['7:3', '1:1', '3:7', '0:1'] as const).map(ratio => (
                   <button
@@ -2535,6 +2741,8 @@ ${text}`;
                 </button>
               )}
               {/* 框選文字按鈕 */}
+              {showAiNoteTools && (
+                <>
               <button
                 onClick={() => {
                   if (textSelectMode) {
@@ -2565,6 +2773,8 @@ ${text}`;
                 <span className="hidden sm:inline">整頁文字</span>
               </button>
               {/* 螢光筆按鈕 */}
+                </>
+              )}
               <button
                 onClick={() => { setTextSelectMode(false); setHighlightMode(true); setAnnotationMode("highlighter"); setIsPanMode(false); }}
                 className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md font-medium transition-colors ${
@@ -2910,13 +3120,13 @@ ${text}`;
                   清除全書
                 </button>
               )}
-              {/* 存到手稿按鈕：截取 PDF+筆跡合併圖存入智能手稿 */}
+              {/* 存到手稿按鈕：截取 PDF+筆跡合併圖存入手寫筆記 */}
               {highlightMode && (
                 <button
                   onClick={handleSaveAnnotationToManuscript}
                   disabled={saveToManuscriptLoading}
                   className="flex items-center gap-1 text-[10px] px-2 py-1 rounded-md font-medium transition-colors text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50 border border-emerald-300 whitespace-nowrap"
-                  title="截取目前 PDF 頁面（含筆跡）存入智能手稿"
+                  title="截取目前 PDF 頁面（含筆跡）存入手寫筆記"
                 >
                   {saveToManuscriptLoading ? (
                     <span className="animate-pulse">存入中...</span>
@@ -3639,7 +3849,7 @@ ${text}`;
       )}
 
       {/* 右側面板（知識點 / AI 問答）：showLessonPoints 關閉時完全不顯示；pasteNote 模式例外 */}
-      {!isPdfFullscreen && ((showChat && isQuickBtnVisible('showLessonPoints', true)) || rightPanelMode === 'pasteNote') && (
+      {!isPdfFullscreen && ((showChat && isQuickBtnVisible('showLessonPoints', false)) || (showAiNoteTools && rightPanelMode === 'pasteNote')) && (
         <>
           <div className="border-l border-border flex flex-col bg-background" style={{
               flex: rightPanelMode === 'pasteNote' ? 1 : chatFlex,
@@ -3757,7 +3967,7 @@ ${text}`;
                     <p className="text-[10px] mt-1 text-muted-foreground/70">可複製文字、貼上圖片後提問</p>
                   </div>
                   {/* 智能問答：預生推薦問題（受書本設定開關控制） */}
-                  {isQuickBtnVisible('showSuggestedQuestions', true) && suggestedQuestions && suggestedQuestions.length > 0 && (
+                  {isQuickBtnVisible('showSuggestedQuestions', false) && suggestedQuestions && suggestedQuestions.length > 0 && (
                     <div className="px-1">
                       <p className="text-[10px] text-muted-foreground/60 mb-2 text-center">✨ 智能推薦問題</p>
                       <div className="flex flex-col gap-2">
@@ -3946,8 +4156,8 @@ ${text}`;
             {/* 快捷按鈕 */}
             <div className="px-3 pt-2 pb-1 flex gap-1.5 flex-wrap flex-shrink-0">
               {[
-                { label: '整理這頁重點', q: `請幫我整理第 ${currentPage} 頁的重點內容`, quickType: 'summary', configKey: 'showSummary', defaultOn: true },
-                { label: '用例子解釋', q: `請用實際案例解釋第 ${currentPage} 頁的內容`, quickType: 'example', configKey: 'showExample', defaultOn: true },
+                { label: '整理這頁重點', q: `請幫我整理第 ${currentPage} 頁的重點內容`, quickType: 'summary', configKey: 'showSummary', defaultOn: false },
+                { label: '用例子解釋', q: `請用實際案例解釋第 ${currentPage} 頁的內容`, quickType: 'example', configKey: 'showExample', defaultOn: false },
               ].filter(({ configKey, defaultOn }) => isQuickBtnVisible(configKey, defaultOn)).map(({ label, q, quickType }) => (
                 <button
                   key={label}
@@ -4019,7 +4229,7 @@ ${text}`;
               )}
 
               {/* 本章有考題？按鈕 */}
-              {isQuickBtnVisible('showChapterQuiz', true) && (
+              {isQuickBtnVisible('showChapterQuiz', false) && (
               <button
                 className="text-xs px-2.5 py-1 rounded-lg bg-purple-100 text-purple-700 hover:bg-purple-200 transition-colors disabled:opacity-40 whitespace-nowrap font-medium border border-purple-200"
                 disabled={isAsking || isLoadingQuiz || isLoadingChapterQuiz}
@@ -4049,7 +4259,7 @@ ${text}`;
               </button>
               )}
               {/* 🔍 關鍵字找考題按鈕 */}
-              {isQuickBtnVisible('showKeywordSearch', true) && (
+              {isQuickBtnVisible('showKeywordSearch', false) && (
               <button
                 className={`text-xs px-2.5 py-1 rounded-lg transition-colors disabled:opacity-40 whitespace-nowrap font-medium border ${
                   isKeywordSearchOpen
@@ -4515,7 +4725,7 @@ ${text}`;
             )}
 
             {/* ===== 貼回AI筆記模式（多卡片分割對照）===== */}
-            {rightPanelMode === 'pasteNote' && (
+            {showAiNoteTools && rightPanelMode === 'pasteNote' && (
               <PasteNoteTabPanel
                 currentPage={currentPage}
                 pasteNoteCards={pasteNoteCards}
@@ -4780,7 +4990,7 @@ ${text}`;
               <h2 className="text-lg font-bold text-foreground mb-1">筆記已達 5 頁上限</h2>
               <p className="text-sm text-muted-foreground">
                 現有筆記已有 5 頁，無法再插入。<br />
-                舊筆記不會被刪除，可在「智能手稿」查看完整紀錄。
+                舊筆記不會被刪除，可在「手寫筆記」查看完整紀錄。
               </p>
             </div>
             <div className="flex flex-col gap-2">
@@ -4820,8 +5030,8 @@ ${text}`;
               <div className="w-14 h-14 rounded-full bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center mb-3">
                 <span className="text-2xl">📋</span>
               </div>
-              <h2 className="text-lg font-bold text-foreground mb-1">存到智能手稿</h2>
-              <p className="text-sm text-muted-foreground">將目前 PDF 頁面（含筆跡）截圖存入智能手稿</p>
+              <h2 className="text-lg font-bold text-foreground mb-1">存到手寫筆記</h2>
+              <p className="text-sm text-muted-foreground">將目前 PDF 頁面（含筆跡）截圖存入手寫筆記</p>
             </div>
             {/* 預覽圖 */}
             <div className="mb-4 rounded-lg overflow-hidden border border-border">
@@ -4977,6 +5187,7 @@ ${text}`;
                             <Clipboard className="h-4 w-4" />
                             複製 Prompt
                           </button>
+                          {showAiNoteTools && (
                           <button
                             className="flex items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-white px-4 py-2.5 text-sm font-medium text-emerald-700 transition-colors hover:bg-emerald-50 dark:border-emerald-800 dark:bg-background dark:text-emerald-300 dark:hover:bg-emerald-950/30"
                             onClick={() => {
@@ -4996,6 +5207,7 @@ ${text}`;
                             <ClipboardPaste className="h-4 w-4" />
                             貼回 AI 筆記
                           </button>
+                          )}
                         </div>
                       </div>
                       <p className="mt-2 text-xs text-violet-700 dark:text-violet-300">會先更新剪貼簿，再自動帶入 Google AI；若 Google 對長文字未完整帶入，可改用「複製 Prompt」手動貼上。</p>
@@ -5448,6 +5660,7 @@ ${text}`;
                           </div>
                           <div className="flex flex-col gap-1.5">
                             {/* 第一行：貼回AI筆記（全寬） */}
+                            {showAiNoteTools && (
                             <button
                               className={`flex items-center justify-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-medium transition-colors w-full ${
                                 rightPanelMode === 'pasteNote'
@@ -5472,6 +5685,7 @@ ${text}`;
                               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
                               📝 貼回AI筆記
                             </button>
+                            )}
                             {/* 第二行：複製圖片 + 複製 Prompt 並排 */}
                             <div className="flex gap-1.5">
                             {!isTextSelectDialog && (
