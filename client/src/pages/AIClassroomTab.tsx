@@ -7,6 +7,7 @@ import {
   ChevronDown, ChevronUp, BookOpen, Bot, Send, Loader2, Sparkles,
   GraduationCap, Brain, BookMarked, Check, X, MessageSquare, Bookmark,
   BookmarkPlus, Highlighter, Lock, Unlock, ChevronLeft, ChevronRight, PlayCircle,
+  ClipboardList, ArrowLeft, ArrowRight, User,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
